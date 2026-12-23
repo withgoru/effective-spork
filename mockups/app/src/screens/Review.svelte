@@ -3,11 +3,18 @@
   import { Button } from '$lib/components/ui/button';
   import { Textarea } from '$lib/components/ui/textarea';
   import { Label } from '$lib/components/ui/label';
+  import { Checkbox } from '$lib/components/ui/checkbox';
   import { app, go, saved } from '$lib/store.svelte.js';
   import { stages } from '$lib/data.js';
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   let summary = $state(), dialog;
+  let offline = $state(false); // 시안 데모용
+  function send(event) {
+    if (event.submitter?.value !== 'send') return;
+    if (offline || !navigator.onLine) app.pending = true;
+    else app.submitted = true;
+  }
   const all = stages.flatMap((s) => [
     ...(s.fields ?? []).map((f) => ({ s, label: f.label, key: f.id, text: true })),
     ...s.items.map((label, i) => ({ s, label, key: `${s.id}-${i}` })),
@@ -66,6 +73,8 @@
   </div>
   {#if app.submitted}
     <p role="status" class="m-0 flex gap-2 font-bold"><Icon name="check-circle" />제출되었습니다. (시안)</p>
+  {:else if app.pending}
+    <p role="status" class="m-0 flex gap-2 font-bold"><Icon name="info-circle" />제출 대기: 아직 서버에 없습니다. 통신이 되면 보냅니다. (시안)</p>
   {:else}
     <Button type="submit" size="lg"><Icon name="send" />제출하기</Button>
   {/if}
@@ -74,7 +83,8 @@
 <dialog bind:this={dialog} aria-labelledby="submit-title" class="sheet">
   <h1 id="submit-title">평가를 제출할까요?</h1>
   <p>관리자가 확정하기 전까지는 고칠 수 있습니다.</p>
-  <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => { if (e.submitter?.value === 'send') app.submitted = true; }}>
+  <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={send}>
+    <div class="check-row"><Checkbox id="offline" bind:checked={offline} /><Label for="offline">시안 데모: 통신이 끊긴 상태로 제출</Label></div>
     <Button type="submit" value="send" size="lg">제출</Button>
     <Button type="submit" value="cancel" size="lg" variant="outline" autofocus>더 확인하기</Button>
   </form>

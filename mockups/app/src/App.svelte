@@ -29,17 +29,22 @@
   read();
   let logoutDialog;
   const filled = (values) => values.some((v) => v?.trim());
-  // 작성 중이거나 아직 보내지 않은 내용이 있는지
+  // 아직 서버에 없는 것. '제출 대기'는 건수를 따로 알린다.
+  let warn = $state({ pending: 0, other: false });
   function unsent() {
     let survey;
     try { survey = JSON.parse(localStorage.getItem('ktx-mockup-survey')); } catch { /* 저장이 막힌 환경 */ }
-    return (!app.submitted && (Object.values(app.answers).some(Boolean) || filled([...Object.values(app.fields), ...Object.values(app.reasons), app.opinion])))
+    const draft = !app.submitted && !app.pending && (Object.values(app.answers).some(Boolean) || filled([...Object.values(app.fields), ...Object.values(app.reasons), app.opinion]));
+    const other = draft
       || (survey && !survey.done && (survey.happy || survey.good.length || survey.say.trim()))
       || filled([drafts.title, drafts.body, ...Object.values(drafts.replies)]);
+    return { pending: app.pending ? 1 : 0, other: Boolean(other) };
   }
-  // 로그아웃하면 보내지 않은 내용을 기기에서 지운다. 제출한 평가와 보낸 글은 서버에 있으므로 남긴다.
+  // 로그아웃하면 이 휴대폰의 내용을 모두 지운다. 서버에 있는 것(제출한 평가, 보낸 글)은 남는다.
   function discard() {
-    if (!app.submitted) Object.assign(app, { stage: 'before', answers: {}, fields: {}, reasons: {}, opinion: '', tried: false });
+    // app.server는 서버 사본을 흉내 낸 것. 다시 로그인하면 여기에서 받아 온다.
+    app.server = app.submitted ? JSON.parse(JSON.stringify({ answers: app.answers, fields: app.fields, reasons: app.reasons, opinion: app.opinion })) : null;
+    Object.assign(app, { stage: 'before', answers: {}, fields: {}, reasons: {}, opinion: '', pending: false, tried: false });
     drafts.title = drafts.body = '';
     drafts.replies = {};
     try {
@@ -57,13 +62,20 @@
     document.getElementById('content').focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
-  const askLogout = () => (unsent() ? logoutDialog.showModal() : logout());
+  async function askLogout() {
+    warn = unsent();
+    if (!warn.pending && !warn.other) return logout();
+    await tick();
+    logoutDialog.showModal();
+  }
+  // 통신이 돌아오면 대기 중인 평가를 보낸다
+  function flush() { if (app.loggedIn && app.pending) Object.assign(app, { pending: false, submitted: true }); }
   const Screen = $derived(app.loggedIn ? screens[app.screen] : Login);
   $effect(() => { document.title = `${titles[app.loggedIn ? app.screen : 'login']} | 열차 모니터링 시안`; });
   $effect(() => { document.documentElement.dataset.text = app.textSize; });
 </script>
 
-<svelte:window onhashchange={() => { history.replaceState({ moved: true }, ''); read(); }} />
+<svelte:window ononline={flush} onhashchange={() => { history.replaceState({ moved: true }, ''); read(); }} />
 
 <a class="skip-link visually-hidden" href="#content" onclick={(e) => { e.preventDefault(); document.getElementById('content').focus(); }}>본문으로 건너뛰기</a>
 
@@ -91,7 +103,9 @@
 
 <dialog bind:this={logoutDialog} aria-labelledby="logout-title" class="sheet">
   <h1 id="logout-title">로그아웃할까요?</h1>
-  <p>작성 중이거나 보내지 않은 내용이 있습니다. 로그아웃하면 <strong>이 휴대폰에서 삭제되며 되돌릴 수 없습니다.</strong></p>
+  {#if warn.pending}<p><strong>제출 대기 {warn.pending}건</strong>은 아직 서버에 없습니다. 삭제하면 제출되지 않습니다.</p>{/if}
+  {#if warn.other}<p>작성 중이거나 보내지 않은 내용이 있습니다.</p>{/if}
+  <p>로그아웃하면 <strong>이 휴대폰에서 삭제되며 되돌릴 수 없습니다.</strong></p>
   <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => { if (e.submitter?.value === 'ok') logout(); }}>
     <Button type="submit" value="cancel" size="lg" autofocus>취소</Button>
     <Button type="submit" value="ok" size="lg" variant="destructive">삭제하고 로그아웃</Button>
