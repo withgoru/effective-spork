@@ -27,8 +27,20 @@ function ocrAssets() {
   return { dir, sizes };
 }
 
+// 개발용 서버(server/)로 보내는 기능은 KTX_SYNC=1로 만든 것에만 있다. 공개 배포에는 서버가 없다.
+// dev·preview는 /api를 그 서버로 넘긴다. 서버에 로그인이 없으므로 이 컴퓨터의 요청만 넘긴다.
+const api = {
+  '^/api/': {
+    target: process.env.KTX_API_URL ?? 'http://127.0.0.1:8000',
+    changeOrigin: true,
+    bypass: (req) => (['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ? undefined : false)
+  }
+};
+
 export default defineConfig({
-  define: { __OCR__: JSON.stringify(ocrAssets()) },
+  define: { __OCR__: JSON.stringify(ocrAssets()), __SYNC__: JSON.stringify(process.env.KTX_SYNC === '1') },
+  server: { proxy: api },
+  preview: { proxy: api },
   plugins: [tailwindcss(), sveltekit({
     adapter: adapter(),
     // GitHub Pages는 저장소 이름이 경로가 된다

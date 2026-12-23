@@ -38,10 +38,10 @@
  "answers": [{"stageId": "end", "questionId": "opinion", "value": "…", "serverRev": 2, "updatedAt": 5}],
  "photos": [{"id": "…", "stageId": "end", "questionId": "ticket-photo", "name": "a.jpg", "type": "image/jpeg", "size": 3, "addedAt": 7, "sha256": "…"}],
  "deletedPhotoIds": ["…"],
- "conflicts": [{"stageId": "end", "questionId": "opinion", "serverRev": 2, "displaced": {"serverRev": 1, "value": "밀린 값"}}]}
+ "conflicts": [{"stageId": "end", "questionId": "opinion", "serverRev": 2, "deviceId": "uuid", "displaced": {"serverRev": 1, "value": "밀린 값"}}]}
 ```
 
-`conflicts`는 지금까지의 모든 충돌입니다. 응답을 잃었어도 여기서 확인할 수 있습니다. 읽음 표시는 아직 없으니 `(stageId, questionId, serverRev)`로 구분하세요.
+`conflicts`는 지금까지의 모든 충돌입니다. 응답을 잃었어도 여기서 확인할 수 있습니다. 읽음 표시는 아직 없으니 `(stageId, questionId, serverRev)`로 구분하세요. `deviceId`는 **덮어쓴** 기기, `displaced.value`는 밀린 값입니다. `deviceId`가 자기 것이 아니면 이 기기의 값이 덮였을 수 있으니, 현재 값(`answers`)과 비교해서 알리세요.
 
 ## 답
 

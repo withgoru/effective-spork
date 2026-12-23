@@ -20,6 +20,8 @@ KTX_INSECURE_DEV_AUTH=1 uv run uvicorn app.main:create_app --factory
 
 파일은 `FILES_DIR`(기본 `.data/files`)에 저장합니다.
 
+앱에서 보내 보려면 `web/`에서 `KTX_SYNC=1 npm run dev`를 실행합니다(`/api`를 `http://127.0.0.1:8000`으로 넘깁니다. 다른 주소는 `KTX_API_URL`). `KTX_SYNC` 없이 만든 앱(공개 배포)에는 전송 기능이 없습니다. 함께 시험: `DATABASE_URL=… npm run test:sync`.
+
 ## 시험
 
 시험은 DB의 `public` 스키마를 **지우고** 다시 만듭니다. 이름이 `_test`로 끝나는 DB만 받습니다.

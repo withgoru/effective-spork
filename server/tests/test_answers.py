@@ -38,7 +38,7 @@ def test_same_question_conflict_applies_latest_and_keeps_displaced(client, evalu
     assert result["serverRev"] == 2 and result["displaced"] == {"serverRev": 1, "value": "from a"}
     s = state(client, evaluation)
     assert s["answers"][0]["value"] == "from b"
-    assert s["conflicts"] == [{"stageId": "end", "questionId": "opinion", "serverRev": 2, "displaced": result["displaced"]}]
+    assert s["conflicts"] == [{"stageId": "end", "questionId": "opinion", "serverRev": 2, "deviceId": B, "displaced": result["displaced"]}]
 
 
 def test_late_retry_does_not_overwrite_another_device(client, evaluation):

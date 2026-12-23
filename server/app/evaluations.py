@@ -82,7 +82,7 @@ def get_evaluation(evaluation_id: UUID, s: Session = Depends(session), client: s
         photos=[photo_out(p) for p in photos],
         deletedPhotoIds=deleted,
         conflicts=[Conflict(stageId=w.stage_id, questionId=w.question_id, serverRev=w.server_rev,
-                            displaced=Displaced(serverRev=w.displaced_rev, value=w.displaced_value)) for w in conflicts],
+                            deviceId=w.device_id, displaced=Displaced(serverRev=w.displaced_rev, value=w.displaced_value)) for w in conflicts],
     )
 
 
