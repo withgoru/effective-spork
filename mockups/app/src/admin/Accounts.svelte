@@ -3,6 +3,7 @@
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import Heading from '$lib/components/app/Heading.svelte';
+  import BulkRegister from './BulkRegister.svelte';
   import { accounts, cohorts } from './members.svelte.js';
   import { announce } from './data.svelte.js';
   const open = $derived(cohorts.filter((c) => c.status !== '종료'));
@@ -44,6 +45,8 @@
   </div>
   <Button type="submit" class="self-start">등록</Button>
 </form>
+
+<BulkRegister />
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="a-caption">
