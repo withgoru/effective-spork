@@ -35,7 +35,7 @@
       <Button variant="outline" class="menu-button" popovertarget="site-menu" aria-controls="site-menu"><Icon name="menu" />메뉴</Button>
       <ul bind:this={menu} id="site-menu" class="site-menu list-none" popover="auto" role="list">
         {#each links as [id, icon, label]}
-          <li><a href="#{id}" aria-current={ui.screen === id || (id === 'list' && ui.screen === 'detail') || (id === 'surveys' && ui.screen === 'editor') ? 'page' : undefined} onclick={() => menu.matches('[popover]:popover-open') && menu.hidePopover()}><Icon name={icon} />{label}</a></li>
+          <li><a href="#{id}" aria-current={ui.screen === id || (id === 'list' && ui.screen === 'detail') || (id === 'surveys' && (ui.screen === 'editor' || ui.screen === 'results')) ? 'page' : undefined} onclick={() => menu.matches('[popover]:popover-open') && menu.hidePopover()}><Icon name={icon} />{label}</a></li>
         {/each}
       </ul>
     </nav>

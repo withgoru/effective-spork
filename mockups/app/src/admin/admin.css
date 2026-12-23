@@ -96,3 +96,6 @@ table.plain th, table.plain td { white-space: normal; position: static; backgrou
   animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%; }
 @keyframes reveal-fade-start { to { --fade-start: var(--fade-size); } }
 @keyframes hide-fade-end { from { --fade-end: var(--fade-size); } }
+.results .bar-row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 7em; }
+.results .bar-value { white-space: nowrap; }
+table.plain th, table.plain td { text-align: start; }

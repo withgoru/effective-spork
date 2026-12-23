@@ -31,3 +31,5 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 평가자 시안은 로그인 화면(`Login`)에서 시작합니다. 시안 코드는 123456이고, 단계·이메일·로그인 상태는 `localStorage`에 남습니다. 메일은 보내지 않습니다. 적용 지침: autofill-sign-in-form, sms-otp-form, forms.
 
 일반 설문 응답(`screens/Surveys`)과 문의(`screens/Inquiries`, `admin/Inquiries`, 공용 `Thread`)는 가짜 데이터입니다. 익명 설문 초안은 `localStorage`에만 남습니다.
+
+설문 결과(`Results`)는 가짜 응답입니다. 익명 설문은 마감 전이거나 5건 미만이면 내용을 숨깁니다.
