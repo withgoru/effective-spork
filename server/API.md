@@ -67,7 +67,7 @@
 |---|---|
 | `applied` | 저장했고 `serverRev`가 올랐습니다 |
 | `unchanged` | 이미 같은 값이라 개정 번호가 그대로입니다 |
-| `superseded` | 이 기기의 더 큰 `localRev`를 이미 받아서 무시했습니다 |
+| `superseded` | 이 기기의 더 큰 `localRev`를 이미 받아서 무시했습니다. `serverRev`는 현재 값이 아니라 이 기기의 가장 큰 `localRev` 쓰기가 받았던 번호입니다 |
 
 `displaced`가 `{"serverRev", "value"}`이면 **충돌**입니다: 다른 기기의 값을 보지 못한 채(`baseServerRev`가 다름) 덮었습니다. 보낸 값이 적용됐고 밀린 값은 서버에 남습니다. 이용자에게 알리세요. 서버에 마지막으로 **도착한** 값이 이깁니다(기기 시각은 보지 않음).
 
@@ -75,11 +75,22 @@
 
 재전송에는 처음과 같은 결과가 옵니다. 그사이 다른 기기가 썼을 수 있으니 현재 값은 `GET`으로 확인하세요.
 
+**응답을 잃은 뒤**에 더 큰 `localRev`를 보내면, 앞서 보낸 값이 다른 기기의 값을 밀어냈어도 `displaced`가 `null`일 수 있습니다. 응답을 잃은 적이 있으면 `GET`의 `conflicts`를 확인하세요.
+
+**묶음은 전부 저장되거나 전부 거부됩니다.** 잘못된 답 하나 때문에 `422`·`409`·`413`이 오면 아무것도 저장되지 않습니다. 묶음을 나눠 다시 보내 문제의 답만 휴대폰에 남기고 나머지는 보내세요.
+
+## 서버 값 받아 오기
+
+- `localRev > ackedRev`인 행(미전송 수정)은 **절대 덮어쓰지 마세요.** 그 행의 `baseServerRev`도 올리지 않아야 다음 전송에서 충돌을 알 수 있습니다.
+- 그 밖의 행은 값을 받아 넣고 `baseServerRev = serverRev`로 둡니다.
+
 ## 사진
 
 `PUT /api/evaluations/{id}/photos/{photoId}?stageId=…&questionId=…&addedAt=…&name=…`
 
-본문은 파일 바이트 그대로(multipart 아님), `Content-Type`은 `image/jpeg|png|webp|heic|heif`. 최대 10MB, 평가당 50장. `201` 새로 저장, `200` 재전송. 응답은 위 `photos` 항목입니다. 같은 `photoId`로 내용·위치가 다르면 `409 photo_mismatch`, 삭제한 ID면 `410 photo_deleted`. `stageId`가 없는 옛 로컬 기록은 `stageFor()`로 정해서 보내세요. `name`은 255자 이하, 제어 문자 불가. 서버는 EXIF(위치정보)를 지우지 않습니다.
+**보낼 바이트를 먼저 휴대폰에 저장하세요.** 압축하면 그 결과를 저장한 뒤 보내고, 재시도에도 같은 바이트를 보냅니다. 다시 압축해 바이트가 달라지면 `409 photo_mismatch`가 됩니다.
+
+본문은 파일 바이트 그대로(multipart 아님), `Content-Type`은 `image/jpeg|png|webp|heic|heif`. 최대 10MB, 평가당 50장(넘으면 `409 too_many_photos`). `201` 새로 저장, `200` 재전송. 응답은 위 `photos` 항목입니다. 같은 `photoId`로 내용·위치가 다르면 `409 photo_mismatch`, 삭제한 ID면 `410 photo_deleted`. `stageId`가 없는 옛 로컬 기록은 `stageFor()`로 정해서 보내세요. `name`은 255자 이하, 제어 문자 불가. 서버는 EXIF(위치정보)를 지우지 않습니다.
 
 `GET …/photos/{photoId}/content` — 파일.
 `DELETE …/photos/{photoId}` — `204`. 업로드 전에 지운 ID도 기록해서 늦은 업로드를 막습니다. 파일은 서버에서도 지웁니다. 다른 평가의 사진이면 `404 unknown_photo`.
@@ -91,8 +102,8 @@
 | 상태 | code | 클라이언트 |
 |---|---|---|
 | 404 | `unknown_evaluation` | 평가를 먼저 `PUT` |
-| 410 | `evaluation_deleted`, `photo_deleted` | 그만 보냄 |
-| 409 / 422 | 위의 코드들 | 재시도로 해결되지 않음. 내용은 휴대폰에 보존 |
+| 410 | `evaluation_deleted`, `photo_deleted` | 그만 보냄. **미전송 내용은 휴대폰에서 지우지 말고 이용자에게 알림** |
+| 409 / 422 | `survey_immutable`, `survey_mismatch`, `local_rev_reused`, `photo_mismatch`, `too_many_photos`, `unknown_survey`, `invalid_request` 등 | 같은 요청의 재시도로 해결되지 않음. 내용은 휴대폰에 보존. 답 묶음은 나눠서 다시 보냄 |
 | 413 / 415 | `too_large`, `unsupported_type` | 위와 같음 |
 | 5xx, 연결 실패 | | 나중에 같은 요청 |
 

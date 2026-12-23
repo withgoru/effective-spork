@@ -122,7 +122,11 @@ def apply_answer(s: Session, evaluation_id: UUID, device_id: UUID, item: AnswerI
         current.value, current.device_id, current.updated_at = item.value, device_id, item.updatedAt
         current.server_rev += 1
         current.received_at = func.now()
-    write.server_rev = current.server_rev
+    if write.status == "superseded":
+        # 현재 개정 번호를 주면 안 된다. 이 기기가 본 적 없는 다른 기기의 값까지 본 것으로 여겨 조용히 덮게 된다.
+        write.server_rev = s.get(AnswerWrite, (*slot, device_id, newest)).server_rev
+    else:
+        write.server_rev = current.server_rev
     s.add(write)
     s.flush()
     return result_of(write)

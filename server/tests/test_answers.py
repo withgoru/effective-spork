@@ -57,6 +57,17 @@ def test_own_lost_response_is_not_a_conflict_and_old_writes_do_not_win(client, e
     assert state(client, evaluation)["answers"][0]["value"] == "3"
 
 
+def test_superseded_does_not_reveal_an_unseen_revision(client, evaluation):
+    one(client, evaluation, A, "a3", local=3)
+    one(client, evaluation, B, "from b", base=1)
+    late = one(client, evaluation, A, "a2", local=2)
+    assert (late["status"], late["serverRev"]) == ("superseded", 1)
+    assert one(client, evaluation, A, "a2", local=2) == late
+    edit = one(client, evaluation, A, "a4", local=4, base=late["serverRev"])
+    assert edit["displaced"] == {"serverRev": 2, "value": "from b"}
+    assert len(state(client, evaluation)["conflicts"]) == 1
+
+
 def test_same_value_is_not_a_new_revision(client, evaluation):
     one(client, evaluation, A, True)
     same = one(client, evaluation, B, True)
