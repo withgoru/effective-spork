@@ -16,8 +16,10 @@
     onfix: (stageId: string, questionId: string) => void;
     /** 확인창에서 검수 완료를 골랐다 */
     oncomplete?: () => void;
+    /** 저장이 끝나지 않았거나(pending) 실패했으면(failed) 검수를 마칠 수 없다 */
+    unsaved?: 'pending' | 'failed';
   };
-  let { survey, answers, photos, onfix, oncomplete }: Props = $props();
+  let { survey, answers, photos, onfix, oncomplete, unsaved }: Props = $props();
 
   const missing = $derived(missingItems(survey, answers, photos));
   const stages = $derived(missing.length ? [] : summarize(survey, answers, photos));
@@ -31,7 +33,7 @@
   const start = (heading: HTMLElement) => heading.focus();
 
   async function closed() {
-    if (dialog.returnValue !== 'done') return;
+    if (dialog.returnValue !== 'done' || unsaved) return;
     done = true;
     await tick();
     status?.focus(); // 누른 버튼이 사라지므로 결과 문장으로 옮긴다
@@ -69,10 +71,13 @@
         </dl>
       </div>
     {/each}
+    <p class="m-0 font-bold empty:sr-only" role="status">
+      {#if unsaved === 'failed'}저장하지 못한 내용이 있어 검수를 마칠 수 없습니다. 위의 저장 경고를 확인해 주세요.{:else if unsaved}저장하고 있습니다. 저장이 끝나면 검수를 마칠 수 있습니다.{/if}
+    </p>
     {#if done}
       <p class="m-0 rounded-xl border-4 border-primary p-4 font-bold" tabindex="-1" bind:this={status}>✓ 검수를 마쳤습니다 (시험판). 서버로 보낸 것은 없습니다.</p>
     {:else}
-      <Button size="lg" aria-haspopup="dialog" onclick={() => ((dialog.returnValue = ''), dialog.showModal())}>검수 완료(시험판)</Button>
+      <Button size="lg" aria-haspopup="dialog" disabled={!!unsaved} onclick={() => ((dialog.returnValue = ''), dialog.showModal())}>검수 완료(시험판)</Button>
     {/if}
   {/if}
 </section>

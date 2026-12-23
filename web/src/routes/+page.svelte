@@ -6,7 +6,9 @@
   import { Button } from '../lib/ui/button';
   import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
-  import { STOPS } from '../lib/survey/stages';
+  import { STOPS, stopList, visibleStages } from '../lib/survey/stages';
+  import type { Ticket } from '../lib/survey/ticket';
+  import ReviewScreen from '../lib/screen/ReviewScreen.svelte';
   import { status } from '../lib/storage/status.svelte';
   import EvaluationForm from '../lib/screen/EvaluationForm.svelte';
   import SaveWarning from '../lib/screen/SaveWarning.svelte';
@@ -26,12 +28,18 @@
   let loads = $state(0);
   let loadedAt = $state('');
   let warning: SaveWarning;
+  // 검수는 history 항목 하나다. 뒤로 가기는 입력 화면으로 온다.
+  const reviewing = $derived(!!page.state.review && !!form && page.state.evaluationId === form.evaluationId);
+  /** 검수를 거친 입력 화면. 그때의 답은 낡았으므로 다시 읽어 새로 그린다. */
+  let reviewed = $state.raw<Form | null>(null);
+  /** 검수에서 누른 빠진 문항 */
+  let fixing = '';
 
   const message = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
   const focusHeading = () => document.querySelector<HTMLElement>('main h1[tabindex]')?.focus();
 
   /** 저장된 내용을 읽은 뒤에만 입력 화면을 보여준다. resume이면 마지막에 고친 문항으로 간다. */
-  async function open(evaluationId: string, { resume = false, question: asked = '' } = {}) {
+  async function open(evaluationId: string, { resume = false, question: asked = '', toReview = false } = {}) {
     busy = true;
     readError = '';
     try {
@@ -47,17 +55,20 @@
       const target = asked && !asked.startsWith(`${STOPS.stageId}:`) ? asked : last;
       form = null;
       await tick();
-      form = { evaluationId, survey: definition, answers, photos, initialStage: target.split(':')[0] };
+      // 검수에서 돌아오면 '검수하기'가 있는 마지막 단계로
+      const end = toReview ? visibleStages(definition, answers[slot('ticket', 'ticket')] as Ticket | undefined, stopList(answers)).at(-1)?.id : undefined;
+      form = { evaluationId, survey: definition, answers, photos, initialStage: end ?? target.split(':')[0] };
       save(() => setOpen(evaluationId));
       // 뒤로 가기가 처음 화면으로 오도록 history 항목을 쌓는다. 이미 평가 항목이면 쌓지 않는다.
       if (page.state.evaluationId !== evaluationId) {
         await goto(page.url.href, { shallow: true, replace: !!page.state.evaluationId, state: { evaluationId }, persistState: true });
       }
       await tick();
-      const question = target ? document.getElementById(`q-${target}`) : null;
+      if (page.state.review) return; // 검수 화면이 스스로 초점을 잡는다
+      const question = toReview ? document.querySelector<HTMLElement>('main [data-review]') : target ? document.getElementById(`q-${target}`) : null;
       if (question) {
         question.focus({ preventScroll: true });
-        question.scrollIntoView({ block: 'start' });
+        question.scrollIntoView({ block: toReview ? 'center' : 'start' });
       } else {
         window.scrollTo(0, 0);
         focusHeading();
@@ -84,13 +95,33 @@
     history.back();
   }
 
+  async function review() {
+    if (!form || page.state.review) return;
+    await goto(page.url.href, { shallow: true, state: { evaluationId: form.evaluationId, review: true }, persistState: true });
+    window.scrollTo(0, 0);
+  }
+
+  /** 검수에서 문항으로. 뒤로 가기와 같은 길로 돌아가 history가 쌓이지 않는다. */
+  function fix(stageId: string, questionId: string) {
+    fixing = slot(stageId, questionId);
+    back();
+  }
+
+  $effect(() => {
+    if (page.state.review && form) reviewed = form;
+  });
+
   // 뒤로·앞으로 가기에 화면을 맞춘다
   $effect(() => {
-    const id = page.state.evaluationId;
+    const { evaluationId: id, review } = page.state;
     untrack(() => {
       leaving = false;
       if (!ready) return;
+      const returned = !review && !!form && form === reviewed;
+      const question = fixing;
+      fixing = '';
       if (!id && form) home();
+      else if (id && returned) open(id, question ? { question } : { toReview: true });
       else if (id && form?.evaluationId !== id) open(id, { resume: true });
     });
   });
@@ -105,7 +136,9 @@
 
   function discarded(evaluationId?: string, stageId?: string, questionId?: string) {
     // 열려 있는 평가의 입력을 버렸으면 저장된 내용으로 다시 그린다
-    if (form && form.evaluationId === evaluationId) open(form.evaluationId, { question: stageId && questionId ? slot(stageId, questionId) : '' });
+    // 검수 화면은 저장소를 읽고 있고, 입력 화면은 돌아갈 때 다시 읽는다
+    if (reviewing) document.querySelector<HTMLElement>('main h2[tabindex]')?.focus();
+    else if (form && form.evaluationId === evaluationId) open(form.evaluationId, { question: stageId && questionId ? slot(stageId, questionId) : '' });
     else focusHeading();
   }
 
@@ -175,9 +208,13 @@
   {:else if !ready}
     <p class="m-0" role="status">불러오는 중…</p>
     {#if slow}<p class="m-0">오래 걸리면 이 앱이 열린 다른 창을 모두 닫고 다시 열어 주세요.</p>{/if}
+  {:else if form && reviewing}
+    <ReviewScreen evaluationId={form.evaluationId} survey={form.survey} onfix={fix} onback={back} />
+  {:else if form && form === reviewed}
+    <p class="m-0" role="status">불러오는 중…</p>
   {:else if form}
     {#key form}
-      <EvaluationForm {...form} onhome={back} />
+      <EvaluationForm {...form} onhome={back} onreview={review} />
     {/key}
   {:else}
     <h1 class="m-0" tabindex="-1">저장 시험</h1>

@@ -142,7 +142,7 @@
   {#if index < stages.length - 1}
     <Button size="lg" class="h-auto py-2" disabled={adding > 0} onclick={() => move(stages[index + 1].id)}>다음: {stages[index + 1].name} →</Button>
   {:else if props.onreview}
-    <Button size="lg" disabled={adding > 0} onclick={props.onreview}>검수하기 →</Button>
+    <Button size="lg" data-review disabled={adding > 0} onclick={props.onreview}>검수하기 →</Button>
   {/if}
   {#if index > 0}
     <Button size="lg" variant="outline" class="h-auto py-2" disabled={adding > 0} onclick={() => move(stages[index - 1].id)}>← 이전: {stages[index - 1].name}</Button>
