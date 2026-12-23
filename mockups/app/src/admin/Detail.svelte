@@ -4,16 +4,22 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   import { stages } from '$lib/data.js';
+  import { drafts } from '$lib/inquiries.svelte.js';
   import { evaluations, threads, ui, announce, rating } from './data.svelte.js';
   const e = $derived(evaluations.find((x) => x.id === ui.selected));
-  let note = $state(''), reason = $state(''), confirmDialog, rejectDialog;
+  let reason = $state(''), confirmDialog, rejectDialog, undoDialog;
+  let why = $state('');
+  const noteKey = $derived(`${ui.role}:note-${e.id}`);
+  // required는 공백만 적은 사유를 통과시킨다
+  const notBlank = (event) => event.currentTarget.setCustomValidity(event.currentTarget.value.trim() ? '' : '사유를 적어 주세요.');
 
-  function post(text, kind) { if (!threads[e.id]) threads[e.id] = []; threads[e.id].push({ kind, text }); }
+  function post(text, kind) { if (!threads[e.id]) threads[e.id] = []; threads[e.id].push({ by: ui.role, kind, text }); }
   function addNote(event) {
     event.preventDefault();
-    if (!note.trim()) return;
-    post(note.trim(), '보충 정보');
-    note = '';
+    const note = drafts.replies[noteKey]?.trim();
+    if (!note) return;
+    post(note, '보충 정보');
+    drafts.replies[noteKey] = '';
     announce('보충 정보를 추가했습니다.');
   }
   function confirm(event) {
@@ -27,6 +33,13 @@
     post(reason.trim(), '불인정 사유');
     reason = '';
     announce('불인정 처리했습니다.');
+  }
+  function undo(event) {
+    if (event.submitter?.value !== 'ok') return;
+    post(why.trim(), `${e.status} 해제`);
+    e.status = '제출';
+    why = '';
+    announce('해제했습니다. 다시 검토할 수 있습니다.');
   }
 </script>
 
@@ -59,21 +72,25 @@
     <h2 id="follow" class="m-0">대화와 보충 정보</h2>
     <ol class="rows" role="list">
       {#each threads[e.id] ?? [] as t}
-        <li class="py-3"><strong>관리자 · {t.kind}</strong><br />{t.text}</li>
+        <li class="py-3"><strong>{t.by ?? '관리자'} · {t.kind}</strong><br />{t.text}</li>
       {:else}
         <li class="py-3">아직 없습니다.</li>
       {/each}
     </ol>
     <form class="field" onsubmit={addNote}>
       <label for="note">보충 정보 또는 질문</label>
-      <Textarea id="note" name="note" rows={3} required bind:value={note} />
+      <Textarea id="note" name="note" rows={3} required bind:value={drafts.replies[noteKey]} />
       <Button type="submit" variant="outline">추가</Button>
     </form>
     {#if e.status === '제출'}
       <Button size="lg" onclick={() => confirmDialog.showModal()}><Icon name="check-circle" />확정</Button>
       <Button size="lg" variant="destructive" onclick={() => rejectDialog.showModal()}><Icon name="xmark" />불인정</Button>
     {:else}
-      <p class="m-0">{e.status} 처리되어 평가자는 수정할 수 없습니다. 해제는 운영자만 할 수 있습니다.</p>
+      <p class="m-0">{e.status} 처리되어 평가자는 수정할 수 없습니다.{ui.role === '운영자' ? '' : ' 해제는 운영자만 할 수 있습니다.'}</p>
+      {#if ui.role === '운영자'}
+        <span class="op-tag">운영자 전용</span>
+        <Button size="lg" variant="outline" onclick={() => undoDialog.showModal()}>{e.status} 해제</Button>
+      {/if}
     {/if}
   </section>
 </div>
@@ -91,10 +108,23 @@
   <h1 id="no-title">불인정 처리</h1>
   <form method="dialog" class="field" onsubmit={reject}>
     <label for="reason">사유 (필수, 평가자에게 보입니다)</label>
-    <Textarea id="reason" name="reason" rows={3} required autofocus bind:value={reason} />
+    <Textarea id="reason" name="reason" rows={3} required autofocus bind:value={reason} oninput={notBlank} />
     <div class="mt-2 flex flex-wrap justify-end gap-2">
       <Button type="submit" value="cancel" variant="outline" formnovalidate>취소</Button>
       <Button type="submit" value="ok" variant="destructive">불인정</Button>
+    </div>
+  </form>
+</dialog>
+
+<dialog bind:this={undoDialog} aria-labelledby="undo-title" class="sheet wide">
+  <h1 id="undo-title">{e.status} 해제</h1>
+  <p>다시 제출 상태가 되고 해제 기록이 남습니다.</p>
+  <form method="dialog" class="field" onsubmit={undo}>
+    <label for="why">해제 사유 (필수)</label>
+    <Textarea id="why" name="why" rows={3} required autofocus bind:value={why} oninput={notBlank} />
+    <div class="mt-2 flex flex-wrap justify-end gap-2">
+      <Button type="submit" value="cancel" variant="outline" formnovalidate>취소</Button>
+      <Button type="submit" value="ok">해제</Button>
     </div>
   </form>
 </dialog>

@@ -6,11 +6,11 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   import Thread from '$lib/components/app/Thread.svelte';
-  import { inquiries, add, waiting } from '$lib/inquiries.svelte.js';
+  import { inquiries, add, waiting, drafts } from '$lib/inquiries.svelte.js';
   import { app } from '$lib/store.svelte.js';
   const ME = '평가자 1';
   const mine = $derived(inquiries.filter((q) => q.who === ME));
-  let openId = $state(''), writing = $state(false), title = $state(''), body = $state('');
+  let openId = $state(''), writing = $state(false);
   const thread = $derived(inquiries.find((q) => q.id === openId));
 
   function say(message) { app.status = ''; setTimeout(() => (app.status = message), 100); }
@@ -22,8 +22,8 @@
   }
   function create(event) {
     event.preventDefault();
-    const id = add(ME, '평가자', title.trim(), body.trim());
-    title = body = '';
+    const id = add(ME, '평가자', drafts.title.trim(), drafts.body.trim());
+    drafts.title = drafts.body = '';
     show(id);
     say('문의를 보냈습니다');
   }
@@ -37,8 +37,8 @@
   <Button variant="ghost" class="self-start" onclick={() => show('')}><Icon name="arrow-left" />문의 목록</Button>
   <h1 tabindex="-1">새 문의</h1>
   <form class="flex flex-col gap-4" onsubmit={create}>
-    <div class="flex flex-col gap-2"><label class="font-bold" for="q-title">제목 (필수)</label><Input id="q-title" name="title" required pattern=".*\S.*" bind:value={title} /></div>
-    <div class="flex flex-col gap-2"><label class="font-bold" for="q-body">내용 (필수)</label><Textarea id="q-body" name="body" rows={5} required bind:value={body} /></div>
+    <div class="flex flex-col gap-2"><label class="font-bold" for="q-title">제목 (필수)</label><Input id="q-title" name="title" required pattern=".*\S.*" bind:value={drafts.title} /></div>
+    <div class="flex flex-col gap-2"><label class="font-bold" for="q-body">내용 (필수)</label><Textarea id="q-body" name="body" rows={5} required bind:value={drafts.body} /></div>
     <Button type="submit" size="lg"><Icon name="send" />보내기</Button>
   </form>
 {:else}

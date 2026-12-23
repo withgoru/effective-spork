@@ -2,6 +2,13 @@
   import { app, titles } from '$lib/store.svelte.js';
   import ThemeSwitch from '$lib/components/app/ThemeSwitch.svelte';
   import Drawer from '$lib/components/app/Drawer.svelte';
+  import ThemeToggle from '$lib/components/app/ThemeToggle.svelte';
+  import AccountBar from '$lib/components/app/AccountBar.svelte';
+  import { Button } from '$lib/components/ui/button';
+  import { tick } from 'svelte';
+  import { go } from '$lib/store.svelte.js';
+  import { save } from '$lib/auth.js';
+  import { drafts } from '$lib/inquiries.svelte.js';
   import Login from './screens/Login.svelte';
   import Home from './screens/Home.svelte';
   import Upload from './screens/Upload.svelte';
@@ -20,6 +27,26 @@
     window.scrollTo(0, 0);
   }
   read();
+  let logoutDialog;
+  const filled = (values) => values.some((v) => v?.trim());
+  // 작성 중이거나 아직 보내지 않은 내용이 있는지
+  function unsent() {
+    let survey;
+    try { survey = JSON.parse(localStorage.getItem('ktx-mockup-survey')); } catch { /* 저장이 막힌 환경 */ }
+    return (!app.submitted && (Object.values(app.answers).some(Boolean) || filled([...Object.values(app.fields), ...Object.values(app.reasons), app.opinion])))
+      || (survey && !survey.done && (survey.happy || survey.good.length || survey.say.trim()))
+      || filled([drafts.title, drafts.body, ...Object.values(drafts.replies)]);
+  }
+  async function logout() {
+    save({});
+    app.loggedIn = false;
+    app.status = '';
+    go('home');
+    await tick();
+    document.getElementById('content').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  const askLogout = () => (unsent() ? logoutDialog.showModal() : logout());
   const Screen = $derived(app.loggedIn ? screens[app.screen] : Login);
   $effect(() => { document.title = `${titles[app.loggedIn ? app.screen : 'login']} | 열차 모니터링 시안`; });
   $effect(() => { document.documentElement.dataset.text = app.textSize; });
@@ -31,14 +58,18 @@
 
 <header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
   <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-2">
-    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시안</span></p>
-    {#if app.loggedIn}<Drawer />{/if}
+    <p class="m-0 min-w-0 flex-1 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시안</span></p>
+    <div class="flex items-center gap-1">
+      <ThemeToggle />
+      {#if app.loggedIn}<Drawer />{/if}
+    </div>
   </div>
 </header>
+{#if app.loggedIn}<AccountBar width="max-w-xl" name="홍길동" role="평가자" onlogout={askLogout} />{/if}
 
 <main id="content" tabindex="-1" class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
   <Screen />
-  <!-- 로그인 전에는 메뉴가 없어 여기에서 화면 모드를 바꾼다 -->
+  <!-- 로그인 전에는 메뉴가 없어 '시스템'까지 고르는 곳을 여기에 둔다 -->
   {#if !app.loggedIn}<div class="rule mt-4"><ThemeSwitch /></div>{/if}
 </main>
 
@@ -46,3 +77,12 @@
 <div role="status" class="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))]">
   {#if app.status}<p class="m-0 rounded-lg bg-[var(--ink)] px-4 py-2 font-bold text-[var(--surface)]">✓ {app.status}</p>{/if}
 </div>
+
+<dialog bind:this={logoutDialog} aria-labelledby="logout-title" class="sheet">
+  <h1 id="logout-title">로그아웃할까요?</h1>
+  <p>작성 중이거나 보내지 않은 내용이 있습니다. 로그아웃해도 이 휴대폰에 남아 있고, 다시 로그인하면 이어서 쓸 수 있습니다.</p>
+  <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => { if (e.submitter?.value === 'ok') logout(); }}>
+    <Button type="submit" value="cancel" size="lg" autofocus>계속 작성</Button>
+    <Button type="submit" value="ok" size="lg" variant="outline">로그아웃</Button>
+  </form>
+</dialog>

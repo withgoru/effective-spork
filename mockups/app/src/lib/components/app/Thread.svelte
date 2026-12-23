@@ -2,13 +2,15 @@
   import { Button } from '$lib/components/ui/button';
   import { Textarea } from '$lib/components/ui/textarea';
   import Icon from './Icon.svelte';
+  import { drafts } from '$lib/inquiries.svelte.js';
   let { thread, role, onsent } = $props();
-  let text = $state('');
+  const key = $derived(`${role}:${thread.id}`); // 쓰던 글은 계정별로
   function send(event) {
     event.preventDefault();
-    if (!text.trim()) return document.getElementById('reply').focus();
-    thread.messages.push({ role, at: '방금', text: text.trim() });
-    text = '';
+    const text = drafts.replies[key]?.trim();
+    if (!text) return document.getElementById('reply').focus();
+    thread.messages.push({ role, at: '방금', text });
+    drafts.replies[key] = '';
     onsent();
   }
 </script>
@@ -23,6 +25,6 @@
 </ol>
 <form class="flex flex-col gap-2" onsubmit={send}>
   <label class="font-bold" for="reply">답장</label>
-  <Textarea id="reply" name="reply" rows={3} required bind:value={text} />
+  <Textarea id="reply" name="reply" rows={3} required bind:value={drafts.replies[key]} />
   <Button type="submit" size="lg"><Icon name="send" />보내기</Button>
 </form>

@@ -63,6 +63,8 @@
 
 @layer base {
   html { scroll-padding-block-end: 6rem; scroll-padding-block-start: 5rem; }
+  /* 아주 좁은 화면에서는 글자가 크면 머리글이 여러 줄이다 */
+  @media (max-width: 22rem) { html { scroll-padding-block-start: calc(7rem * var(--ts)); } }
   body {
     margin: 0;
     background: var(--page);
@@ -168,6 +170,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.55); overflow: hidden; overscroll-b
 .photo[data-failed] > .photo-failed { display: inline; }
 
 /* 여기부터 시안에만 있는 화면용. 위쪽은 web/src/app.css와 같다. */
+/* 화면 모드 전환 버튼: 지금 보이는 화면에 맞는 쪽만 남긴다(dark-mode-toggle 지침) */
+.when-light { display: contents; }
+.when-dark { display: none; }
+@media (prefers-color-scheme: dark) { .when-light { display: none; } .when-dark { display: contents; } }
+:root:has(> head > meta[name="color-scheme"][content="light"]) .when-light { display: contents; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) .when-dark { display: none; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .when-light { display: none; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .when-dark { display: contents; }
 /* 목록: 상자 대신 줄 사이 구분선 */
 .rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--silver); }
 .rows > li { border-block-end: 1px solid var(--silver); }

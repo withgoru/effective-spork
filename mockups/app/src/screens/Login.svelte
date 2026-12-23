@@ -29,7 +29,8 @@
     app.loggedIn = true;
     app.status = '';
     await tick();
-    document.getElementById('content').focus();
+    document.getElementById('content').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }
   function resend() { app.status = ''; setTimeout(() => (app.status = '코드를 다시 보냈습니다'), 100); }
 </script>

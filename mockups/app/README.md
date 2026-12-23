@@ -15,7 +15,7 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 
 실제 앱 `web/`과 같은 모양입니다. 흰색/거의 검정 바탕, 상자 대신 가는 구분선, 코레일 파랑은 고른 것과 으뜸 동작에만 씁니다(대시보드 차트의 자료 색은 예외). `src/app.css` 위쪽은 `web/src/app.css`를 옮긴 것이고 `lib/components/ui`는 `web/src/lib/ui`를 따릅니다. 글꼴 SUIT(OFL-1.1)는 빌드한 HTML 안에 담기며 라이선스 고지도 함께 들어갑니다.
 
-화면 모드(시스템·밝게·어둡게)는 평가자는 메뉴(로그인 전에는 화면 아래), 관리자는 각 화면 아래에서 바꿉니다. 관리자 화면은 어두운 머리글과 "관리자" 이름표로 구분합니다.
+모든 화면 머리글의 버튼으로 밝게/어둡게를 바꿉니다. 시스템까지 고르는 곳은 평가자는 메뉴(로그인 전에는 화면 아래), 관리자는 각 화면 아래입니다. 로그인하면 머리글 아래에 이름·역할과 로그아웃이 있습니다. 관리자 화면은 어두운 머리글과 역할 이름표로 구분하고, 운영자는 노란 띠·이름표와 "운영자 전용" 표시가 더해집니다.
 
 ## 지침과 다르거나 판단이 들어간 부분
 
@@ -32,7 +32,7 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 
 설문 편집기(`Surveys`, `Editor`, `QuestionCard`, `QuestionView`, `reorder.js`)는 구글 폼처럼 문항을 최종 모양으로 보여주고, 누른 카드만 그 자리에서 고칩니다. 적용 지침: forms, dialog, accessibility, drag-and-drop, tabs. 저장·배포는 시안이라 새로고침하면 사라집니다.
 
-계정(`Accounts`)과 기수(`Cohorts`) 화면은 역할 구분 없이 모두 보여줍니다. 실제로는 계정 등록과 강제 보관은 운영자만 할 수 있습니다. 데이터는 가짜입니다.
+관리자 시안의 로그인(`admin/Login`)에서는 보는 사람이 관리자·운영자를 고릅니다(시안 전용). 계정 등록, 접속 코드 발급, 강제 보관, 확정·불인정 해제는 운영자에게만 보입니다. 데이터는 가짜입니다.
 
 평가자 시안은 로그인 화면(`Login`)에서 시작합니다. 시안 코드는 123456이고, 단계·이메일·로그인 상태는 `localStorage`에 남습니다. 메일은 보내지 않습니다. 적용 지침: autofill-sign-in-form, sms-otp-form, forms.
 

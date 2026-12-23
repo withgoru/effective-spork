@@ -5,8 +5,6 @@
   import ThemeSwitch from './ThemeSwitch.svelte';
   import { RadioGroup, RadioGroupItem } from '$lib/components/ui/radio-group';
   import { Label } from '$lib/components/ui/label';
-  import { save } from '$lib/auth.js';
-  function logout() { dialog.close(); open = false; save({}); app.loggedIn = false; go('home'); }
   let dialog, scroller, sheet, open = $state(false);
   const supportsTarget = CSS.supports('scroll-initial-target', 'nearest');
 
@@ -66,7 +64,6 @@
         </RadioGroup>
       </fieldset>
       <ThemeSwitch />
-      <Button variant="outline" onclick={logout}>로그아웃</Button>
     </div>
   </div>
 </dialog>
