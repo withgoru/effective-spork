@@ -144,7 +144,7 @@ test('승차권에 입력한 값이 새로고침해도 그대로', () => inConte
   await page.getByLabel('아니요, 중간 역에서 내렸어요').check();
   await saved(page);
   await page.reload();
-  await page.locator('#end\\:opinion').waitFor();
+  await page.locator('#ticket\\:ticket-inspectedAt').waitFor();
   for (const [name, text] of Object.entries({ ...texts, ...selects })) assert.equal(await field(name).inputValue(), text);
   assert.ok(await page.getByLabel('예, 시발역에서 탔어요').isChecked());
   assert.ok(await page.getByLabel('아니요, 중간 역에서 내렸어요').isChecked());
@@ -515,6 +515,85 @@ test('정차역을 더하고 지워도 답이 남고, 고친 자리로 돌아온
   assert.equal(await page.locator('#during\\:crew-name').inputValue(), '미상');
 }));
 const firstStop = async (page) => (await page.locator('main input[type=text]').getAttribute('id')).split(':')[0];
+
+test('짧은 글과 도중 정차역의 답이 새로고침 뒤에도 그대로', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '운행 중');
+  await page.locator('#during\\:crew-name').fill('미상');
+  await page.locator('#during\\:crew-look').fill('안경, 단발');
+  await go(page, '승차권 정보');
+  await page.getByLabel('아니요, 중간 역에서 내렸어요').check();
+  await go(page, '도중 정차역');
+  await page.locator('#stop-1\\:stop-name').fill('대전');
+  await page.locator('#q-stop-1\\:stop-alight').getByRole('button', { name: '보통', exact: true }).click();
+  await saved(page);
+  await page.reload();
+  await page.locator('#stop-1\\:stop-name').waitFor();
+  assert.equal(await page.locator('#stop-1\\:stop-name').inputValue(), '대전');
+  assert.equal(await page.locator('#stop-1\\:stop-alight').getAttribute('aria-valuetext'), '보통');
+  await go(page, '운행 중');
+  assert.equal(await page.locator('#during\\:crew-name').inputValue(), '미상');
+  assert.equal(await page.locator('#during\\:crew-look').inputValue(), '안경, 단발');
+}));
+
+test('숨은 단계의 답은 남고, 마지막 정차역을 지우면 빈 정차역이 생긴다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await page.getByLabel('아니요, 중간 역에서 내렸어요').check();
+  await go(page, '도중 정차역');
+  await page.locator('#stop-1\\:stop-name').fill('대전');
+  await saved(page);
+
+  // 고친 자리가 숨으면 첫 단계로
+  await go(page, '승차권 정보');
+  await page.getByLabel('예, 종착역에서 내렸어요').check();
+  await saved(page);
+  assert.equal(await stageButton(page, '도중 정차역').count(), 0);
+  await page.evaluate(() => new Promise((resolve) => {
+    indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+      const tx = e.target.result.transaction('evaluations', 'readwrite');
+      const store = tx.objectStore('evaluations');
+      store.getAll().onsuccess = (got) => store.put({ ...got.target.result[0], lastStage: 'stop-1', lastQuestion: 'stop-name' });
+      tx.oncomplete = () => (e.target.result.close(), resolve());
+    };
+  }));
+  await page.reload();
+  await page.locator('main h2', { hasText: '승차권 정보' }).waitFor();
+  await new Promise((r) => setTimeout(r, 1000));
+
+  await page.getByLabel('아니요, 중간 역에서 내렸어요').check();
+  await go(page, '도중 정차역');
+  assert.equal(await page.locator('#stop-1\\:stop-name').inputValue(), '대전');
+  await page.getByRole('button', { name: '도중 정차역 삭제' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '삭제하기' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('main input[type=text]').inputValue(), '');
+  await saved(page);
+  await page.reload();
+  await page.locator('main h2', { hasText: '도중 정차역' }).waitFor();
+  assert.equal(await page.locator('main input[type=text]').inputValue(), '');
+  assert.deepEqual(valueOf(await stored(page), 'stop-name'), ['대전']);
+}));
+
+test('저장 경고는 정차역을 번호와 역명으로 구분한다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  const add = page.getByRole('button', { name: '+ 도중 정차역 추가' });
+  await add.click();
+  await page.locator('main input[type=text]').fill('대전');
+  await add.click();
+  await page.locator('main h2:focus', { hasText: '도중 정차역 2' }).waitFor();
+  await page.locator('main input[type=text]').fill('동대구');
+  await saved(page);
+  await breakWrites(page, 'answers', 'put');
+  const rateStop = () => page.locator('main [role=group][aria-label="우선하차"]').getByRole('button', { name: '보통', exact: true }).click();
+  await rateStop();
+  await go(page, '도중 정차역 1');
+  await rateStop();
+  await page.locator('#save-warning-title ~ ul').getByText('도중 정차역 1(대전) · 우선하차').first().waitFor();
+  await page.locator('#save-warning-title ~ ul').getByText('도중 정차역 2(동대구) · 우선하차').first().waitFor();
+}));
 
 test('이전·다음으로 한 단계씩 옮기고, 뒤로 가기는 처음 화면으로 간다', () => inContext(async (context) => {
   const page = await openApp(context);

@@ -11,7 +11,7 @@
   import StageNav from './StageNav.svelte';
   import StopControls from './StopControls.svelte';
   import { slot, stageFor, stageOf, type Rating, type Survey } from '../survey/schema';
-  import { missingItems, newStopId, STOPS, stopList, visibleStages } from '../survey/stages';
+  import { addStop, missingItems, removeStop, STOPS, stopList, visibleStages } from '../survey/stages';
   import type { Ticket } from '../survey/ticket';
   import { addPhoto, getPhotoBlob, listPhotos, removePhoto, saveAnswer, type Photo } from '../storage/db';
   import { save } from './writes';
@@ -36,7 +36,8 @@
   let adding = $state(0);
   const ticket = $derived(values[slot('ticket', 'ticket')] as Ticket | undefined);
   const stages = $derived(visibleStages(survey, ticket, stopList(values)));
-  let current = $state(untrack(() => props.initialStage));
+  // 숨은 단계를 그대로 들고 있으면, 승차권 답을 고치는 순간 화면이 그 단계로 튄다
+  let current = $state(untrack(() => (stages.find((s) => s.id === props.initialStage) ?? stages[0]).id));
   const index = $derived(Math.max(0, stages.findIndex((s) => s.id === current)));
   const stage = $derived(stages[index]);
   const missing = $derived(missingItems(survey, values, photos));
@@ -50,8 +51,6 @@
   );
   const stops = $derived(stages.filter((s) => s.repeatable));
   const repeatable = $derived(survey.stages.some((s) => s.repeatable));
-  // 마지막 하나를 지우면 기본 정차역이 다시 생기는 구간에서는 지우지 않는다
-  const removable = $derived(stops.length > 1 || !visibleStages(survey, ticket).some((s) => s.repeatable));
   let title = $state<HTMLHeadingElement>();
 
   onMount(() => {
@@ -79,15 +78,16 @@
     change(STOPS.stageId, STOPS.questionId, ids, { stageId: next, questionId });
     move(next);
   }
-  function addStop() {
-    const id = newStopId();
-    saveStops([...stops.map((s) => s.id), id], id);
+  function onAddStop() {
+    const next = addStop(survey, ticket, stopList(values));
+    saveStops(next.stops, next.id);
   }
-  function removeStop() {
-    const ids = stops.map((s) => s.id).filter((id) => id !== stage.id);
+  function onRemoveStop() {
     const at = stops.findIndex((s) => s.id === stage.id);
-    // 남은 정차역이 없으면 그 앞 단계로
-    saveStops(ids, ids[Math.max(0, at - 1)] ?? stages[Math.max(0, index - 1)].id);
+    const ids = removeStop(survey, ticket, stopList(values), stage.id);
+    const shown = visibleStages(survey, ticket, ids).filter((s) => s.repeatable);
+    // 보일 정차역이 없으면 그 앞 단계로
+    saveStops(ids, shown[Math.max(0, at - 1)]?.id ?? stages[Math.max(0, index - 1)].id);
   }
   async function add(stageId: string, questionId: string, file: File) {
     adding++;
@@ -110,7 +110,7 @@
 
 <!-- 사진을 저장하는 동안에는 단계를 옮기지 않는다. 사진 입력칸이 사라지면 5장 제한이 흐트러진다. -->
 <StageNav {items} current={stage.id} disabled={adding > 0} onmove={move} />
-{#if repeatable && !stops.length}<StopControls disabled={adding > 0} onadd={addStop} />{/if}
+{#if repeatable && !stops.length}<StopControls disabled={adding > 0} onadd={onAddStop} />{/if}
 
 <h2 bind:this={title} class="m-0 scroll-mt-4" tabindex="-1">{stage.name}</h2>
 
@@ -134,7 +134,7 @@
     </div>
   {/each}
   {#if stage.repeatable}
-    <StopControls name={stage.name} disabled={adding > 0} onadd={addStop} onremove={removable ? removeStop : undefined} />
+    <StopControls name={stage.name} disabled={adding > 0} onadd={onAddStop} onremove={onRemoveStop} />
   {/if}
 {/key}
 

@@ -1,5 +1,5 @@
 /** 저장 방식과 화면을 모르는 순수 함수. 답은 slot(stageId, questionId) → 값이다. */
-import { firstInstance, slot, stageFor, type Rating, type Stage, type Survey } from './schema';
+import { firstInstance, slot, stageFor, stageOf, type Rating, type Stage, type Survey } from './schema';
 import { ticketComplete, type Ticket } from './ticket';
 
 /** 도중 정차역 인스턴스 ID 목록(string[])을 저장하는 답의 자리. 화면에 보이는 문항은 아니다. */
@@ -7,6 +7,13 @@ export const STOPS = { stageId: 'stops', questionId: 'list' };
 
 /** 목록에 새 정차역을 넣을 때의 ID. 지운 정차역의 ID를 다시 쓰지 않아 남은 답이 되살아나지 않는다. */
 export const newStopId = () => `stop-${crypto.randomUUID()}`;
+
+/**
+ * 마지막 정차역을 지운 자리에 두는 빈 정차역. 기본 정차역처럼 승차권이 요구할 때만 보인다.
+ * 목록을 []로 두면 기본 정차역(stop-1)이 지운 답과 함께 되살아난다.
+ */
+const SPARE = 'stop-spare-';
+const newSpareId = () => `${SPARE}${crypto.randomUUID()}`;
 
 export function stopList(answers: Record<string, unknown>): string[] {
   const value = answers[slot(STOPS.stageId, STOPS.questionId)];
@@ -41,11 +48,36 @@ export function visibleStages(survey: Survey, ticket: Ticket | undefined, stops:
       case 'alightedAtTerminus':
         return ticket?.alightedAtTerminus === true;
       case 'intermediate':
-        return stops.length > 0 || ticket?.boardedAtOrigin === false || ticket?.alightedAtTerminus === false;
+        return stops.some((id) => !id.startsWith(SPARE)) || ticket?.boardedAtOrigin === false || ticket?.alightedAtTerminus === false;
       default:
         return true;
     }
   });
+}
+
+const shownStops = (survey: Survey, ticket: Ticket | undefined, stops: readonly string[]) =>
+  visibleStages(survey, ticket, stops).filter((s) => s.repeatable).map((s) => s.id);
+
+/** 정차역을 하나 더한 목록과 새 ID. 지금 보이는 정차역만 남기므로, 숨어 있던 기본 정차역은 넣지 않는다. */
+export function addStop(survey: Survey, ticket: Ticket | undefined, stops: readonly string[]): { stops: string[]; id: string } {
+  const id = newStopId();
+  return { stops: [...shownStops(survey, ticket, stops), id], id };
+}
+
+/** 정차역 하나를 목록에서만 뺀다(답은 지우지 않는다). 마지막이면 빈 정차역 하나를 남긴다. */
+export function removeStop(survey: Survey, ticket: Ticket | undefined, stops: readonly string[], id: string): string[] {
+  const rest = shownStops(survey, ticket, stops).filter((s) => s !== id);
+  return rest.length ? rest : [newSpareId()];
+}
+
+/** 저장 경고에 쓰는 구간 이름. 정차역은 번호와 적어 둔 역명으로 구분하고, 목록에서 뺀 정차역은 그렇다고 알린다. */
+export function stageLabel(survey: Survey, answers: Record<string, unknown>, stageId: string): string | undefined {
+  const definition = stageOf(survey, stageId);
+  if (!definition?.repeatable) return definition?.name;
+  const stage = expandStages(survey, stopList(answers)).find((s) => s.id === stageId);
+  const station = answers[slot(stageId, 'stop-name')];
+  const name = stage?.name ?? `삭제한 ${definition.name}`;
+  return typeof station === 'string' && station.trim() ? `${name}(${station.trim()})` : name;
 }
 
 export type Missing = {
