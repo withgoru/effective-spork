@@ -24,13 +24,20 @@
     text = document.documentElement.dataset.text!;
   }
 
+  /** 창이 열려 있는 동안에는 창의 글자 크기를 고정한다. 창이 커지면 누르던 자리에 다른 항목이 온다(#71). */
+  function open() {
+    dialog.style.setProperty('--ts', getComputedStyle(document.documentElement).getPropertyValue('--ts'));
+    dialog.showModal();
+  }
+
   /** 기본값은 저장하지 않는다. 저장이 막혀 있어도 이번에는 적용한다. */
   function change() {
     window.applyDisplay(theme, text);
     for (const [key, value, fallback] of [['display-theme', theme, 'system'], ['display-text', text, 'large']]) {
       try {
-        if (value === fallback) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
+        localStorage.removeItem(key); // 접두사가 없던 때의 값이 남아 되살아나지 않게
+        if (value === fallback) localStorage.removeItem(`effective-spork-${key}`);
+        else localStorage.setItem(`effective-spork-${key}`, value);
       } catch {}
     }
   }
@@ -47,8 +54,8 @@
     read();
     // 다른 탭에서 바꾼 설정을 따른다
     const sync = (e: StorageEvent) => {
-      if (e.key && !e.key.startsWith('display-')) return;
-      window.applyDisplay(localStorage.getItem('display-theme'), localStorage.getItem('display-text'));
+      if (e.key && !e.key.startsWith('effective-spork-display-')) return;
+      window.applyDisplay(...window.storedDisplay());
       read();
     };
     addEventListener('storage', sync);
@@ -64,7 +71,7 @@
     <span class="hidden dark:contents"><Icon svg={sunIcon} />밝게</span>
     <span class="sr-only">바꾸기</span>
   </Button>
-  <Button variant="outline" class="{headerButton} max-[22rem]:w-[3.5em] max-[22rem]:[&_.icon]:hidden" aria-haspopup="dialog" onclick={() => dialog.showModal()}>
+  <Button variant="outline" class="{headerButton} max-[22rem]:w-[3.5em] max-[22rem]:[&_.icon]:hidden" aria-haspopup="dialog" onclick={open}>
     <Icon svg={settingsIcon} />화면 설정
   </Button>
 </div>

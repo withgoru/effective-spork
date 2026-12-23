@@ -2,7 +2,7 @@
 // 확인하지 않는 것: 실제 휴대폰의 글자 크기 설정, iOS Safari.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -56,7 +56,7 @@ const black = 'rgb(18, 20, 22)';
 test('기본은 시스템·크게이고, 고른 값은 새로고침 뒤 첫 화면부터 적용된다', () => inContext({ colorScheme: 'light' }, async (page, context) => {
   assert.deepEqual(await look(page), { text: 'large', scheme: 'light dark', background: white, themeColors: ['#d9dcdf', '#33383d'], stored: {} });
   await choose(page, '어둡게', '아주 크게');
-  const chosen = { text: 'xlarge', scheme: 'dark', background: black, themeColors: ['#33383d', '#33383d'], stored: { 'display-theme': 'dark', 'display-text': 'xlarge' } };
+  const chosen = { text: 'xlarge', scheme: 'dark', background: black, themeColors: ['#33383d', '#33383d'], stored: { 'effective-spork-display-theme': 'dark', 'effective-spork-display-text': 'xlarge' } };
   assert.deepEqual(await look(page), chosen);
   // 앱 스크립트를 막아도 인라인 스크립트만으로 적용된다(첫 그리기 전)
   await context.route('**/*.js', (route) => route.abort());
@@ -83,7 +83,7 @@ test('머리글에서 한 번에 밝게·어둡게 바꾸고, 화면 설정과 �
   const header = page.locator('header');
   await header.getByRole('button', { name: /^어둡게 ?바꾸기$/ }).click();
   assert.equal((await look(page)).background, black);
-  assert.deepEqual((await look(page)).stored, { 'display-theme': 'dark' });
+  assert.deepEqual((await look(page)).stored, { 'effective-spork-display-theme': 'dark' });
   await page.getByRole('button', { name: '화면 설정' }).click();
   assert.ok(await settings(page).getByRole('radio', { name: '어둡게' }).isChecked());
   await settings(page).getByRole('button', { name: '닫기' }).click();
@@ -97,7 +97,7 @@ test('머리글에서 한 번에 밝게·어둡게 바꾸고, 화면 설정과 �
   // 휴대폰 설정이 바뀌면 버튼의 글자도 따라간다
   await page.emulateMedia({ colorScheme: 'dark' });
   await header.getByRole('button', { name: /^밝게 ?바꾸기$/ }).click();
-  assert.deepEqual((await look(page)).stored, { 'display-theme': 'light' });
+  assert.deepEqual((await look(page)).stored, { 'effective-spork-display-theme': 'light' });
 }));
 
 test('휴대폰이 어두워도 밝게를 고를 수 있고, 다른 탭도 따라온다', () => inContext({ colorScheme: 'dark' }, async (page, context) => {
@@ -136,3 +136,90 @@ test('작성 중에 바꿔도 입력과 저장 상태가 그대로이고, 320px 
   assert.deepEqual(await overflow(), [0, 0, 0]);
   for (const row of await settings(page).locator('.check-row').all()) assert.ok((await row.boundingBox()).height >= 48);
 }));
+
+test('접두사가 없던 때의 선택은 옮겨 읽고, 옛 키는 지운다', () => inContext({ colorScheme: 'light' }, async (page, context) => {
+  await page.evaluate(() => { localStorage.setItem('display-theme', 'dark'); localStorage.setItem('display-text', 'xlarge'); });
+  // 앱 스크립트 없이, 첫 화면 전의 인라인 스크립트가 옮긴다
+  await context.route('**/*.js', (route) => route.abort());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const now = await look(page);
+  assert.deepEqual([now.text, now.scheme, now.stored], ['xlarge', 'dark', { 'effective-spork-display-theme': 'dark', 'effective-spork-display-text': 'xlarge' }]);
+  // 새 키가 있으면 새 키가 이긴다
+  await page.evaluate(() => localStorage.setItem('display-theme', 'light'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  assert.equal((await look(page)).scheme, 'dark');
+  assert.deepEqual((await look(page)).stored, now.stored);
+}));
+
+for (const width of [320, 390]) {
+  test(`${width}px: 화면 설정 창은 글자 크기와 밝기를 바꿔도 창과 항목의 자리가 그대로다`, () => inContext({ viewport: { width, height: 700 } }, async (page) => {
+    for (const start of ['보통', '아주 크게']) {
+      await choose(page, start);
+      await page.getByRole('button', { name: '화면 설정' }).click();
+      const places = () => settings(page).evaluate((d) => [d, ...d.querySelectorAll('[role="radio"], button')].map((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect();
+        return [x, y + (e === d ? 0 : d.scrollTop), width, height].map(Math.round);
+      }));
+      const before = await places();
+      for (const name of ['보통', '아주 크게', '크게', '밝게', '어둡게', /^시스템/]) {
+        await settings(page).getByRole('radio', { name, exact: true }).click();
+        assert.deepEqual(await places(), before, `${start} → ${name}`);
+      }
+      await settings(page).getByRole('button', { name: '닫기' }).click();
+    }
+  }));
+}
+
+// 버튼의 모든 변형을 소스에서 읽어 실제 빌드의 CSS로 그린다. 글자 자리의 픽셀 대비를 잰다.
+const variants = [...readFileSync(new URL('../src/lib/ui/button/button.svelte', import.meta.url), 'utf8')
+  .match(/variant: \{\n([\s\S]*?)\n\t\t\t\},/)[1].matchAll(/^\s*(\w+): "([^"]*)"/gm)].map(([, name, classes]) => [name, classes]);
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`forced colors(${colorScheme}): 모든 버튼 변형의 글자가 보인다`, () => inContext({ forcedColors: 'active', colorScheme }, async (page) => {
+    assert.deepEqual(variants.map(([name]) => name), ['default', 'outline', 'row', 'secondary', 'ghost', 'destructive', 'link']);
+    await page.evaluate((list) => {
+      const box = document.createElement('div');
+      for (const [name, classes] of list) {
+        for (const disabled of [false, true]) {
+          const button = document.createElement('button');
+          button.id = disabled ? `${name}-disabled` : name;
+          button.disabled = disabled;
+          button.className = `inline-flex border border-transparent px-4 py-3 text-base font-semibold disabled:opacity-50 ${classes}`;
+          button.innerHTML = '<span>■■■■</span> 저장';
+          box.append(button);
+        }
+      }
+      document.querySelector('main').prepend(box);
+    }, variants);
+    const contrast = async (button) => {
+      const png = await button.locator('span').screenshot();
+      return page.evaluate(async (data) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        context.drawImage(image, 0, 0);
+        const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
+        const lin = (c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        let low = 1, high = 0;
+        for (let i = 0; i < rgba.length; i += 4) {
+          const l = 0.2126 * lin(rgba[i]) + 0.7152 * lin(rgba[i + 1]) + 0.0722 * lin(rgba[i + 2]);
+          low = Math.min(low, l);
+          high = Math.max(high, l);
+        }
+        return (high + 0.05) / (low + 0.05);
+      }, png.toString('base64'));
+    };
+    for (const button of await page.locator('main > div:first-child > button').all()) {
+      const id = await button.getAttribute('id');
+      const disabled = await button.isDisabled();
+      await page.mouse.move(0, 0);
+      const ratios = [await contrast(button)];
+      if (!disabled) {
+        await button.hover();
+        ratios.push(await contrast(button));
+      }
+      // 비활성은 WCAG 대비 기준의 대상이 아니다. 보이기만 하면 된다
+      for (const ratio of ratios) assert.ok(ratio >= (disabled ? 2 : 4.5), `${id}: ${ratio}`);
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `forced-${colorScheme}.png`) });
+  }));
+}
