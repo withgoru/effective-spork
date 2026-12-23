@@ -1,10 +1,10 @@
-# 평가자 화면 시안
+# 평가자·관리자 화면 시안
 
 동작하지 않는 데이터(서버·OCR 없음, 새로고침하면 초기화)로 만든 화면 시안입니다. Svelte 5, shadcn-svelte, Iconoir.
 
 ```bash
 npm install
-npm run build   # dist/index.html 한 파일
+npm run build   # dist/evaluator/index.html, dist/admin/admin.html
 ```
 
 ## 적용한 Modern Web Guidance
@@ -17,3 +17,7 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 - 평가: 사용자 댓글에 따라 slider 지침의 네이티브 range를 씁니다(왼쪽 매우미흡 → 오른쪽 매우우수). 점검불가는 별도 checkbox입니다. "선택 전" 표시와 글자 눌러 고르기는 지침에 없는 추가입니다.
 - `word-break: keep-all`(한글 줄바꿈)은 지침에 없는 선택입니다.
 - shadcn-svelte 버튼·입력의 고정 높이를 최소 높이 48px로 바꿨습니다.
+
+## 관리자 화면
+
+`admin.html` → `src/admin/`. 추가로 적용한 지침: navbar, responsive-table, sortable-table. 좁은 화면에서는 표를 가로로 밀어 봅니다(sortable-table 지침). responsive-table의 카드 전환은 쓰지 않았습니다.

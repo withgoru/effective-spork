@@ -1,0 +1,25 @@
+/* responsive-table / sortable-table 지침 */
+.table-wrapper { position: relative; overflow: auto; max-inline-size: 100%; max-block-size: 70dvh; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); }
+table { border-collapse: separate; border-spacing: 0; inline-size: 100%; min-inline-size: 44rem; }
+caption { text-align: start; font-weight: 700; padding: 0.75rem; }
+th, td { white-space: nowrap; text-align: start; padding: 0.5rem 0.75rem; border-block-end: 1px solid var(--silver); }
+thead th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--silver); }
+tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); }
+th:has(> button) { padding: 0; }
+th > button { display: block; inline-size: 100%; min-block-size: 3rem; padding: 0.5rem 0.75rem; text-align: start; font-weight: 700; background: transparent; border: 0; color: inherit; }
+th > button::after { content: " ↕" / ""; }
+th[aria-sort="ascending"] > button::after { content: " ▲" / ""; }
+th[aria-sort="descending"] > button::after { content: " ▼" / ""; }
+
+/* navbar 지침: 한 개의 nav, 넓으면 가로 메뉴, 좁으면 popover */
+.menu-button { anchor-name: --menu-button; }
+.site-menu { position: fixed; inset: auto; inset-block-start: 4.75rem; inset-block-start: anchor(--menu-button bottom); inset-inline-end: 1rem; inline-size: min(80dvw, 18rem); max-block-size: calc(100dvh - 6rem); overflow: auto; margin: 0; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); color: var(--ink); }
+.site-menu a { display: flex; align-items: center; gap: 0.5rem; min-block-size: 3rem; padding-inline: 0.75rem; color: inherit; text-decoration: none; white-space: nowrap; border-block-end: 3px solid transparent; }
+.site-menu a[aria-current="page"] { font-weight: 700; border-block-end-color: var(--brand); }
+.is-wide .menu-button { display: none; }
+.is-wide .site-menu { position: static; display: flex; gap: 0.25rem; inline-size: auto; max-block-size: none; overflow: visible; border: 0; padding: 0; background: transparent; }
+
+.field { display: flex; flex-direction: column; gap: 0.25rem; }
+.control { min-block-size: 3rem; inline-size: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); color: var(--ink); }
+.panel { border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); padding: 1rem; }
+.fields { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
