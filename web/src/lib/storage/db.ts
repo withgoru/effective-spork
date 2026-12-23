@@ -1,0 +1,143 @@
+/**
+ * 휴대폰 저장소. 모든 쓰기는 트랜잭션이 끝난 뒤에 성공으로 본다.
+ * 답은 문항당 한 행. localRev > ackedRev 인 행이 나중에 서버로 보낼 대상이다.
+ *
+ * 같은 저장소에 대한 쓰기 트랜잭션은 만든 순서대로 실행되므로, 같은 문항을
+ * 연달아 써도 마지막 값이 남는다. 그래서 별도의 대기열이나 지연 저장을 두지 않는다.
+ */
+import Dexie, { type EntityTable, type Table } from 'dexie';
+import type { Survey } from '../survey/schema';
+import { keyed } from './keys';
+
+export type Evaluation = { id: string; surveyId: string; surveyVersion: number; createdAt: number; updatedAt: number; lastQuestion?: string; deleted: 0 | 1 };
+export type Answer = { evaluationId: string; stageId: string; questionId: string; value: unknown; localRev: number; ackedRev: number; baseServerRev: number; updatedAt: number };
+export type Photo = { id: string; evaluationId: string; questionId: string; name: string; type: string; size: number; addedAt: number; deleted: 0 | 1 };
+
+// strict: 디스크에 내려간 뒤에 완료를 알리도록 요청한다. Chrome의 기본값(relaxed)은 그 전에 알린다.
+export const db = new Dexie('ktx-monitoring', { chromeTransactionDurability: 'strict' }) as Dexie & {
+  surveys: Table<Survey, [string, number]>;
+  evaluations: EntityTable<Evaluation, 'id'>;
+  answers: Table<Answer, [string, string, string]>;
+  photos: EntityTable<Photo, 'id'>;
+  files: Table<{ id: string; data: ArrayBuffer }, string>;
+  meta: Table<{ key: string; value: unknown }, string>;
+};
+
+// 구조를 바꿀 때는 이 줄을 고치지 말고 version(2)를 추가한다
+db.version(1).stores({
+  surveys: '[id+version]',
+  evaluations: 'id, updatedAt',
+  answers: '[evaluationId+stageId+questionId], evaluationId',
+  photos: 'id, evaluationId',
+  files: 'id',
+  meta: 'key'
+});
+
+/** 평가의 수정 시각을 갱신한다. 없거나 지운 평가면 던져서 트랜잭션 전체를 취소한다. */
+async function touch(evaluationId: string, now: number, lastQuestion: string): Promise<void> {
+  const evaluation = await db.evaluations.get(evaluationId);
+  if (!evaluation || evaluation.deleted) throw new Dexie.NotFoundError(`evaluation ${evaluationId}`);
+  await db.evaluations.put({ ...evaluation, updatedAt: now, lastQuestion });
+}
+
+export function createEvaluation(survey: Survey): Promise<string> {
+  const id = crypto.randomUUID(), now = Date.now();
+  const write = db.transaction('rw', db.surveys, db.evaluations, async () => {
+    await db.surveys.put(survey);
+    await db.evaluations.add({ id, surveyId: survey.id, surveyVersion: survey.version, createdAt: now, updatedAt: now, deleted: 0 });
+    return id;
+  });
+  return keyed(`create:${survey.id}:${survey.version}`, Promise.resolve(write));
+}
+
+/** value는 JSON으로 표현할 수 있는 값이어야 한다. */
+export function saveAnswer(evaluationId: string, stageId: string, questionId: string, value: unknown): Promise<void> {
+  const write = async () => {
+    // 호출한 순간의 값을 복사한다. Svelte의 $state 프록시는 IndexedDB에 그대로 넣을 수 없다.
+    const copy: unknown = value === undefined ? null : JSON.parse(JSON.stringify(value));
+    await db.transaction('rw', db.answers, db.evaluations, async () => {
+      const old = await db.answers.get([evaluationId, stageId, questionId]);
+      const now = Date.now();
+      await db.answers.put({ evaluationId, stageId, questionId, value: copy, localRev: (old?.localRev ?? 0) + 1, ackedRev: old?.ackedRev ?? 0, baseServerRev: old?.baseServerRev ?? 0, updatedAt: now });
+      await touch(evaluationId, now, questionId);
+    });
+  };
+  return keyed(`answer:${JSON.stringify([evaluationId, stageId, questionId])}`, write());
+}
+
+/** 고른 즉시 원본을 저장한다. 파일 읽기는 트랜잭션 밖에서 끝낸다. 새 사진의 ID를 돌려준다. */
+export function addPhoto(evaluationId: string, questionId: string, file: File): Promise<string> {
+  const write = async () => {
+    const data = await file.arrayBuffer();
+    const id = crypto.randomUUID(), now = Date.now();
+    await db.transaction('rw', db.photos, db.files, db.evaluations, async () => {
+      await db.files.add({ id, data });
+      await db.photos.add({ id, evaluationId, questionId, name: file.name, type: file.type, size: file.size, addedAt: now, deleted: 0 });
+      await touch(evaluationId, now, questionId);
+    });
+    return id;
+  };
+  // 같은 파일을 다시 골라 저장에 성공했을 때만 이전 실패가 풀린다
+  return keyed(`photo:${JSON.stringify([evaluationId, questionId, file.name, file.size, file.lastModified])}`, write());
+}
+
+/** 삭제 표시는 남기고 파일만 지운다 */
+export function removePhoto(id: string): Promise<void> {
+  const write = db.transaction('rw', db.photos, db.files, db.evaluations, async () => {
+    const photo = await db.photos.get(id);
+    if (!photo || photo.deleted) return;
+    await db.photos.update(id, { deleted: 1 });
+    await db.files.delete(id);
+    await db.evaluations.update(photo.evaluationId, { updatedAt: Date.now() });
+  });
+  return keyed(`remove-photo:${id}`, Promise.resolve(write));
+}
+
+export function setOpen(id: string | null): Promise<void> {
+  const write = db.transaction('rw', db.meta, async () => {
+    await db.meta.put({ key: 'open', value: id });
+  });
+  return keyed('open', Promise.resolve(write));
+}
+
+export async function getOpen(): Promise<string | null> {
+  return ((await db.meta.get('open'))?.value as string | null | undefined) ?? null;
+}
+
+/** 앱을 새로 연 횟수를 1 늘리고 돌려준다. */
+export function countLoad(): Promise<number> {
+  const write = db.transaction('rw', db.meta, async () => {
+    const loads = (((await db.meta.get('loads'))?.value as number | undefined) ?? 0) + 1;
+    await db.meta.put({ key: 'loads', value: loads });
+    return loads;
+  });
+  return keyed('loads', Promise.resolve(write));
+}
+
+// 읽기. liveQuery(listDrafts)처럼 그대로 구독할 수 있다.
+
+export async function getEvaluation(id: string): Promise<Evaluation | undefined> {
+  const evaluation = await db.evaluations.get(id);
+  return evaluation?.deleted ? undefined : evaluation;
+}
+
+/** 지우지 않은 작성 중 평가. 최근에 고친 것부터. */
+export function listDrafts(): Promise<Evaluation[]> {
+  return db.evaluations.orderBy('updatedAt').reverse().filter((e) => !e.deleted).toArray();
+}
+
+export function loadAnswers(evaluationId: string): Promise<Answer[]> {
+  return db.answers.where('evaluationId').equals(evaluationId).toArray();
+}
+
+/** 지우지 않은 사진. 추가한 순서. */
+export function listPhotos(evaluationId: string): Promise<Photo[]> {
+  return db.photos.where('evaluationId').equals(evaluationId).filter((p) => !p.deleted).sortBy('addedAt');
+}
+
+export function getPhotoBlob(id: string): Promise<Blob | undefined> {
+  return db.transaction('r', db.photos, db.files, async () => {
+    const [photo, file] = await Promise.all([db.photos.get(id), db.files.get(id)]);
+    return photo && file ? new Blob([file.data], { type: photo.type }) : undefined;
+  });
+}
