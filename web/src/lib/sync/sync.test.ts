@@ -2,10 +2,11 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { survey } from '../survey/schema';
 import { addPhoto, createEvaluation, db, loadAnswers, removePhoto, saveAnswer } from '../storage/db';
-import { batches, deviceId, inspect, markSeen, syncOnce, Transient, unblock } from './sync';
+import { batches, deviceId, inspect, markSeen, photoTimeout, syncOnce, Transient, unblock } from './sync';
 
 type Sent = { method: string; path: string; body: any };
 let sent: Sent[] = [];
+const stored = new Set<string>();
 /** 요청별로 서버의 답을 바꾼다. undefined면 정상 응답. */
 let override: (r: Sent) => Response | undefined | Promise<Response | undefined>;
 const json = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -17,7 +18,9 @@ function normal({ method, path, body }: Sent): Response {
   if (path.startsWith('/api/surveys/')) return json(201, body);
   if (path.endsWith('/answers')) return json(200, { results: body.answers.map((a: any) => applied(a)) });
   if (path.includes('/photos/')) return json(201, { id: path.split('/photos/')[1].split('?')[0], size: body.byteLength });
-  return json(201, { id: path.split('/').at(-1) });
+  const status = stored.has(path) ? 200 : 201;
+  stored.add(path);
+  return json(status, { id: path.split('/').at(-1) });
 }
 
 const answerPuts = () => sent.filter((s) => s.path.endsWith('/answers'));
@@ -134,7 +137,8 @@ describe('answers', () => {
     override = (r) => (r.path.endsWith('/answers') ? Promise.reject(new TypeError('lost')) : undefined);
     await expect(syncOnce()).rejects.toThrow();
     await saveAnswer(id, 'end', 'opinion', 'ab');
-    override = (r) => (r.method === 'GET' ? json(200, { conflicts: [{ stageId: 'end', questionId: 'opinion', serverRev: 2, displaced: { serverRev: 1, value: 'theirs' } }] }) : undefined);
+    const mine = await deviceId();
+    override = (r) => (r.method === 'GET' ? json(200, { answers: [{ stageId: 'end', questionId: 'opinion', serverRev: 2, value: 'ab' }], conflicts: [{ stageId: 'end', questionId: 'opinion', serverRev: 2, deviceId: mine, displaced: { serverRev: 1, value: 'theirs' } }] }) : undefined);
     await syncOnce();
     expect((await inspect()).conflicts).toMatchObject([{ value: 'theirs' }]);
   });
@@ -147,9 +151,32 @@ describe('answers', () => {
     await expect(syncOnce()).rejects.toThrow();
     expect((await inspect()).pending).toBe(0);
     sent = [];
-    override = (r) => (r.method === 'GET' ? json(200, { conflicts: [] }) : undefined);
+    override = (r) => (r.method === 'GET' ? json(200, { answers: [], conflicts: [] }) : undefined);
     await syncOnce();
     expect(sent.map((s) => s.method)).toEqual(['GET']);
+  });
+
+  it('says another device won when the server holds its answer after a lost response', async () => {
+    await saveAnswer(id, 'end', 'opinion', 'phone');
+    override = (r) => (r.path.endsWith('/answers') ? Promise.reject(new TypeError('lost')) : undefined);
+    await expect(syncOnce()).rejects.toThrow();
+    // 그사이 다른 기기가 덮었다. 다시 보내면 처음 결과(이 기기가 덮었다는 결과일 수도 있다)가 온다.
+    override = (r) => {
+      if (r.path.endsWith('/answers')) return json(200, { results: r.body.answers.map((a: any) => applied(a, { serverRev: 2, displaced: { serverRev: 1, value: 'before' } })) });
+      if (r.method !== 'GET') return undefined;
+      return json(200, {
+        answers: [{ stageId: 'end', questionId: 'opinion', serverRev: 3, value: 'other' }],
+        conflicts: [{ stageId: 'end', questionId: 'opinion', serverRev: 3, deviceId: crypto.randomUUID(), displaced: { serverRev: 2, value: 'phone' } }]
+      });
+    };
+    await syncOnce();
+    expect((await inspect()).conflicts).toMatchObject([{ kind: 'overwritten', value: 'other', mine: 'phone' }]);
+    expect((await inspect()).conflicts).toHaveLength(1);
+    expect(await row('opinion')).toMatchObject({ value: 'phone' });
+  });
+
+  it('gives a large photo more time', () => {
+    expect(photoTimeout(10 * 1024 * 1024)).toBeGreaterThan(500_000);
   });
 
   it('keeps batches within the server limits', () => {
@@ -214,15 +241,35 @@ describe('photos and deletions', () => {
     expect((await inspect()).pending).toBe(0);
   });
 
-  it('starts over when the server has forgotten the evaluation', async () => {
-    await syncOnce();
+  it.each(['unknown_survey', 'unknown_evaluation', 'a new 201'])('resends every answer and photo after the server lost the evaluation (%s)', async (how) => {
     await saveAnswer(id, 'end', 'opinion', 'a');
-    override = (r) => (r.path.endsWith('/answers') ? refuse(404, 'unknown_evaluation') : undefined);
-    await expect(syncOnce()).rejects.toThrow(Transient);
-    override = (r) => (r.method === 'GET' ? json(200, { conflicts: [] }) : undefined);
-    sent = [];
+    await saveAnswer(id, 'end', 'other', 'b');
+    const photo = await addPhoto(id, 'end', 'ticket-photo', jpeg());
     await syncOnce();
-    expect(sent.map((s) => s.method)).toEqual(['PUT', 'PUT', 'PUT', 'GET']);
+    await saveAnswer(id, 'end', 'opinion', 'a2');
+    sent = [];
+    let lost = true;
+    override = (r) => {
+      if (!lost) return r.path === `/api/evaluations/${id}` ? json(200, { id }) : undefined;
+      if (how === 'a new 201') return r.path === `/api/evaluations/${id}` ? ((lost = false), json(201, { id })) : undefined;
+      const at = how === 'unknown_survey' ? r.path === `/api/evaluations/${id}` : r.path.endsWith('/answers');
+      if (!at) return how === 'unknown_evaluation' && r.path === `/api/evaluations/${id}` ? json(200, { id }) : undefined;
+      lost = false;
+      return how === 'unknown_survey' ? refuse(422, how) : refuse(404, how);
+    };
+    if (how === 'a new 201') await syncOnce();
+    else {
+      await expect(syncOnce()).rejects.toThrow(Transient);
+      expect((await inspect()).pending).toBeGreaterThanOrEqual(3);
+      expect((await loadAnswers(id)).every((a) => a.ackedRev === 0 && a.baseServerRev === 0)).toBe(true);
+      override = (r) => (r.method === 'GET' ? json(200, { answers: [], conflicts: [] }) : undefined);
+      sent = [];
+      await syncOnce();
+    }
+    const resent = answerPuts().at(-1)!.body.answers;
+    expect(resent.map((a: any) => [a.value, a.baseServerRev]).sort()).toEqual([['a2', 0], ['b', 0]]);
+    expect(photoPuts().map((p) => p.path.includes(photo))).toEqual([true]);
+    expect((await inspect()).pending).toBe(0);
   });
 
   it('keeps one device id', async () => {

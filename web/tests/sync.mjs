@@ -121,6 +121,28 @@ test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { ti
   assert.equal(await value(id), '휴대폰의 의견');
   await page.getByRole('button', { name: /^확인\s*:/ }).click();
 
+  // 응답을 잃은 사이에 다른 기기가 덮으면, 다른 기기의 답이 남았다고 알린다
+  await page.route('**/answers', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await opinion.fill('응답을 잃은 의견');
+  await page.getByRole('button', { name: '지금 보내기' }).click();
+  await until(async () => assert.equal(await value(id), '응답을 잃은 의견'));
+  await page.getByText('서버에 연결하지 못했습니다').first().waitFor();
+  const rev = (await api(`/evaluations/${id}`)).answers.find((a) => a.questionId === 'opinion').serverRev;
+  await api(`/evaluations/${id}/answers`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceId: randomUUID(), answers: [{ stageId: 'end', questionId: 'opinion', value: '덮어쓴 의견', localRev: 1, baseServerRev: rev - 1, updatedAt: Date.now() }] })
+  });
+  await page.unroute('**/answers');
+  await page.getByRole('button', { name: '지금 보내기' }).click();
+  await page.getByText('서버의 답: 덮어쓴 의견').waitFor();
+  await page.getByText('휴대폰의 답: 응답을 잃은 의견').waitFor();
+  assert.equal(await page.getByText('이 휴대폰의 답이 적용됐고').count(), 0);
+  assert.equal(await value(id), '덮어쓴 의견');
+  await page.getByRole('button', { name: /^확인\s*:/ }).click();
+
   await page.getByRole('button', { name: '삭제 사진 1' }).click();
   await page.getByRole('button', { name: '삭제하기' }).click();
   await until(async () => assert.equal((await api(`/evaluations/${id}`)).deletedPhotoIds.length, 1));

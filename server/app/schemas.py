@@ -137,6 +137,7 @@ class Conflict(BaseModel):
     stageId: str
     questionId: str
     serverRev: int
+    deviceId: UUID  # 덮어쓴 쪽
     displaced: Displaced
 
 

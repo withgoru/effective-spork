@@ -8,13 +8,15 @@
   import { link, sync } from './state.svelte';
   import { markSeen, type Problem } from './sync';
   import { db, getSurvey, type Evaluation } from '../storage/db';
+  import { status } from '../storage/status.svelte';
 
   const snapshot = $derived(sync.value);
   const troubled = $derived(!!snapshot && (snapshot.problems.length > 0 || snapshot.conflicts.length > 0));
   let heading: HTMLHeadingElement;
 
   const text = $derived(
-    !snapshot || !snapshot.total && !snapshot.pending && !troubled ? '보낼 내용이 없습니다.'
+    status.error ? '휴대폰에 저장하지 못한 내용이 있어 전송이 끝나지 않았습니다. 저장 경고를 확인해 주세요.'
+    : !snapshot || !snapshot.total && !snapshot.pending && !troubled ? '보낼 내용이 없습니다.'
     : link.sending && snapshot.pending ? '휴대폰에 저장됨 · 보내는 중…'
     : snapshot.pending && link.error === 'offline' ? '휴대폰에 저장됨 · 인터넷이 연결되면 보냅니다.'
     : snapshot.pending && link.error === 'server' ? '휴대폰에 저장됨 · 서버에 연결하지 못했습니다. 잠시 뒤 다시 보냅니다.'
@@ -98,7 +100,11 @@
       {#each snapshot.conflicts as c (c.key)}
         <li class="ticket-cut flex flex-col gap-2 pt-3">
           <span class="font-bold">⚠ {label(c)}</span>
-          {#if c.kind === 'displaced'}
+          {#if c.kind === 'overwritten'}
+            <span>서버에는 다른 기기의 답이 적용돼 있습니다. 두 답 모두 보관됩니다. 휴대폰의 답으로 바꾸려면 답을 다시 고쳐 주세요.</span>
+            <span class="whitespace-pre-wrap">서버의 답: {shown(c, c.value)}</span>
+            <span class="whitespace-pre-wrap">휴대폰의 답: {shown(c, c.mine)}</span>
+          {:else if c.kind === 'displaced'}
             <span>다른 기기에서 쓴 답이 있었습니다. 서버에는 이 휴대폰의 답이 적용됐고, 이전 답도 보관됩니다.</span>
             <span class="whitespace-pre-wrap">이전 답: {shown(c, c.value)}</span>
           {:else}

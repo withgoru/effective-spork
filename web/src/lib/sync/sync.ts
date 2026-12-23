@@ -7,7 +7,8 @@ import { db, type Answer, type Evaluation, type Photo } from '../storage/db';
 import { stageFor } from '../survey/schema';
 
 export type Problem = { key: string; evaluationId: string; code: string; stageId?: string; questionId?: string; photo?: boolean };
-export type Conflict = { key: string; evaluationId: string; stageId: string; questionId: string; kind: 'displaced' | 'superseded'; value: unknown; seen: boolean };
+export type Conflict = { key: string; evaluationId: string; stageId: string; questionId: string; /** overwritten이면 value는 서버의 답, mine은 휴대폰의 답 */
+  kind: 'displaced' | 'overwritten' | 'superseded'; value: unknown; mine?: unknown; seen: boolean };
 type Work = { evaluation: Evaluation; remove: boolean; put: boolean; answers: Answer[]; uploads: Photo[]; removals: Photo[] };
 export type Snapshot = { total: number; pending: number; signature: string; work: Work[]; problems: Problem[]; conflicts: Conflict[] };
 
@@ -112,7 +113,8 @@ export function deviceId(): Promise<string> {
   });
 }
 
-async function call(method: string, path: string, body?: BodyInit, type = 'application/json', timeout = 30_000): Promise<unknown> {
+/** 2xx면 [본문, 상태] */
+async function call(method: string, path: string, body?: BodyInit, type = 'application/json', timeout = 30_000): Promise<[unknown, number]> {
   let response: Response, text: string;
   try {
     response = await fetch(`/api${path}`, { method, body, headers: body === undefined ? {} : { 'content-type': type }, cache: 'no-store', signal: AbortSignal.timeout(timeout) });
@@ -128,7 +130,7 @@ async function call(method: string, path: string, body?: BodyInit, type = 'appli
   }
   if (response.ok) {
     if (method === 'DELETE' ? response.status !== 204 : !data) throw new Transient(`unexpected ${response.status}`);
-    return data;
+    return [data, response.status];
   }
   const code = (data as { detail?: { code?: string } } | undefined)?.detail?.code;
   if (PERMANENT.includes(response.status) || code === 'unknown_photo' || code === 'unknown_evaluation') throw new Rejected(response.status, code ?? String(response.status));
@@ -140,13 +142,26 @@ function confirm(ok: boolean): asserts ok {
   if (!ok) throw new Transient('unexpected response');
 }
 
+/**
+ * 서버가 이 평가를 잃었다(개발 DB를 새로 만든 때 등). 보냈다는 기록을 지워 답과 사진을 모두 다시 보낸다.
+ * 휴대폰의 내용은 그대로다. sentUpdatedAt을 주면 평가 자체는 방금 다시 보낸 것으로 적는다.
+ */
+function forget(evaluation: Evaluation, sentUpdatedAt?: number): Promise<void> {
+  const { id } = evaluation;
+  return db.transaction('rw', db.answers, db.photos, db.meta, async () => {
+    await db.answers.where('evaluationId').equals(id).modify({ ackedRev: 0, baseServerRev: 0 });
+    const photos = await db.photos.where('evaluationId').equals(id).primaryKeys();
+    await db.meta.bulkDelete([...photos.map((p) => key.photo(p as string)), key.inflight(id), key.evaluation(id)]);
+    if (sentUpdatedAt === undefined) await db.meta.delete(key.survey(evaluation.surveyId, evaluation.surveyVersion));
+    else await setMeta(key.evaluation(id), { updatedAt: sentUpdatedAt });
+  });
+}
+
 /** 거절을 받아 평가 전체에 대한 것은 적어 두고, 다시 시도할 것은 Transient로 바꾼다. 처리했으면 true. */
 async function giveUp(e: unknown, evaluation: Evaluation): Promise<boolean> {
   if (!(e instanceof Rejected)) return false;
   if (e.code === 'unknown_evaluation' || e.code === 'unknown_survey') {
-    // 서버가 잃었으면(개발 DB를 새로 만든 때 등) 처음부터 다시 보낸다
-    await db.meta.delete(key.evaluation(evaluation.id));
-    await db.meta.delete(key.survey(evaluation.surveyId, evaluation.surveyVersion));
+    await forget(evaluation);
     throw new Transient(e.code);
   }
   if (e.code === 'evaluation_deleted') await setMeta(key.gone(evaluation.id), true);
@@ -154,33 +169,49 @@ async function giveUp(e: unknown, evaluation: Evaluation): Promise<boolean> {
   return true;
 }
 
-async function sendEvaluation(evaluation: Evaluation): Promise<void> {
+/** 보냈던 평가를 서버가 새로 만들었으면(잃었던 것이다) 기록을 지우고 true */
+async function sendEvaluation(evaluation: Evaluation): Promise<boolean> {
   const { id, surveyId, surveyVersion, createdAt, updatedAt, lastStage, lastQuestion } = evaluation;
   const surveyKey = key.survey(surveyId, surveyVersion);
   if (!(await getMeta(surveyKey))) {
     const survey = await db.surveys.get([surveyId, surveyVersion]);
     if (!survey) throw new Rejected(422, 'missing_definition');
-    const stored = (await call('PUT', `/surveys/${encodeURIComponent(surveyId)}/versions/${surveyVersion}`, JSON.stringify(survey))) as { id?: string; version?: number };
+    const [data] = await call('PUT', `/surveys/${encodeURIComponent(surveyId)}/versions/${surveyVersion}`, JSON.stringify(survey));
+    const stored = data as { id?: string; version?: number };
     confirm(stored.id === surveyId && stored.version === surveyVersion);
     await setMeta(surveyKey, true);
   }
   const body = { surveyId, surveyVersion, createdAt, updatedAt, lastStage: lastStage ?? null, lastQuestion: lastQuestion ?? null };
-  const stored = (await call('PUT', `/evaluations/${id}`, JSON.stringify(body))) as { id?: string };
-  confirm(stored.id === id);
+  const [data, status] = await call('PUT', `/evaluations/${id}`, JSON.stringify(body));
+  confirm((data as { id?: string }).id === id);
+  if (status === 201 && (await getMeta(key.evaluation(id)))) {
+    await forget(evaluation, updatedAt);
+    return true;
+  }
   await setMeta(key.evaluation(id), { updatedAt });
+  return false;
 }
 
 type Result = { stageId: string; questionId: string; localRev: number; serverRev: number; status: string; displaced: { value: unknown } | null };
-type Remote = { stageId: string; questionId: string; serverRev: number; displaced: { value: unknown } };
+type Full = {
+  answers?: { stageId: string; questionId: string; value: unknown; serverRev: number }[];
+  conflicts?: { stageId: string; questionId: string; serverRev: number; deviceId: string; displaced: { value: unknown } }[];
+};
 
-/** 이미 적은 충돌(본 것 포함)은 다시 적지 않는다. */
-async function addConflict(evaluationId: string, c: { stageId: string; questionId: string }, rev: number | string, kind: Conflict['kind'], value: unknown) {
+/** 서버가 객체 키의 순서를 바꿔 돌려줘도 같은 값으로 본다. */
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+/** 이미 적은 충돌(본 것 포함)은 다시 적지 않는다. 서버를 새로 만들면 번호가 겹칠 수 있어 값도 본다. */
+async function addConflict(evaluationId: string, c: { stageId: string; questionId: string }, rev: number | string, kind: Conflict['kind'], value: unknown, mine?: unknown) {
   const k = `sync:conflict:${JSON.stringify([evaluationId, c.stageId, c.questionId, rev])}`;
-  if (!(await db.meta.get(k))) await setMeta(k, { evaluationId, stageId: c.stageId, questionId: c.questionId, kind, value, seen: false });
+  const old = await getMeta<Conflict>(k);
+  if (old && canonical([old.value, old.mine]) === canonical([value, mine])) return;
+  await setMeta(k, { evaluationId, stageId: c.stageId, questionId: c.questionId, kind, value, mine, seen: false });
 }
 
 /** 확인받은 개정 번호까지만 올린다. 보내는 동안 고친 답은 localRev가 커서 다음에 다시 간다. */
-function acknowledge(sent: Answer[], results: Result[]): Promise<void> {
+function acknowledge(sent: Answer[], results: Result[], lost: boolean): Promise<void> {
   return db.transaction('rw', db.answers, db.meta, async () => {
     for (const [i, a] of sent.entries()) {
       const r = results[i];
@@ -189,7 +220,8 @@ function acknowledge(sent: Answer[], results: Result[]): Promise<void> {
       if (!row) continue;
       await db.answers.update(id, { ackedRev: Math.max(row.ackedRev, a.localRev), baseServerRev: Math.max(row.baseServerRev, r.serverRev) });
       await db.meta.delete(key.blockAnswer(a));
-      if (r.displaced) await addConflict(a.evaluationId, a, r.serverRev, 'displaced', r.displaced.value);
+      // 응답을 잃은 적이 있으면 이 결과는 옛것일 수 있다. 지금 상태를 GET으로 보고 알린다.
+      if (r.displaced && !lost) await addConflict(a.evaluationId, a, r.serverRev, 'displaced', r.displaced.value);
       // 그사이 더 고쳐 다시 보낼 답은 알리지 않는다
       if (r.status === 'superseded' && row.localRev === a.localRev) await addConflict(a.evaluationId, a, `superseded-${a.localRev}`, 'superseded', row.value);
     }
@@ -197,21 +229,22 @@ function acknowledge(sent: Answer[], results: Result[]): Promise<void> {
 }
 
 /** 묶음이 거절되면 반으로 나눠, 문제의 답만 남기고 나머지는 보낸다. */
-async function sendBatch(evaluation: Evaluation, device: string, batch: Answer[]): Promise<void> {
+async function sendBatch(evaluation: Evaluation, device: string, batch: Answer[], lost: boolean): Promise<void> {
   const answers = batch.map((a) => ({ stageId: a.stageId, questionId: a.questionId, value: a.value, localRev: a.localRev, baseServerRev: a.baseServerRev, updatedAt: a.updatedAt }));
   try {
-    const { results } = (await call('PUT', `/evaluations/${evaluation.id}/answers`, JSON.stringify({ deviceId: device, answers }))) as { results?: Result[] };
+    const [data] = await call('PUT', `/evaluations/${evaluation.id}/answers`, JSON.stringify({ deviceId: device, answers }));
+    const { results } = data as { results?: Result[] };
     confirm(
       Array.isArray(results) && results.length === batch.length &&
       batch.every((a, i) => results[i].stageId === a.stageId && results[i].questionId === a.questionId && results[i].localRev === a.localRev && Number.isInteger(results[i].serverRev))
     );
-    await acknowledge(batch, results);
+    await acknowledge(batch, results, lost);
   } catch (e) {
     if (!(e instanceof Rejected) || e.status === 410 || e.status === 404) throw e;
     if (batch.length === 1) return void (await setMeta(key.blockAnswer(batch[0]), { code: e.code, localRev: batch[0].localRev }));
     const half = Math.ceil(batch.length / 2);
-    await sendBatch(evaluation, device, batch.slice(0, half));
-    await sendBatch(evaluation, device, batch.slice(half));
+    await sendBatch(evaluation, device, batch.slice(0, half), lost);
+    await sendBatch(evaluation, device, batch.slice(half), lost);
   }
 }
 
@@ -230,20 +263,34 @@ export function batches(rows: Answer[]): Answer[][] {
   return all;
 }
 
+/**
+ * 충돌이 있었던 문항을 지금 값으로 판단한다. 서버의 답이 휴대폰과 다르면 다른 기기의 답이 남은 것이고,
+ * 같으면 이 기기가 덮은 것만 알린다.
+ */
+async function checkConflicts(id: string, device: string): Promise<void> {
+  const [data] = await call('GET', `/evaluations/${id}`);
+  const { answers, conflicts } = data as Full;
+  confirm(Array.isArray(answers) && Array.isArray(conflicts));
+  await db.transaction('rw', db.answers, db.meta, async () => {
+    for (const c of conflicts!) {
+      const row = await db.answers.get([id, c.stageId, c.questionId]);
+      const server = answers!.find((a) => a.stageId === c.stageId && a.questionId === c.questionId);
+      // 아직 안 보낸(또는 거절된) 답은 서버와 다른 것이 당연하다
+      if (row && server && row.localRev <= row.ackedRev && canonical(row.value) !== canonical(server.value)) {
+        await addConflict(id, c, `overwritten-${server.serverRev}`, 'overwritten', server.value, row.value);
+      } else if (c.deviceId === device) await addConflict(id, c, c.serverRev, 'displaced', c.displaced.value);
+    }
+  });
+}
+
 async function sendAnswers(evaluation: Evaluation, device: string, rows: Answer[]): Promise<void> {
   const { id } = evaluation;
-  // 응답을 잃은(실패, 앱 종료) 적이 있으면 그때의 충돌은 결과에 없을 수 있어 GET으로 확인한다
-  const lost = await getMeta(key.inflight(id));
+  // 응답을 잃은(실패, 앱 종료) 적이 있으면 결과만으로는 알 수 없어 GET으로 확인한다
+  const lost = !!(await getMeta(key.inflight(id)));
   if (!rows.length && !lost) return;
   await setMeta(key.inflight(id), true);
-  for (const batch of batches(rows)) await sendBatch(evaluation, device, batch);
-  if (lost) {
-    const full = (await call('GET', `/evaluations/${id}`)) as { conflicts?: Remote[] };
-    confirm(Array.isArray(full.conflicts));
-    await db.transaction('rw', db.meta, async () => {
-      for (const c of full.conflicts!) await addConflict(id, c, c.serverRev, 'displaced', c.displaced.value);
-    });
-  }
+  for (const batch of batches(rows)) await sendBatch(evaluation, device, batch, lost);
+  if (lost) await checkConflicts(id, device);
   await db.meta.delete(key.inflight(id));
 }
 
@@ -259,6 +306,9 @@ function typeOf(type: string, data: ArrayBuffer): string {
   return type || 'application/octet-stream';
 }
 
+/** 느린 열차 통신(초당 20KB)에서도 끝날 만큼 크기에 맞춰 기다린다. */
+export const photoTimeout = (bytes: number) => 60_000 + Math.ceil(bytes / 20_000) * 1000;
+
 /** 저장해 둔 바이트를 그대로 보낸다. 다시 보내도 같은 바이트다. */
 async function uploadPhoto(photo: Photo): Promise<void> {
   const [row, file, evaluation] = await Promise.all([db.photos.get(photo.id), db.files.get(photo.id), db.evaluations.get(photo.evaluationId)]);
@@ -270,24 +320,25 @@ async function uploadPhoto(photo: Photo): Promise<void> {
     stageId = survey ? stageFor(survey, row.questionId) : '';
   }
   const query = new URLSearchParams({ stageId, questionId: row.questionId, addedAt: String(row.addedAt), name: row.name.replace(/[\x00-\x1f\x7f]/g, '').slice(0, 255) });
-  const stored = (await call('PUT', `/evaluations/${row.evaluationId}/photos/${row.id}?${query}`, file.data, typeOf(row.type, file.data), 120_000)) as { id?: string; size?: number };
+  const [data] = await call('PUT', `/evaluations/${row.evaluationId}/photos/${row.id}?${query}`, file.data, typeOf(row.type, file.data), photoTimeout(file.data.byteLength));
+  const stored = data as { id?: string; size?: number };
   confirm(stored.id === row.id && stored.size === file.data.byteLength);
   await setMeta(key.photo(row.id), 'sent');
 }
 
-/** 평가 하나의 삭제, 또는 설문 정의 → 평가 → 답. 서버에 평가가 있어 사진을 보낼 수 있으면 true. */
-async function sendText({ evaluation, remove, put, answers }: Work, device: string): Promise<boolean> {
+/** 평가 하나의 삭제, 또는 설문 정의 → 평가 → 답. 서버에 평가가 있어 사진을 보낼 수 있으면 'photos', 처음부터 다시 보내야 하면 'again'. */
+async function sendText({ evaluation, remove, put, answers }: Work, device: string): Promise<'photos' | 'again' | undefined> {
   try {
     if (remove) {
       await call('DELETE', `/evaluations/${evaluation.id}`);
       await setMeta(key.evaluation(evaluation.id), { deleted: true });
-      return false;
+      return;
     }
-    if (put) await sendEvaluation(evaluation);
+    if (put && (await sendEvaluation(evaluation))) return 'again';
     await sendAnswers(evaluation, device, answers);
-    return true;
+    return 'photos';
   } catch (e) {
-    if (await giveUp(e, evaluation)) return false;
+    if (await giveUp(e, evaluation)) return;
     throw e;
   }
 }
@@ -314,7 +365,7 @@ export async function unblock(): Promise<void> {
 }
 
 /** 지금 보낼 것을 한 번 보낸다. 연결 문제면 Transient를 던진다. */
-export async function syncOnce(): Promise<void> {
+export async function syncOnce(mayRepeat = true): Promise<void> {
   const { work } = await inspect();
   if (!work.length) return;
   const device = await deviceId();
@@ -322,7 +373,14 @@ export async function syncOnce(): Promise<void> {
   let failed: unknown;
   const attempt = <T>(task: Promise<T>) => task.catch((e) => void (failed ??= e));
   const ready: Work[] = [];
-  for (const item of work) if (await attempt(sendText(item, device))) ready.push(item);
+  let again = false;
+  for (const item of work) {
+    const next = await attempt(sendText(item, device));
+    if (next === 'photos') ready.push(item);
+    else if (next === 'again') again = true;
+  }
   for (const item of ready) await attempt(sendPhotos(item));
+  // 서버가 잃은 평가는 되돌린 기록으로 다시 읽어 이어서 보낸다
+  if (again && mayRepeat) await attempt(syncOnce(false));
   if (failed) throw failed;
 }
