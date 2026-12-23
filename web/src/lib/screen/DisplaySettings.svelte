@@ -1,6 +1,8 @@
 <script lang="ts">
-  // 화면 설정(#63). 화면만 바꾸고 평가 내용은 건드리지 않는다.
+  // 화면 설정(#63)과 머리글의 밝기 전환(#67). 화면만 바꾸고 평가 내용은 건드리지 않는다.
   import { onMount } from 'svelte';
+  import moonIcon from 'iconoir/icons/regular/half-moon.svg?raw';
+  import sunIcon from 'iconoir/icons/regular/sun-light.svg?raw';
   import settingsIcon from 'iconoir/icons/regular/settings.svg?raw';
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
@@ -13,6 +15,7 @@
   let dialog: HTMLDialogElement;
   let theme = $state('system');
   let text = $state('large');
+  const headerButton = 'min-w-12 flex-col gap-0 px-2 py-1 text-sm leading-tight max-[22rem]:px-1.5';
 
   /** app.html이 이미 적용한 상태를 읽는다 */
   function read() {
@@ -32,6 +35,14 @@
     }
   }
 
+  /** 지금 보이는 밝기의 반대로. 휴대폰 설정과 같아지면 저장하지 않고 '시스템'으로 돌아간다(dark-mode-toggle 지침). */
+  function toggle() {
+    const system = matchMedia('(prefers-color-scheme: dark)').matches;
+    const dark = theme === 'system' ? system : theme === 'dark';
+    theme = !dark === system ? 'system' : dark ? 'light' : 'dark';
+    change();
+  }
+
   onMount(() => {
     read();
     // 다른 탭에서 바꾼 설정을 따른다
@@ -45,10 +56,18 @@
   });
 </script>
 
-<!-- 아주 좁은 화면에서는 아이콘을 빼고 글자를 남긴다 -->
-<Button variant="outline" class="shrink-0 px-3 max-[22rem]:px-2 max-[22rem]:[&_.icon]:hidden" aria-haspopup="dialog" onclick={() => dialog.showModal()}>
-  <Icon svg={settingsIcon} />화면 설정
-</Button>
+<!-- 머리글 버튼: 아이콘 아래 짧은 글자. 아주 좁은 화면에서는 '화면 설정'의 아이콘을 빼고 두 줄로 쓴다 -->
+<div class="flex items-stretch gap-2">
+  <!-- 보이는 글자가 할 일이다. 두 상태를 모두 두고 CSS로 고르므로 휴대폰 설정이 바뀌어도 맞는다 -->
+  <Button variant="outline" class={headerButton} onclick={toggle}>
+    <span class="contents dark:hidden"><Icon svg={moonIcon} />어둡게</span>
+    <span class="hidden dark:contents"><Icon svg={sunIcon} />밝게</span>
+    <span class="sr-only">바꾸기</span>
+  </Button>
+  <Button variant="outline" class="{headerButton} max-[22rem]:w-[3.5em] max-[22rem]:[&_.icon]:hidden" aria-haspopup="dialog" onclick={() => dialog.showModal()}>
+    <Icon svg={settingsIcon} />화면 설정
+  </Button>
+</div>
 
 {#snippet option(group: string, value: string, label: string)}
   <div class="check-row">
