@@ -1,0 +1,81 @@
+<script lang="ts">
+  // 화면 설정(#63). 화면만 바꾸고 평가 내용은 건드리지 않는다.
+  import { onMount } from 'svelte';
+  import settingsIcon from 'iconoir/icons/regular/settings.svg?raw';
+  import { Button } from '../ui/button';
+  import Icon from '../ui/icon/icon.svelte';
+  import { Label } from '../ui/label';
+  import * as RadioGroup from '../ui/radio-group';
+
+  const uid = $props.id();
+  const themes = [['system', '시스템'], ['light', '밝게'], ['dark', '어둡게']];
+  const sizes = [['normal', '보통'], ['large', '크게'], ['xlarge', '아주 크게']];
+  let dialog: HTMLDialogElement;
+  let theme = $state('system');
+  let text = $state('large');
+
+  /** app.html이 이미 적용한 상태를 읽는다 */
+  function read() {
+    const scheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')!.content;
+    theme = scheme === 'light' || scheme === 'dark' ? scheme : 'system';
+    text = document.documentElement.dataset.text!;
+  }
+
+  /** 기본값은 저장하지 않는다. 저장이 막혀 있어도 이번에는 적용한다. */
+  function change() {
+    window.applyDisplay(theme, text);
+    for (const [key, value, fallback] of [['display-theme', theme, 'system'], ['display-text', text, 'large']]) {
+      try {
+        if (value === fallback) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch {}
+    }
+  }
+
+  onMount(() => {
+    read();
+    // 다른 탭에서 바꾼 설정을 따른다
+    const sync = (e: StorageEvent) => {
+      if (e.key && !e.key.startsWith('display-')) return;
+      window.applyDisplay(localStorage.getItem('display-theme'), localStorage.getItem('display-text'));
+      read();
+    };
+    addEventListener('storage', sync);
+    return () => removeEventListener('storage', sync);
+  });
+</script>
+
+<!-- 아주 좁은 화면에서는 아이콘을 빼고 글자를 남긴다 -->
+<Button variant="outline" class="shrink-0 px-3 max-[22rem]:px-2 max-[22rem]:[&_.icon]:hidden" aria-haspopup="dialog" onclick={() => dialog.showModal()}>
+  <Icon svg={settingsIcon} />화면 설정
+</Button>
+
+{#snippet option(group: string, value: string, label: string)}
+  <div class="check-row">
+    <RadioGroup.Item id="{uid}-{group}-{value}" {value} />
+    <Label for="{uid}-{group}-{value}">
+      <span>
+        {label}
+        {#if value === 'system'}
+          <span class="system-light text-sm font-normal text-muted-foreground">(지금 밝게)</span>
+          <span class="system-dark text-sm font-normal text-muted-foreground">(지금 어둡게)</span>
+        {/if}
+      </span>
+    </Label>
+  </div>
+{/snippet}
+
+<dialog bind:this={dialog} closedby="any" class="sheet" aria-labelledby="{uid}-title">
+  <h2 id="{uid}-title" class="mt-0">화면 설정</h2>
+  <h3 id="{uid}-theme" class="mb-1">화면 밝기</h3>
+  <RadioGroup.Root bind:value={theme} onValueChange={change} aria-labelledby="{uid}-theme">
+    {#each themes as [value, label] (value)}{@render option('theme', value, label)}{/each}
+  </RadioGroup.Root>
+  <h3 id="{uid}-text" class="rule mb-1">글자 크기</h3>
+  <RadioGroup.Root bind:value={text} onValueChange={change} aria-labelledby="{uid}-text">
+    {#each sizes as [value, label] (value)}{@render option('text', value, label)}{/each}
+  </RadioGroup.Root>
+  <form method="dialog" class="mt-3">
+    <Button type="submit" size="lg" class="w-full">닫기</Button>
+  </form>
+</dialog>
