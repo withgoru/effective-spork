@@ -13,6 +13,9 @@ export function propose(r: Receipt): Proposed[] {
   return labels.flatMap(([key, label]) => (values[key] ? [{ key, label, value: values[key] }] : []));
 }
 
+/** 화면에 보이는 글. 점검일시의 'T'만 빈칸으로 바꾼다('KTX'의 T는 그대로). */
+export const shown = (key: Field, value: string) => (key === 'inspectedAt' ? value.replace('T', ' ') : value);
+
 /** current는 누르는 순간의 값이다. 빈칸과 replace에 든 항목만 채운다. */
 export function accept(current: Ticket, proposed: Proposed[], replace: ReadonlySet<Field>): { next: Ticket; changed: Field[] } {
   const next = { ...current };

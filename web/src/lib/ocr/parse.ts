@@ -40,10 +40,17 @@ function findDate(lines: string[]): string | undefined {
   return new Set(best.map((f) => f.date)).size === 1 ? best[0].date : undefined;
 }
 
-function findTimes(lines: string[]): string[] {
-  return lines
+/**
+ * 출발·도착 시각이 한 줄에 함께 있을 때만 쓴다. 화면 캡처 위쪽의 시계처럼
+ * 혼자 있는 시각은 어느 것인지 알 수 없다. 그런 줄이 서로 다르면 고르지 않는다.
+ */
+function findTimes(lines: string[]): [string?, string?] {
+  const pairs = lines
     .filter((l) => !notRide.test(l))
-    .flatMap((l) => [...l.matchAll(/(?<![\d:])([01]?\d|2[0-3])[:;：]([0-5]\d)(?![\d:])/g)].map((m) => `${pad(+m[1])}:${m[2]}`));
+    .map((l) => [...l.matchAll(/(?<![\d:])([01]?\d|2[0-3])[:;：]([0-5]\d)(?![\d:])/g)].map((m) => `${pad(+m[1])}:${m[2]}`))
+    .filter((times) => times.length === 2);
+  const [first] = pairs;
+  return first && pairs.every((p) => p[0] === first[0] && p[1] === first[1]) ? [first[0], first[1]] : [];
 }
 
 /** 한 줄에서 역 이름을 왼쪽부터 */

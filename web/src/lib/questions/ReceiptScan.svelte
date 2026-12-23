@@ -3,7 +3,7 @@
   import { onDestroy } from 'svelte';
   import { Button } from '../ui/button';
   import { parseReceipt } from '../ocr/parse';
-  import { accept, propose, type Field, type Proposed } from '../ocr/proposal';
+  import { accept, propose, shown, type Field, type Proposed } from '../ocr/proposal';
   import type { Ticket } from '../survey/ticket';
 
   let { id, ticket, onaccept }: { id: string; ticket: Ticket; onaccept: (next: Ticket, changed: Field[]) => void } = $props();
@@ -14,6 +14,9 @@
   let replace = $state<Partial<Record<Field, boolean>>>({});
   let notice = $state('');
   let running: AbortController | undefined;
+  let picker: HTMLInputElement;
+  // 누른 버튼이 사라지므로 초점을 고르기 버튼으로 옮긴다
+  const focusPick = () => document.getElementById(`${id}-pick`)?.focus();
   const busy = $derived(phase === 'download' || phase === 'read');
   // 상태 알림에는 퍼센트를 넣지 않는다. 바뀔 때마다 읽어 주면 시끄럽다.
   const message = $derived(
@@ -55,6 +58,7 @@
     running = undefined;
     phase = 'idle';
     notice = '아래 칸에 직접 적어 주세요.';
+    focusPick();
   }
 
   function confirm() {
@@ -62,16 +66,16 @@
     if (changed.length) onaccept(next, changed);
     phase = 'idle';
     notice = changed.length ? `${changed.length}칸을 채웠습니다. 틀린 곳은 아래에서 고쳐 주세요.` : '바꾼 칸이 없습니다.';
-    document.getElementById(`${id}-receipt`)?.focus();
+    focusPick();
   }
-
-  const shown = (value: string) => value.replace('T', ' ');
 </script>
 
 <div class="flex flex-col gap-2 rounded-lg border border-border p-3">
-  <label class="font-bold" for="{id}-receipt">코레일톡 영수증으로 채우기 <span class="text-sm font-normal text-muted-foreground">(선택)</span></label>
+  <p class="m-0 font-bold" id="{id}-receipt-label">코레일톡 영수증으로 채우기 <span class="text-sm font-normal text-muted-foreground">(선택)</span></p>
   <p class="m-0 text-sm text-muted-foreground" id="{id}-receipt-hint">영수증 화면을 찍은 그림을 고르면 이 기기 안에서 읽습니다. 그림은 저장하지 않습니다.</p>
-  <input class="field" id="{id}-receipt" type="file" accept="image/*" aria-describedby="{id}-receipt-hint" onchange={pick} />
+  <!-- 파일 입력칸의 버튼 글자는 브라우저 언어를 따르므로 숨기고 한국어 버튼으로 연다 -->
+  <input id="{id}-receipt" type="file" accept="image/*" hidden bind:this={picker} onchange={pick} />
+  <Button size="lg" variant="outline" id="{id}-pick" aria-describedby="{id}-receipt-label {id}-receipt-hint" onclick={() => picker.click()}>영수증 고르기</Button>
   <p class="m-0 font-bold empty:sr-only" role="status">{message}</p>
   {#if busy}
     <progress class="h-3 w-full" aria-label={phase === 'download' ? '내려받기' : '읽기'} max="1" value={ratio || undefined}></progress>
@@ -81,10 +85,10 @@
       {#each proposed as p (p.key)}
         <div class="flex flex-col">
           <dt class="text-sm text-muted-foreground">{p.label}</dt>
-          <dd class="m-0 text-xl font-bold">{shown(p.value)}</dd>
+          <dd class="m-0 text-xl font-bold">{shown(p.key, p.value)}</dd>
           {#if ticket[p.key].trim() && ticket[p.key] !== p.value}
             <dd class="m-0">
-              <label class="choice"><input type="checkbox" bind:checked={replace[p.key]} />적어 둔 '{shown(ticket[p.key])}' 대신 넣기<span class="visually-hidden"> ({p.label})</span></label>
+              <label class="choice"><input type="checkbox" bind:checked={replace[p.key]} />적어 둔 '{shown(p.key, ticket[p.key])}' 대신 넣기<span class="visually-hidden"> ({p.label})</span></label>
             </dd>
           {/if}
         </div>
