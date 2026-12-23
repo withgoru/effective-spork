@@ -2,13 +2,13 @@
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import Heading from '$lib/components/app/Heading.svelte';
-  import { surveys, editor } from './surveys.svelte.js';
+  import { surveys, editor, sec } from './surveys.svelte.js';
   let title = $state('');
   function edit(id) { editor.id = id; location.hash = 'editor'; }
   function create(event) {
     event.preventDefault();
     const id = `s${Date.now()}`;
-    surveys.push({ id, title: title.trim(), kind: '일반 설문', term: '제8기', version: 1, deployed: false, anonymous: false, sections: [{ name: '문항', questions: [] }] });
+    surveys.push({ id, title: title.trim(), description: '', kind: '일반 설문', term: '제8기', version: 1, deployed: false, anonymous: false, sections: [sec('섹션 1')] });
     edit(id);
   }
 </script>

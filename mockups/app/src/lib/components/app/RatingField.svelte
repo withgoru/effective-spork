@@ -4,7 +4,7 @@
   import { app, saved } from '$lib/store.svelte.js';
   import { scale, NA } from '$lib/data.js';
   import Icon from './Icon.svelte';
-  let { id, label } = $props();
+  let { id, label, required = true } = $props();
 
   // slider 지침: 네이티브 range 사용. range는 항상 값이 있으므로 "선택 전" 상태를 따로 표시한다.
   const answer = $derived(app.answers[id]);
@@ -22,7 +22,7 @@
 </script>
 
 <fieldset class="m-0 flex flex-col gap-2 rounded-xl border border-border bg-card p-4" aria-describedby={error ? `${id}-error` : undefined}>
-  <legend id="{id}-label" class="float-left mb-2 w-full font-bold">{label} <span class="text-sm font-normal text-muted-foreground">(필수)</span></legend>
+  <legend id="{id}-label" class="float-left mb-2 w-full font-bold">{label} {#if required}<span class="text-sm font-normal text-muted-foreground">(필수)</span>{/if}</legend>
   {#if error}
     <p id="{id}-error" class="m-0 flex gap-2 font-bold text-destructive"><Icon name="warning-triangle" />{error}</p>
   {/if}
