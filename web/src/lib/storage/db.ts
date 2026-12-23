@@ -54,11 +54,8 @@ export function createEvaluation(survey: Survey): Promise<string> {
   return keyed(`create:${survey.id}:${survey.version}`, Promise.resolve(write));
 }
 
-/**
- * value는 JSON으로 표현할 수 있는 값이어야 한다.
- * at은 이어서 작성할 때 돌아갈 자리. 정차역 목록처럼 화면의 문항이 아닌 답을 쓸 때 넘긴다.
- */
-export function saveAnswer(evaluationId: string, stageId: string, questionId: string, value: unknown, at = { stageId, questionId }): Promise<void> {
+/** value는 JSON으로 표현할 수 있는 값이어야 한다. */
+export function saveAnswer(evaluationId: string, stageId: string, questionId: string, value: unknown): Promise<void> {
   const write = async () => {
     // 호출한 순간의 값을 복사한다. Svelte의 $state 프록시는 IndexedDB에 그대로 넣을 수 없다.
     const copy: unknown = value === undefined ? null : JSON.parse(JSON.stringify(value));
@@ -66,7 +63,7 @@ export function saveAnswer(evaluationId: string, stageId: string, questionId: st
       const old = await db.answers.get([evaluationId, stageId, questionId]);
       const now = Date.now();
       await db.answers.put({ evaluationId, stageId, questionId, value: copy, localRev: (old?.localRev ?? 0) + 1, ackedRev: old?.ackedRev ?? 0, baseServerRev: old?.baseServerRev ?? 0, updatedAt: now });
-      await touch(evaluationId, now, at.stageId, at.questionId);
+      await touch(evaluationId, now, stageId, questionId);
     });
   };
   return keyed(`answer:${JSON.stringify([evaluationId, stageId, questionId])}`, write());

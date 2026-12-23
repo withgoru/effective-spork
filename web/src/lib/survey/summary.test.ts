@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { slot, survey } from './schema';
-import { STOPS } from './stages';
 import { summarize } from './summary';
 import type { Ticket } from './ticket';
 
-const ticket: Ticket = { inspectedAt: '2026-12-23T09:00', inspector: '가', from: '서울', to: '부산', route: '경부선', trainType: 'KTX', trainNumber: '001', boardedAtOrigin: false, alightedAtTerminus: true };
+const ticket: Ticket = { inspectedAt: '2026-12-23T09:00', inspector: '가', from: '서울', to: '부산', route: '경부선', trainType: 'KTX', trainNumber: '001', boardedAtOrigin: false, alightedAtTerminus: false };
 const text = (stages: ReturnType<typeof summarize>, key: string) => stages.flatMap((s) => s.rows).find((r) => r.key === key)?.text;
 
 describe('summarize', () => {
   it('lists visible stages only, even when a hidden one has answers', () => {
     const answers = { [slot('ticket', 'ticket')]: ticket, [slot('before', 'before-note')]: '숨은 답' };
-    expect(summarize(survey, answers, []).map((s) => s.id)).toEqual(['ticket', 'during', 'stop-1', 'after', 'end']);
+    expect(summarize(survey, answers, []).map((s) => s.id)).toEqual(['ticket', 'during', 'stop', 'end']);
   });
 
   it('turns values into words', () => {
@@ -29,13 +28,8 @@ describe('summarize', () => {
     expect(text(stages, 'during:during-patrol')).toBe('입력 안 함');
   });
 
-  it('keeps each stop apart and counts photos', () => {
-    const stages = summarize(survey, {
-      [slot(STOPS.stageId, STOPS.questionId)]: ['stop-1', 'stop-b'],
-      [slot('stop-b', 'stop-name')]: '대전'
-    }, [{ stageId: 'end', questionId: 'ticket-photo' }, { questionId: 'ticket-photo' }]);
-    expect(text(stages, 'stop-1:stop-name')).toBe('입력 안 함');
-    expect(text(stages, 'stop-b:stop-name')).toBe('대전');
+  it('counts photos', () => {
+    const stages = summarize(survey, {}, [{ stageId: 'end', questionId: 'ticket-photo' }, { questionId: 'ticket-photo' }]);
     expect(text(stages, 'end:ticket-photo')).toBe('사진 2장');
   });
 });

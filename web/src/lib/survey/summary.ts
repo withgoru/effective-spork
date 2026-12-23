@@ -1,6 +1,6 @@
 /** 검수 화면의 답 요약. 저장 방식과 화면을 모르는 순수 함수다. */
 import { scale, slot, stageFor, type Question, type Rating, type Survey } from './schema';
-import { stopList, visibleStages } from './stages';
+import { visibleStages } from './stages';
 import type { Ticket } from './ticket';
 
 export type Row = { label: string; text: string };
@@ -34,7 +34,7 @@ function answerText(type: Question['type'], value: unknown): string {
 /** 보이는 단계의 모든 답을 화면 순서대로. photos는 지우지 않은 사진이다. */
 export function summarize(survey: Survey, answers: Record<string, unknown>, photos: readonly { stageId?: string; questionId: string }[]): StageSummary[] {
   const ticket = answers[slot('ticket', 'ticket')] as Ticket | undefined;
-  return visibleStages(survey, ticket, stopList(answers)).map((stage) => ({
+  return visibleStages(survey, ticket, answers).map((stage) => ({
     id: stage.id,
     name: stage.name,
     rows: stage.questions.flatMap((q) => {

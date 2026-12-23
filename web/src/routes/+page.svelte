@@ -6,7 +6,7 @@
   import { Button } from '../lib/ui/button';
   import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
-  import { STOPS, stopList, visibleStages } from '../lib/survey/stages';
+  import { visibleStages } from '../lib/survey/stages';
   import type { Ticket } from '../lib/survey/ticket';
   import ReviewScreen from '../lib/screen/ReviewScreen.svelte';
   import { status } from '../lib/storage/status.svelte';
@@ -49,14 +49,13 @@
       // 시작할 때의 문항 정의가 없으면 다른 정의로 대신 그리지 않는다
       if (!definition) throw new Error('문항 정의가 없습니다');
       const answers = { ...Object.fromEntries(rows.map((a) => [slot(a.stageId, a.questionId), a.value])), ...unsavedAnswers(evaluationId) };
-      // 돌아갈 문항: 부른 곳이 정한 문항, 없으면 마지막에 고친 문항. 정차역 목록은 화면의 문항이 아니다.
+      // 돌아갈 문항: 부른 곳이 정한 문항, 없으면 마지막에 고친 문항
       const { lastQuestion, lastStage } = evaluation;
-      const last = (resume || asked) && lastQuestion ? slot(stageFor(definition, lastQuestion, lastStage), lastQuestion) : '';
-      const target = asked && !asked.startsWith(`${STOPS.stageId}:`) ? asked : last;
+      const target = asked || (resume && lastQuestion ? slot(stageFor(definition, lastQuestion, lastStage), lastQuestion) : '');
       form = null;
       await tick();
       // 검수에서 돌아오면 '검수하기'가 있는 마지막 단계로
-      const end = toReview ? visibleStages(definition, answers[slot('ticket', 'ticket')] as Ticket | undefined, stopList(answers)).at(-1)?.id : undefined;
+      const end = toReview ? visibleStages(definition, answers[slot('ticket', 'ticket')] as Ticket | undefined, answers).at(-1)?.id : undefined;
       form = { evaluationId, survey: definition, answers, photos, initialStage: end ?? target.split(':')[0] };
       save(() => setOpen(evaluationId));
       // 뒤로 가기가 처음 화면으로 오도록 history 항목을 쌓는다. 이미 평가 항목이면 쌓지 않는다.
