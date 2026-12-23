@@ -6,7 +6,7 @@
 </script>
 
 <div class="flex flex-col gap-2">
-  <Label for={id} class="block text-lg font-semibold">{label}{#if !required} <span class="text-sm font-normal text-muted-foreground">(선택)</span>{/if}</Label>
+  <Label for={id} class="block text-lg font-semibold">{label}{#if !required}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</Label>
   {#if hint}<p class="m-0 text-sm text-muted-foreground" id="{id}-hint">{hint}</p>{/if}
   <Input {id} type="text" {required} autocomplete="off" enterkeyhint="done" aria-describedby={hint ? `${id}-hint` : undefined} {@attach savedText(value)} oninput={(e) => onchange(e.currentTarget.value)} />
 </div>

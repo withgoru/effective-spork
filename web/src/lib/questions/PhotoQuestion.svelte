@@ -86,7 +86,7 @@
 </script>
 
 <div class="flex flex-col gap-3">
-  <p class="m-0 text-lg font-semibold" id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{:else} <span class="text-sm font-normal text-muted-foreground">(선택)</span>{/if}</p>
+  <p class="m-0 text-lg font-semibold" id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{:else}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</p>
   <!-- 파일 입력칸의 버튼 글자는 브라우저 언어를 따르므로 숨기고 한국어 버튼으로 연다 -->
   <input {id} type="file" accept="image/*" multiple hidden bind:this={picker} onchange={pick} />
   <Button size="lg" variant="outline" disabled={busy || photos.length >= MAX} aria-describedby="{id}-label {id}-count" onclick={() => picker.click()}><Icon svg={cameraIcon} />사진 고르기</Button>
