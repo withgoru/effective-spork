@@ -17,6 +17,7 @@
   import { status } from '../lib/storage/status.svelte';
   import EvaluationForm from '../lib/screen/EvaluationForm.svelte';
   import SaveWarning from '../lib/screen/SaveWarning.svelte';
+  import DisplaySettings from '../lib/screen/DisplaySettings.svelte';
   import TestInfo from '../lib/screen/TestInfo.svelte';
   import { save, unsavedAnswers } from '../lib/screen/writes';
   import { when } from '../lib/screen/time';
@@ -209,22 +210,29 @@
 <svelte:head><title>{form ? `${form.survey.title} | ` : ''}열차 모니터링 시험판</title></svelte:head>
 
 <header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
-  <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
-    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
-    {#if status.error}
-      <Button variant="destructive" onclick={() => warning.reveal()}><Icon svg={warningIcon} />저장 안 됨 · 보기</Button>
-    {:else if status.pending}
-      <p class="m-0 text-sm text-muted-foreground">저장 중…</p>
-    {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
-      {#if sync.value.problems.length || sync.value.conflicts.length}
-        <Button variant="destructive" onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
-      {:else}
-        {const head = $derived(headerText())}
-        <p class="with-icon m-0 text-sm text-muted-foreground">{#if head.icon}<Icon svg={head.icon} />{/if}{head.text}</p>
+  <!-- 아주 좁은 화면에서는 이름이 한 줄을 다 쓰고, 전송 상태와 버튼이 다음 줄에 놓인다 -->
+  <div class="mx-auto grid min-h-16 max-w-xl grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-1">
+    <p class="m-0 font-bold max-[22rem]:col-span-2">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
+    <!-- 작성 중에는 한 줄을 비워 두어, 첫 저장 때 화면이 밀리지 않게 한다 -->
+    <div class={['col-start-1 row-start-2 max-w-full justify-self-start text-sm', form && 'min-h-[1lh]']}>
+      {#if status.error}
+        <Button variant="destructive" onclick={() => warning.reveal()}><Icon svg={warningIcon} />저장 안 됨 · 보기</Button>
+      {:else if status.pending}
+        <p class="m-0 text-sm text-muted-foreground">저장 중…</p>
+      {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
+        {#if sync.value.problems.length || sync.value.conflicts.length}
+          <Button variant="destructive" onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
+        {:else}
+          {const head = $derived(headerText())}
+          <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden">{#if head.icon}<Icon svg={head.icon} />{/if}{head.text}</p>
+        {/if}
+      {:else if form && status.savedAt}
+        <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden"><Icon svg={checkIcon} />저장됨 {status.savedAt}</p>
       {/if}
-    {:else if form && status.savedAt}
-      <p class="with-icon m-0 text-sm text-muted-foreground"><Icon svg={checkIcon} />저장됨 {status.savedAt}</p>
-    {/if}
+    </div>
+    <div class="col-start-2 row-span-2 row-start-1 max-[22rem]:row-span-1 max-[22rem]:row-start-2">
+      <DisplaySettings />
+    </div>
   </div>
 </header>
 
