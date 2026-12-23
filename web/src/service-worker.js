@@ -9,7 +9,12 @@ const CACHE = PREFIX + version;
 const url = (path) => new URL(path.replace(/^\//, ''), self.registration.scope).href;
 const SHELL = url('');
 // GitHub Pages는 점(.)으로 시작하는 파일을 내주지 않을 수 있다.
-const files = [...new Set([SHELL, ...[...immutable, ...assets, ...prerendered].filter((f) => !f.path.startsWith('.')).map((f) => url(f.path))])];
+const all = [...new Set([SHELL, ...[...immutable, ...assets, ...prerendered].filter((f) => !f.path.startsWith('.')).map((f) => url(f.path))])];
+// 영수증 OCR 파일은 크고 안 쓰는 사람도 있어 설치할 때 받지 않는다. 처음 쓸 때 받아 따로 두고,
+// 앱 버전이 바뀌어도 다시 받지 않는다. 캐시 이름은 ocr/engine.ts와 같아야 한다.
+const OCR_CACHE = PREFIX + 'ocr';
+const ocr = new Set(all.filter((f) => f.startsWith(url('ocr/'))));
+const files = all.filter((f) => !ocr.has(f));
 
 self.addEventListener('install', (event) => {
   // HTTP 캐시(GitHub Pages는 10분)에 남은 이전 파일이 새 캐시에 섞이지 않게 다시 확인한다.
@@ -19,7 +24,13 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE && k !== OCR_CACHE).map((k) => caches.delete(k))))
+      // 이전 버전의 OCR 파일은 지운다
+      .then(async () => {
+        if (!(await caches.has(OCR_CACHE))) return;
+        const cache = await caches.open(OCR_CACHE);
+        await Promise.all((await cache.keys()).filter((r) => !ocr.has(r.url)).map((r) => cache.delete(r)));
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -27,6 +38,17 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  if (ocr.has(request.url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(OCR_CACHE);
+      const cached = await cache.match(request.url, { ignoreVary: true });
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) event.waitUntil(cache.put(request.url, response.clone()).catch(() => {}));
+      return response;
+    })());
+    return;
+  }
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const { pathname } = new URL(request.url);

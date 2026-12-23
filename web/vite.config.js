@@ -2,8 +2,33 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import adapter from '@sveltejs/adapter-static';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import { dirname } from 'node:path';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+
+// 영수증 OCR 파일은 CDN 대신 npm 패키지에서 복사해 같은 주소에서 내준다.
+// 경로에 패키지 버전을 넣어, 버전이 바뀌면 주소가 달라지게 한다.
+function ocrAssets() {
+  const version = (name) => JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8')).version;
+  const dir = `ocr/${['tesseract.js', 'tesseract.js-core', '@tesseract.js-data/kor', '@tesseract.js-data/eng'].map(version).join('-')}`;
+  const sources = {
+    'worker.min.js': 'tesseract.js/dist/worker.min.js',
+    // 기기의 SIMD 지원에 따라 셋 중 하나만 받는다. LSTM 전용판이라 작다.
+    ...Object.fromEntries(['', 'simd-', 'relaxedsimd-'].map((v) => [`core/tesseract-core-${v}lstm.wasm.js`, `tesseract.js-core/tesseract-core-${v}lstm.wasm.js`])),
+    'lang/kor.traineddata.gz': '@tesseract.js-data/kor/4.0.0_best_int/kor.traineddata.gz',
+    'lang/eng.traineddata.gz': '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'
+  };
+  rmSync('static/ocr', { recursive: true, force: true });
+  const sizes = {};
+  for (const [to, from] of Object.entries(sources)) {
+    mkdirSync(dirname(`static/${dir}/${to}`), { recursive: true });
+    copyFileSync(`node_modules/${from}`, `static/${dir}/${to}`);
+    sizes[to] = statSync(`static/${dir}/${to}`).size;
+  }
+  return { dir, sizes };
+}
 
 export default defineConfig({
+  define: { __OCR__: JSON.stringify(ocrAssets()) },
   plugins: [tailwindcss(), sveltekit({
     adapter: adapter(),
     // GitHub Pages는 저장소 이름이 경로가 된다
