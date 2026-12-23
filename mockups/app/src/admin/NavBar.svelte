@@ -3,7 +3,7 @@
   import { Button } from '$lib/components/ui/button';
   import Icon from '$lib/components/app/Icon.svelte';
   import { ui } from './data.svelte.js';
-  const links = [['dashboard', 'home', '대시보드'], ['list', 'clipboard-check', '평가 목록'], ['surveys', 'edit-pencil', '설문'], ['export', 'download', '내보내기'], ['notices', 'megaphone', '공지']];
+  const links = [['dashboard', 'home', '대시보드'], ['list', 'clipboard-check', '평가 목록'], ['surveys', 'edit-pencil', '설문'], ['export', 'download', '내보내기'], ['notices', 'megaphone', '공지'], ['cohorts', 'calendar', '기수'], ['accounts', 'user', '계정']];
   let header, row, menu;
 
   $effect(() => {

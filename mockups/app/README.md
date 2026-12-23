@@ -25,3 +25,5 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 대시보드 차트는 라이브러리 없이 HTML·CSS로 그립니다. 등급 분포의 색은 색각 이상 구분 검사(dataviz validate_palette)로 확인했고, 차트마다 "표로 보기"가 있습니다. 평가 데이터는 고정 난수로 만든 가짜입니다.
 
 설문 편집기(`Surveys`, `Editor`, `QuestionCard`, `QuestionView`, `reorder.js`)는 구글 폼처럼 문항을 최종 모양으로 보여주고, 누른 카드만 그 자리에서 고칩니다. 적용 지침: forms, dialog, accessibility, drag-and-drop, tabs. 저장·배포는 시안이라 새로고침하면 사라집니다.
+
+계정(`Accounts`)과 기수(`Cohorts`) 화면은 역할 구분 없이 모두 보여줍니다. 실제로는 계정 등록과 강제 보관은 운영자만 할 수 있습니다. 데이터는 가짜입니다.

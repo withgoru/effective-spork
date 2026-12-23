@@ -7,8 +7,10 @@
   import Notices from './Notices.svelte';
   import Surveys from './Surveys.svelte';
   import Editor from './Editor.svelte';
+  import Accounts from './Accounts.svelte';
+  import Cohorts from './Cohorts.svelte';
   import { ui, titles } from './data.svelte.js';
-  const screens = { dashboard: Dashboard, list: List, detail: Detail, export: Export, notices: Notices, surveys: Surveys, editor: Editor };
+  const screens = { dashboard: Dashboard, list: List, detail: Detail, export: Export, notices: Notices, surveys: Surveys, editor: Editor, accounts: Accounts, cohorts: Cohorts };
   function read() {
     const h = location.hash.slice(1);
     if (h && !(h in screens)) return;
