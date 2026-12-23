@@ -1,11 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
-  import { stageFor, stageOf, type Survey } from '../survey/schema';
-  import { getSurvey, listPhotos, type Evaluation } from '../storage/db';
-  import { STOPS } from '../survey/stages';
+  import { slot, stageFor, stageOf, type Survey } from '../survey/schema';
+  import { getSurvey, listPhotos, loadAnswers, type Evaluation } from '../storage/db';
+  import { stageLabel, STOPS } from '../survey/stages';
   import { status } from '../storage/status.svelte';
-  import { discard, parseKey, retry } from './writes';
+  import { discard, parseKey, retry, unsavedAnswers } from './writes';
   import { when } from './time';
 
   type Props = {
@@ -20,12 +20,19 @@
   let asking = $state('');
   let notice = $state('');
 
-  // 평가 ID → 그 평가를 만들 때 저장해 둔 문항 정의
-  let definitions = $state.raw(new Map<string, Survey>());
+  // 평가 ID → 그 평가를 만들 때 저장해 둔 문항 정의와, 저장 못 한 입력까지 덮은 답(정차역 번호·역명에 쓴다)
+  let drafted = $state.raw(new Map<string, { survey: Survey; answers: Record<string, unknown> }>());
   $effect(() => {
     if (!status.error) return;
-    Promise.all(drafts.map(async (d) => [d.id, await getSurvey(d.surveyId, d.surveyVersion)] as const)).then(
-      (all) => (definitions = new Map(all.filter((e): e is [string, Survey] => !!e[1]))),
+    void status.pending; // 쓰기가 있을 때마다 다시 읽는다
+    Promise.all(
+      drafts.map(async (d) => {
+        const [survey, rows] = await Promise.all([getSurvey(d.surveyId, d.surveyVersion), loadAnswers(d.id)]);
+        const answers = { ...Object.fromEntries(rows.map((a) => [slot(a.stageId, a.questionId), a.value])), ...unsavedAnswers(d.id) };
+        return survey ? ([d.id, { survey, answers }] as const) : undefined;
+      })
+    ).then(
+      (all) => (drafted = new Map(all.filter((e) => !!e))),
       () => {} // 못 읽으면 문항 ID를 보여준다
     );
   });
@@ -33,10 +40,10 @@
     const target = parseKey(key);
     if (target.kind === 'other') return target.name;
     if (target.stageId === STOPS.stageId) return '도중 정차역 목록';
-    const definition = definitions.get(target.evaluationId);
-    const stage = definition && stageOf(definition, target.stageId);
+    const draft = drafted.get(target.evaluationId);
+    const stage = draft && stageOf(draft.survey, target.stageId);
     const question = stage?.questions.find((q) => q.id === target.questionId);
-    const label = stage && question ? `${stage.name} · ${question.label}` : target.questionId;
+    const label = stage && question ? `${stageLabel(draft.survey, draft.answers, target.stageId)} · ${question.label}` : target.questionId;
     const started = drafts.find((d) => d.id === target.evaluationId)?.createdAt;
     return `${label}${target.fileName ? ` – 사진 ${target.fileName}` : ''}${started ? ` (${when(started)}에 시작한 평가)` : ''}`;
   }
@@ -46,7 +53,7 @@
     const target = parseKey(key);
     // 실패한 뒤에 다른 사진으로 채웠다면 다시 저장해도 5장을 넘기지 않는다
     if (target.kind === 'photo') {
-      const definition = definitions.get(target.evaluationId);
+      const definition = drafted.get(target.evaluationId)?.survey;
       const here = (p: { stageId?: string; questionId: string }) =>
         p.questionId === target.questionId && (definition ? stageFor(definition, p.questionId, p.stageId) : (p.stageId ?? target.stageId)) === target.stageId;
       const count = await listPhotos(target.evaluationId).then((all) => all.filter(here).length, () => 0);

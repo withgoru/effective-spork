@@ -6,6 +6,7 @@
   import { Button } from '../lib/ui/button';
   import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
+  import { STOPS } from '../lib/survey/stages';
   import { status } from '../lib/storage/status.svelte';
   import EvaluationForm from '../lib/screen/EvaluationForm.svelte';
   import SaveWarning from '../lib/screen/SaveWarning.svelte';
@@ -13,7 +14,7 @@
   import { save, unsavedAnswers } from '../lib/screen/writes';
   import { when } from '../lib/screen/time';
 
-  type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[] };
+  type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string };
 
   let ready = $state(false);
   let slow = $state(false);
@@ -40,17 +41,19 @@
       // 시작할 때의 문항 정의가 없으면 다른 정의로 대신 그리지 않는다
       if (!definition) throw new Error('문항 정의가 없습니다');
       const answers = { ...Object.fromEntries(rows.map((a) => [slot(a.stageId, a.questionId), a.value])), ...unsavedAnswers(evaluationId) };
+      // 돌아갈 문항: 부른 곳이 정한 문항, 없으면 마지막에 고친 문항. 정차역 목록은 화면의 문항이 아니다.
+      const { lastQuestion, lastStage } = evaluation;
+      const last = (resume || asked) && lastQuestion ? slot(stageFor(definition, lastQuestion, lastStage), lastQuestion) : '';
+      const target = asked && !asked.startsWith(`${STOPS.stageId}:`) ? asked : last;
       form = null;
       await tick();
-      form = { evaluationId, survey: definition, answers, photos };
+      form = { evaluationId, survey: definition, answers, photos, initialStage: target.split(':')[0] };
       save(() => setOpen(evaluationId));
       // 뒤로 가기가 처음 화면으로 오도록 history 항목을 쌓는다. 이미 평가 항목이면 쌓지 않는다.
       if (page.state.evaluationId !== evaluationId) {
         await goto(page.url.href, { shallow: true, replace: !!page.state.evaluationId, state: { evaluationId }, persistState: true });
       }
       await tick();
-      const last = resume ? evaluation.lastQuestion : undefined;
-      const target = asked || (last ? slot(stageFor(definition, last, evaluation.lastStage), last) : '');
       const question = target ? document.getElementById(`q-${target}`) : null;
       if (question) {
         question.focus({ preventScroll: true });
