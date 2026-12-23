@@ -28,7 +28,7 @@
   {/each}
 </ul>
 <form class="flex flex-wrap items-end gap-3" aria-label="새 일반 설문" onsubmit={create}>
-  <div class="field grow"><label for="new-title">새 일반 설문 제목</label><Input id="new-title" name="title" required pattern=".*\S.*" bind:value={title} autocomplete="off" /></div>
+  <div class="field grow"><label for="new-title">새 일반 설문 제목</label><Input id="new-title" data-draft name="title" required pattern=".*\S.*" bind:value={title} autocomplete="off" /></div>
   <Button type="submit">빈 양식으로 만들기</Button>
 </form>
 

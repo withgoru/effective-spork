@@ -32,8 +32,8 @@
 </script>
 
 <Heading>계정</Heading>
-<p class="m-0">계정 등록과 접속 코드 발급은 <strong>운영자</strong>만 할 수 있습니다. 직접 가입은 없습니다.</p>
-{#if !operator}<p class="m-0">관리자는 계정을 볼 수 있고, 평가자를 모든 기기에서 로그아웃시킬 수 있습니다.</p>{/if}
+<p class="m-0">계정 등록, 접속 코드 발급, 기기 로그아웃은 <strong>운영자</strong>만 할 수 있습니다. 직접 가입은 없습니다.</p>
+<p class="m-0">운영자 계정은 서버에서만 지정합니다. 화면에서 승급하거나 가입할 수 없습니다.</p>
 
 {#if operator}
 <span class="op-tag">운영자 전용</span>
@@ -41,8 +41,8 @@
 <form class="rule flex flex-col gap-3" aria-label="새 계정 등록" onsubmit={register}>
   <h2 class="m-0 text-lg">새 계정 등록</h2>
   <div class="fields">
-    <div class="field"><label for="a-name">이름 (필수)</label><Input id="a-name" name="name" required pattern=".*\S.*" autocomplete="off" /></div>
-    <div class="field"><label for="a-email">이메일 (필수)</label><Input id="a-email" name="email" type="email" required autocomplete="off" bind:ref={emailInput} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? 'a-error' : undefined} oninput={() => (error = '')} />
+    <div class="field"><label for="a-name">이름 (필수)</label><Input id="a-name" data-draft name="name" required pattern=".*\S.*" autocomplete="off" /></div>
+    <div class="field"><label for="a-email">이메일 (필수)</label><Input id="a-email" data-draft name="email" type="email" required autocomplete="off" bind:ref={emailInput} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? 'a-error' : undefined} oninput={() => (error = '')} />
       {#if error}<p id="a-error" class="m-0 font-bold text-destructive">{error}</p>{/if}</div>
     <div class="field"><label for="a-role">역할</label><NativeSelect id="a-role" name="role" bind:value={role}><option>평가자</option><option>관리자</option></NativeSelect></div>
     {#if role === '평가자'}
@@ -59,16 +59,17 @@
 <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="a-caption">
   <table>
     <caption id="a-caption">등록된 계정 {accounts.length}개</caption>
-    <thead><tr><th scope="col">이름</th><th scope="col">이메일</th><th scope="col">역할</th><th scope="col">기수</th><th scope="col">상태</th><th scope="col">관리</th></tr></thead>
+    <thead><tr><th scope="col">이름</th><th scope="col">이메일</th><th scope="col">역할</th><th scope="col">기수</th><th scope="col">상태</th>{#if operator}<th scope="col">관리</th>{/if}</tr></thead>
     <tbody>
       {#each accounts as a (a.email)}
         <tr>
           <th scope="row">{a.name}</th><td>{a.email}</td><td>{a.role}</td><td>{a.cohort}</td><td>{a.active ? '사용 중' : '비활성'}</td>
-          <td><div class="flex gap-2">
-            {#if operator}<Button variant="outline" onclick={() => issue(a)}>접속 코드<span class="visually-hidden"> 발급: {a.name}</span></Button>{/if}
-            <!-- 관리자는 평가자의 세션만 끊는다(ARCHITECTURE §2 제안) -->
-            {#if operator || a.role === '평가자'}<Button variant="outline" onclick={() => askOut(a)}>로그아웃<span class="visually-hidden"> 시키기: {a.name}</span></Button>{:else}-{/if}
-          </div></td>
+          {#if operator}
+            <td><div class="flex gap-2">
+              <Button variant="outline" onclick={() => issue(a)}>접속 코드<span class="visually-hidden"> 발급: {a.name}</span></Button>
+              <Button variant="outline" onclick={() => askOut(a)}>로그아웃<span class="visually-hidden"> 시키기: {a.name}</span></Button>
+            </div></td>
+          {/if}
         </tr>
       {/each}
     </tbody>

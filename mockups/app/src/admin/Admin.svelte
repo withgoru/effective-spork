@@ -37,9 +37,14 @@
     window.scrollTo(0, 0);
   }
   let logoutDialog;
-  const logout = () => enter('');
+  // 로그아웃하면 이 계정이 보내지 않은 글을 지운다. 화면 안의 입력칸은 화면과 함께 사라진다.
+  function logout() {
+    for (const key of Object.keys(drafts.replies)) if (key.startsWith(`${ui.role}:`)) delete drafts.replies[key];
+    enter('');
+  }
   // 이 계정이 쓰다 만 답장·보충 정보·문의·공지
-  const unsent = () => Object.entries(drafts.replies).some(([key, text]) => key.startsWith(`${ui.role}:`) && text?.trim());
+  const unsent = () => Object.entries(drafts.replies).some(([key, text]) => key.startsWith(`${ui.role}:`) && text?.trim())
+    || [...document.querySelectorAll('main [data-draft]')].some((field) => field.value.trim());
   const askLogout = () => (unsent() ? logoutDialog.showModal() : logout());
   $effect(() => { document.title = `${ui.role ? titles[ui.screen] : '로그인'} | 열차 모니터링 관리자 시안`; });
 </script>
@@ -58,9 +63,9 @@
 
 <dialog bind:this={logoutDialog} aria-labelledby="logout-title" class="sheet">
   <h1 id="logout-title">로그아웃할까요?</h1>
-  <p>보내지 않은 내용이 있습니다. 로그아웃해도 이 기기에 남아 있고, 같은 {ui.role} 계정으로 다시 로그인하면 이어서 쓸 수 있습니다.</p>
+  <p>보내지 않은 내용이 있습니다. 로그아웃하면 <strong>이 기기에서 삭제되며 되돌릴 수 없습니다.</strong></p>
   <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => { if (e.submitter?.value === 'ok') logout(); }}>
-    <Button type="submit" value="cancel" size="lg" autofocus>계속 작성</Button>
-    <Button type="submit" value="ok" size="lg" variant="outline">로그아웃</Button>
+    <Button type="submit" value="cancel" size="lg" autofocus>취소</Button>
+    <Button type="submit" value="ok" size="lg" variant="destructive">삭제하고 로그아웃</Button>
   </form>
 </dialog>
