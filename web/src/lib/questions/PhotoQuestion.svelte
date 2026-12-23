@@ -43,11 +43,24 @@
     ].filter(Boolean).join(' ');
   }
 
-  function remove(photoId: string) {
+  let dialog: HTMLDialogElement;
+  let pending = $state.raw<{ id: string; no: number; size: number }>();
+
+  function ask(photo: Props['photos'][number], no: number) {
     notice = '';
+    pending = { id: photo.id, no, size: photo.size };
+    dialog.showModal();
+  }
+
+  function remove() {
+    if (!pending) return;
+    const photoId = pending.id;
+    dialog.close();
     onremove(photoId);
     count.focus(); // 누른 버튼이 사라지므로 초점을 남길 곳으로 옮긴다
   }
+
+  const megabytes = (size: number) => `${(size / 1024 / 1024).toFixed(1)}MB`;
 
   // 저장소에서 읽어 보여준다: 화면에 보이면 저장돼 있다는 뜻
   const preview = (photoId: string): Attachment<HTMLImageElement> => (img) => {
@@ -82,9 +95,33 @@
           <img class="h-24 w-24 rounded-lg border border-border object-cover" alt="저장한 사진 {i + 1}" {@attach preview(photoId)} />
           <span class="photo-failed text-sm">미리보기 없음</span>
         </span>
-        <span class="text-sm">{(photo.size / 1024 / 1024).toFixed(1)}MB</span>
-        <Button variant="outline" onclick={() => remove(photoId)}>삭제<span class="visually-hidden"> 사진 {i + 1}</span></Button>
+        <span class="text-sm">{megabytes(photo.size)}</span>
+        <Button variant="outline" aria-haspopup="dialog" onclick={() => ask(photo, i + 1)}>삭제<span class="visually-hidden"> 사진 {i + 1}</span></Button>
       </li>
     {/each}
   </ul>
 </div>
+
+  <!-- 되돌릴 수 없는 삭제라서 확인한다. 초점과 눈에 띄는 색은 취소에 둔다 -->
+  <dialog
+    bind:this={dialog}
+    class="m-auto w-[min(22rem,calc(100%-2rem))] rounded-xl border border-border bg-card p-4 text-foreground"
+    aria-labelledby="{id}-confirm-title"
+    aria-describedby="{id}-confirm-text"
+    onclose={() => (pending = undefined)}
+  >
+    <div class="flex flex-col gap-3">
+      <h1 id="{id}-confirm-title" class="m-0 text-xl">이 사진을 삭제할까요?</h1>
+      {#if pending}
+        <span class="photo self-center">
+          <img class="h-40 w-40 rounded-lg border border-border object-cover" alt="삭제할 사진 {pending.no}" {@attach preview(pending.id)} />
+          <span class="photo-failed text-sm">미리보기 없음</span>
+        </span>
+      {/if}
+      <p id="{id}-confirm-text" class="m-0">
+        {#if pending}<span class="block">사진 {pending.no} ({megabytes(pending.size)})</span>{/if}삭제하면 되돌릴 수 없습니다.
+      </p>
+      <Button size="lg" autofocus onclick={() => dialog.close()}>취소</Button>
+      <Button size="lg" variant="destructive" class="border-destructive" onclick={remove}>삭제하기</Button>
+    </div>
+  </dialog>
