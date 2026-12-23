@@ -21,14 +21,14 @@
 
 <section class="rule flex flex-col gap-2">
   <div class="flex flex-wrap items-baseline justify-between gap-2">
-    <h2 class="m-0">{app.submitted ? '제출한 평가' : '작성 중인 평가'}</h2>
-    <p class="m-0 text-sm text-muted-foreground">{app.submitted ? '제출' : '작성 중'}</p>
+    <h2 class="m-0">{app.submitted ? '제출한 평가' : app.pending ? '제출 대기 중인 평가' : '작성 중인 평가'}</h2>
+    <p class="m-0 text-sm text-muted-foreground">{app.submitted ? '제출' : app.pending ? '제출 대기' : '작성 중'}</p>
   </div>
   <p class="m-0 text-lg font-bold">서울 → 부산</p>
   <p class="m-0">11월 14일(토) KTX 101 (예시)</p>
   <p class="m-0"><label for="progress">항목 {total}개 중 {done}개 완료</label></p>
   <progress id="progress" class="w-full" max={total} value={done}></progress>
-  <Button size="lg" class="w-full" onclick={() => go('check')}><Icon name="edit-pencil" />{app.submitted ? '내용 보기' : '이어서 작성'}</Button>
+  <Button size="lg" class="w-full" onclick={() => go('check')}><Icon name="edit-pencil" />{app.submitted || app.pending ? '내용 보기' : '이어서 작성'}</Button>
 </section>
 
 <Button size="lg" variant="outline" class="w-full" onclick={() => go('upload')}><Icon name="train" />새 평가 시작</Button>

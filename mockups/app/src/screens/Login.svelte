@@ -26,6 +26,7 @@
       return document.getElementById('code').focus();
     }
     save({ loggedIn: true, email });
+    if (app.server) Object.assign(app, app.server, { server: null }); // 제출한 평가를 서버에서 받아 온다
     app.loggedIn = true;
     app.status = '';
     await tick();
