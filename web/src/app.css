@@ -92,7 +92,7 @@
 /* 평가 문항(미니멀): 상자 없이 가는 구분선 하나, 강조색은 고른 값에만 쓴다. */
 .rating { display: flex; min-inline-size: 0; flex-direction: column; margin: 0; padding: 1.5rem 0 1rem; border: 0; border-block-start: 1px solid var(--silver); }
 .rating legend { float: left; inline-size: 100%; padding: 0; font-size: var(--text-lg); font-weight: 600; }
-.rating-hint { margin: 0; font-size: var(--text-sm); color: var(--ink-soft); }
+.rating-hint { display: flex; align-items: center; gap: 0.25rem; margin: 0; font-size: var(--text-sm); color: var(--ink-soft); }
 /* slider 지침: 트랙·손잡이 직접 지정. WebKit과 Firefox 규칙은 따로 쓴다. 트랙 대비는 3:1 이상. */
 .rating-slider { --thumb: 1.75rem; --track: 0.25rem; --rail: light-dark(#85898e, #71777d); appearance: none; inline-size: 100%; block-size: 3rem; margin: 0.5rem 0 0; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: pan-y pinch-zoom; }
 .rating-slider::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: linear-gradient(to right, var(--brand) var(--slider-progress), var(--rail) var(--slider-progress)); }
@@ -109,7 +109,6 @@
 .scale-label[aria-pressed="true"] span { border-block-end-color: var(--brand); }
 .scale-label:disabled { opacity: 0.5; cursor: default; }
 .rating-skip { display: flex; align-items: center; gap: 0.625rem; min-block-size: 3rem; align-self: flex-start; color: var(--ink-soft); }
-.rating-skip input { inline-size: 1.35rem; block-size: 1.35rem; margin: 0; }
 .rating-skip:has(:checked) { color: var(--ink); font-weight: 700; }
 @media (forced-colors: active) { .rating-slider { appearance: auto; } .scale-label[aria-pressed="true"] span { border-block-end-color: Highlight; } }
 

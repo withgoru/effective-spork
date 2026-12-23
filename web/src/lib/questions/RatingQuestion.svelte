@@ -2,6 +2,11 @@
   // 값을 받고 변경만 알린다. 저장 방식은 모른다.
   import { scale, type Rating } from '../survey/schema';
   import { savedText } from './text';
+  import infoIcon from 'iconoir/icons/regular/info-circle.svg?raw';
+  import { Checkbox } from '../ui/checkbox';
+  import { Label } from '../ui/label';
+  import { Textarea } from '../ui/textarea';
+  import Icon from '../ui/icon/icon.svelte';
   let { id, label, required, value, onchange }: { id: string; label: string; required: boolean; value?: Rating; onchange: (v: Rating) => void } = $props();
   const v = $derived(value ?? { score: null, notApplicable: false, reason: '' });
 
@@ -39,7 +44,7 @@
 <!-- 선을 하나만 긋고, 고른 값은 라벨 한 곳에서만 보여 준다. 화면 낭독기는 aria-valuetext로 읽는다. -->
 <fieldset class="rating">
   <legend id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{/if}</legend>
-  {#if !level && !v.notApplicable}<p class="rating-hint">{required ? '필수 · ' : ''}아직 고르지 않았습니다</p>{/if}
+  {#if !level && !v.notApplicable}<p class="rating-hint"><Icon svg={infoIcon} />{required ? '필수 · ' : ''}아직 고르지 않았습니다</p>{/if}
   <input {id} class={['rating-slider', { unset: !level }]} type="range" min="1" max={scale.length} step="1"
     value={level || 3} disabled={v.notApplicable}
     style="--slider-progress: {level ? ((level - 1) / (scale.length - 1)) * 100 : 0}%"
@@ -54,9 +59,12 @@
       <button type="button" class="scale-label" disabled={v.notApplicable} aria-pressed={level === i + 1} onclick={() => pick(i + 1)}><span>{#if name.startsWith('매우')}매우<wbr />{name.slice(2)}{:else}{name}{/if}</span></button>
     {/each}
   </div>
-  <label class="rating-skip"><input type="checkbox" checked={v.notApplicable} onchange={(e) => onchange({ ...v, notApplicable: e.currentTarget.checked })} />점검불가</label>
+  <div class="rating-skip">
+    <Checkbox id="{id}-skip" class="size-6" checked={v.notApplicable} onCheckedChange={(checked) => onchange({ ...v, notApplicable: checked })} />
+    <Label for="{id}-skip" class="min-h-12 flex-1 text-base">점검불가</Label>
+  </div>
   {#if v.notApplicable}
-    <label class="font-bold" for="{id}-reason">점검하지 못한 이유 (필수)</label>
-    <textarea class="field" id="{id}-reason" rows="2" required {@attach savedText(v.reason)} oninput={(e) => onchange({ ...v, reason: e.currentTarget.value })}></textarea>
+    <Label for="{id}-reason" class="mb-1 text-base font-bold">점검하지 못한 이유 (필수)</Label>
+    <Textarea id="{id}-reason" class="min-h-20 text-base md:text-base" rows={2} required {@attach savedText(v.reason)} oninput={(e) => onchange({ ...v, reason: e.currentTarget.value })} />
   {/if}
 </fieldset>
