@@ -18,9 +18,9 @@
   <div role="tabpanel" id="pv-panel-{section.uid}" aria-labelledby="pv-tab-{section.uid}" hidden={section.uid === active ? undefined : 'until-found'} onbeforematch={() => (picked = section.uid)}>
     <div class="flex flex-col gap-3 pt-3">
       <h2 class="visually-hidden">{section.name}</h2>
-      {#if section.locked}<p class="panel m-0">영수증 사진에서 읽은 승차권 정보를 확인하는 화면입니다.</p>{/if}
+      {#if section.locked}<p class="rule m-0">영수증 사진에서 읽은 승차권 정보를 확인하는 화면입니다.</p>{/if}
       {#each section.questions as question (question.uid)}
-        <div class="panel"><QuestionView {question} prefix="pv" /></div>
+        <div class="rule"><QuestionView {question} prefix="pv" /></div>
       {/each}
     </div>
   </div>

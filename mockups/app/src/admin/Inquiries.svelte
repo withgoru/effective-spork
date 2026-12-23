@@ -1,4 +1,5 @@
 <script>
+  import { NativeSelect } from '$lib/components/ui/native-select';
   import { tick } from 'svelte';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -30,9 +31,9 @@
     <Thread {thread} role="관리자" onsent={() => announce('답장을 보냈습니다. (시안)')} />
   </div>
 {:else}
-  <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+  <ul class="rows" role="list">
     {#each sorted as q (q.id)}
-      <li class="panel flex flex-wrap items-center justify-between gap-2">
+      <li class="flex flex-wrap items-center justify-between gap-2 py-3">
         <div>
           <h2 class="m-0 text-lg">{q.title}</h2>
           <p class="m-0">{q.who} · {q.messages.at(-1).at} · <strong>{waiting(q) ? '⚠ 답변 필요' : '답변 완료'}</strong></p>
@@ -41,9 +42,9 @@
       </li>
     {/each}
   </ul>
-  <form class="panel flex flex-col gap-3" aria-label="평가자에게 새로 묻기" onsubmit={create}>
+  <form class="flex flex-col gap-3" aria-label="평가자에게 새로 묻기" onsubmit={create}>
     <h2 class="m-0 text-lg">평가자에게 새로 묻기</h2>
-    <div class="field"><label for="i-to">받는 사람</label><select class="control" id="i-to" bind:value={to}>{#each accounts.filter((a) => a.role === '평가자' && a.active) as a (a.email)}<option>{a.name}</option>{/each}</select></div>
+    <div class="field"><label for="i-to">받는 사람</label><NativeSelect id="i-to" bind:value={to}>{#each accounts.filter((a) => a.role === '평가자' && a.active) as a (a.email)}<option>{a.name}</option>{/each}</NativeSelect></div>
     <div class="field"><label for="i-title">제목 (필수)</label><Input id="i-title" name="title" required pattern=".*\S.*" bind:value={title} /></div>
     <div class="field"><label for="i-body">내용 (필수)</label><Textarea id="i-body" name="body" rows={3} required bind:value={body} /></div>
     <Button type="submit" class="self-start"><Icon name="send" />보내기</Button>

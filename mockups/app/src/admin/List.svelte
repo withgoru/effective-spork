@@ -1,4 +1,5 @@
 <script>
+  import { NativeSelect } from '$lib/components/ui/native-select';
   import { Button } from '$lib/components/ui/button';
   import Heading from '$lib/components/app/Heading.svelte';
   import { evaluations, evaluatorsOf, terms, ui, statuses, routes, open, announce } from './data.svelte.js';
@@ -25,16 +26,16 @@
 </script>
 
 <Heading>평가 목록</Heading>
-<search class="panel">
+<search class="rule">
   <form class="fields items-end" onsubmit={search}>
     <div class="field"><label for="f-term">기수</label>
-      <select class="control" id="f-term" name="term" bind:value={term}>{#each terms as t}<option>{t}</option>{/each}</select></div>
+      <NativeSelect id="f-term" name="term" bind:value={term}>{#each terms as t}<option>{t}</option>{/each}</NativeSelect></div>
     <div class="field"><label for="f-who">평가자</label>
-      <select class="control" id="f-who" name="who"><option value="">전체</option>{#each evaluatorsOf(term) as w}<option>{w}</option>{/each}</select></div>
+      <NativeSelect id="f-who" name="who"><option value="">전체</option>{#each evaluatorsOf(term) as w}<option>{w}</option>{/each}</NativeSelect></div>
     <div class="field"><label for="f-status">상태</label>
-      <select class="control" id="f-status" name="status"><option value="">전체</option>{#each statuses as s}<option>{s}</option>{/each}</select></div>
+      <NativeSelect id="f-status" name="status"><option value="">전체</option>{#each statuses as s}<option>{s}</option>{/each}</NativeSelect></div>
     <div class="field"><label for="f-route">노선</label>
-      <select class="control" id="f-route" name="route"><option value="">전체</option>{#each routes as r}<option>{r}</option>{/each}</select></div>
+      <NativeSelect id="f-route" name="route"><option value="">전체</option>{#each routes as r}<option>{r}</option>{/each}</NativeSelect></div>
     <Button type="submit">조회</Button>
   </form>
 </search>

@@ -1,5 +1,6 @@
 <script>
   import { app, titles } from '$lib/store.svelte.js';
+  import ThemeSwitch from '$lib/components/app/ThemeSwitch.svelte';
   import Drawer from '$lib/components/app/Drawer.svelte';
   import Login from './screens/Login.svelte';
   import Home from './screens/Home.svelte';
@@ -28,15 +29,17 @@
 
 <a class="skip-link visually-hidden" href="#content" onclick={(e) => { e.preventDefault(); document.getElementById('content').focus(); }}>본문으로 건너뛰기</a>
 
-<header class="sticky top-0 z-[1] border-b-4 border-[var(--brand-sky)] bg-secondary pt-[env(safe-area-inset-top)]">
-  <div class="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-2">
-    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal">시안</span></p>
+<header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
+  <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-2">
+    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시안</span></p>
     {#if app.loggedIn}<Drawer />{/if}
   </div>
 </header>
 
 <main id="content" tabindex="-1" class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
   <Screen />
+  <!-- 로그인 전에는 메뉴가 없어 여기에서 화면 모드를 바꾼다 -->
+  {#if !app.loggedIn}<div class="rule mt-4"><ThemeSwitch /></div>{/if}
 </main>
 
 <!-- 알림 영역은 하나만 둔다(accessibility 지침 8) -->

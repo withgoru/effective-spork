@@ -4,7 +4,7 @@
   const top = $derived(max ?? Math.max(1, ...rows.map((r) => r.value)));
 </script>
 
-<figure class="panel m-0" aria-labelledby={id}>
+<figure class="rule m-0" aria-labelledby={id}>
   <h2 {id} class="mt-0 text-lg">{title}</h2>
   {#if note}<p class="m-0 mb-2 text-muted-foreground">{note}</p>{/if}
   <ul class="m-0 flex list-none flex-col gap-2 p-0" role="list">

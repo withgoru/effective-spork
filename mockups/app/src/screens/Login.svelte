@@ -36,7 +36,7 @@
 
 <h1>로그인</h1>
 {#if step === 'email'}
-  <form class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4" onsubmit={send}>
+  <form class="flex flex-col gap-4" onsubmit={send}>
     <div class="flex flex-col gap-2">
       <label class="font-bold" for="email">이메일</label>
       <p id="email-hint" class="m-0 text-muted-foreground">운영자가 등록한 이메일을 적어 주세요. 접속 코드를 보내 드립니다.</p>
@@ -46,7 +46,7 @@
   </form>
   <Button variant="ghost" onclick={() => go('code')}>운영자에게 받은 코드가 있어요</Button>
 {:else}
-  <form class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4" novalidate onsubmit={verify}>
+  <form class="flex flex-col gap-4" novalidate onsubmit={verify}>
     <div class="flex flex-col gap-2">
       <label class="font-bold" for="code">접속 코드 6자리</label>
       <p id="code-hint" class="m-0 text-muted-foreground">

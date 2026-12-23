@@ -12,14 +12,14 @@
 
 <Heading>승차권이 맞나요?</Heading>
 
-<div class="ticket p-4">
+<div class="ticket">
   <p class="m-0 text-muted-foreground">{t.date} · {t.type} {t.no}</p>
   <div class="my-3 flex flex-wrap items-center justify-between gap-2">
     <p class="m-0"><span class="block text-2xl font-bold">{t.from}</span><span class="text-xl">{t.dep} 출발</span></p>
     <Icon name="arrow-right" />
     <p class="m-0"><span class="block text-2xl font-bold">{t.to}</span><span class="text-xl">{t.arr} 도착</span></p>
   </div>
-  <p class="ticket-cut m-0 pt-3 text-sm text-muted-foreground">일반실 1매 · 승차권 번호 00000-0000-00000-00 (예시)</p>
+  <p class="m-0 text-sm text-muted-foreground">일반실 1매 · 승차권 번호 00000-0000-00000-00 (예시)</p>
 </div>
 
 {#if editing}

@@ -2,6 +2,9 @@
   import { Button } from '$lib/components/ui/button';
   import { app, go, saved } from '$lib/store.svelte.js';
   import Icon from './Icon.svelte';
+  import ThemeSwitch from './ThemeSwitch.svelte';
+  import { RadioGroup, RadioGroupItem } from '$lib/components/ui/radio-group';
+  import { Label } from '$lib/components/ui/label';
   import { save } from '$lib/auth.js';
   function logout() { dialog.close(); open = false; save({}); app.loggedIn = false; go('home'); }
   let dialog, scroller, sheet, open = $state(false);
@@ -45,18 +48,24 @@
     <div class="drawer-sheet flex flex-col gap-4" bind:this={sheet}>
       <Button variant="outline" onclick={hide} autofocus><Icon name="xmark" />닫기</Button>
       <nav aria-label="주 메뉴">
-        <ul class="m-0 flex list-none flex-col gap-2 p-0" role="list">
+        <ul class="rows" role="list">
           {#each [['home', 'home', '홈'], ['notices', 'megaphone', '공지사항'], ['check', 'clipboard-check', '작성 중인 평가'], ['surveys', 'multiple-pages', '설문'], ['inquiries', 'chat-bubble', '문의']] as [id, icon, label]}
-            <li><Button variant="ghost" size="lg" class="w-full justify-start" aria-current={app.screen === id ? 'page' : undefined} onclick={() => nav(id)}><Icon name={icon} />{label}</Button></li>
+            <li><Button variant="row" size="lg" class="justify-start aria-[current=page]:font-bold aria-[current=page]:text-primary" aria-current={app.screen === id ? 'page' : undefined} onclick={() => nav(id)}><Icon name={icon} />{label}</Button></li>
           {/each}
         </ul>
       </nav>
-      <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
-        <legend class="mb-2 font-bold">글자 크기</legend>
-        {#each [['normal', '보통'], ['large', '크게'], ['xlarge', '아주 크게']] as [v, label]}
-          <label class="choice"><input type="radio" name="textsize" value={v} bind:group={app.textSize} onchange={saved} />{label}</label>
-        {/each}
+      <fieldset class="m-0 flex flex-col border-0 p-0">
+        <legend class="p-0 font-bold" id="textsize-legend">글자 크기</legend>
+        <RadioGroup aria-labelledby="textsize-legend" bind:value={app.textSize} onValueChange={saved}>
+          {#each [['normal', '보통'], ['large', '크게'], ['xlarge', '아주 크게']] as [v, label]}
+            <div class="check-row">
+              <RadioGroupItem id="textsize-{v}" value={v} />
+              <Label for="textsize-{v}">{label}</Label>
+            </div>
+          {/each}
+        </RadioGroup>
       </fieldset>
+      <ThemeSwitch />
       <Button variant="outline" onclick={logout}>로그아웃</Button>
     </div>
   </div>

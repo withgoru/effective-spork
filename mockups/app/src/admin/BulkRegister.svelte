@@ -1,4 +1,7 @@
 <script>
+  import { NativeSelect } from '$lib/components/ui/native-select';
+  import { Textarea } from '$lib/components/ui/textarea';
+  import { Input } from '$lib/components/ui/input';
   // 입력 → 확인 → 등록. 확인하기 전에는 아무것도 저장하지 않는다.
   import { tick } from 'svelte';
   import { Button } from '$lib/components/ui/button';
@@ -38,18 +41,18 @@
   }
 </script>
 
-<form class="panel flex flex-col gap-3" aria-labelledby="bulk-title" onsubmit={check}>
+<form class="rule flex flex-col gap-3" aria-labelledby="bulk-title" onsubmit={check}>
   <h2 id="bulk-title" class="m-0 text-lg">여러 명 한 번에 등록</h2>
   <div class="field">
     <label for="bulk-text">이름과 이메일 (한 줄에 한 명)</label>
     <p id="bulk-hint" class="m-0 text-muted-foreground">시트에서 두 열을 복사해 붙여넣거나 "홍길동, hong@example.com"처럼 적어 주세요.</p>
-    <textarea class="control" id="bulk-text" rows="5" spellcheck="false" bind:value={text} oninput={reset} aria-describedby={error ? 'bulk-hint bulk-error' : 'bulk-hint'}></textarea>
+    <Textarea id="bulk-text" rows={5} spellcheck="false" bind:value={text} oninput={reset} aria-describedby={error ? 'bulk-hint bulk-error' : 'bulk-hint'} />
   </div>
-  <div class="field"><label for="bulk-file">또는 CSV 파일 고르기</label><input class="control" id="bulk-file" type="file" accept=".csv,.tsv,.txt,text/csv" onchange={load} /></div>
+  <div class="field"><label for="bulk-file">또는 CSV 파일 고르기</label><Input id="bulk-file" type="file" accept=".csv,.tsv,.txt,text/csv" onchange={load} /></div>
   <div class="fields">
-    <div class="field"><label for="bulk-role">역할</label><select class="control" id="bulk-role" bind:value={role}><option>평가자</option><option>관리자</option></select></div>
+    <div class="field"><label for="bulk-role">역할</label><NativeSelect id="bulk-role" bind:value={role}><option>평가자</option><option>관리자</option></NativeSelect></div>
     {#if role === '평가자'}
-      <div class="field"><label for="bulk-cohort">기수</label><select class="control" id="bulk-cohort" bind:value={cohort}>{#each open as c}<option>{c.name}</option>{/each}</select></div>
+      <div class="field"><label for="bulk-cohort">기수</label><NativeSelect id="bulk-cohort" bind:value={cohort}>{#each open as c}<option>{c.name}</option>{/each}</NativeSelect></div>
     {/if}
   </div>
   {#if error}<p id="bulk-error" class="m-0 flex gap-2 font-bold text-destructive"><Icon name="warning-triangle" />{error}</p>{/if}
