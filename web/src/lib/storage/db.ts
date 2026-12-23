@@ -125,6 +125,11 @@ export async function getEvaluation(id: string): Promise<Evaluation | undefined>
   return evaluation?.deleted ? undefined : evaluation;
 }
 
+/** 평가를 만들 때 저장해 둔 문항 정의 */
+export function getSurvey(id: string, version: number): Promise<Survey | undefined> {
+  return db.surveys.get([id, version]);
+}
+
 /** 지우지 않은 작성 중 평가. 최근에 고친 것부터. */
 export function listDrafts(): Promise<Evaluation[]> {
   return db.evaluations.orderBy('updatedAt').reverse().filter((e) => !e.deleted).toArray();
