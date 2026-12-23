@@ -427,3 +427,51 @@ test('사진 삭제 확인창: 취소와 Esc는 남기고, 삭제하기만 지�
   await page.getByText('저장한 사진 1장').waitFor();
   assert.deepEqual(withoutOwner((await stored(page)).photos), [expectedPhoto(files[1])]);
 }));
+
+/** version 2의 짧은 글, 도중 정차역 인스턴스 */
+test('짧은 글과 도중 정차역의 답이 새로고침 뒤에도 그대로', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await page.locator('#during\\:crew-name').fill('미상');
+  await page.locator('#during\\:crew-look').fill('안경, 단발');
+  await page.locator('#stop-1\\:stop-name').fill('대전');
+  await page.locator('#q-stop-1\\:stop-alight').getByRole('button', { name: '보통', exact: true }).click();
+  await saved(page);
+  await page.reload();
+  await page.locator('#end\\:opinion').waitFor();
+  assert.equal(await page.locator('#during\\:crew-name').inputValue(), '미상');
+  assert.equal(await page.locator('#during\\:crew-look').inputValue(), '안경, 단발');
+  assert.equal(await page.locator('#stop-1\\:stop-name').inputValue(), '대전');
+  assert.equal(await page.locator('#stop-1\\:stop-alight').getAttribute('aria-valuetext'), '보통');
+}));
+
+test('version 1로 시작한 초안은 저장해 둔 문항 그대로 열린다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await home(page);
+  // 지금의 초안을 version 1 앱이 남긴 모양으로 바꾼다
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+      const idb = e.target.result;
+      const tx = idb.transaction(['surveys', 'evaluations', 'answers'], 'readwrite');
+      tx.objectStore('surveys').add({ id: 'trial', version: 1, title: '저장 시험용 평가', stages: [
+        { id: 'end', name: '마무리', questions: [{ id: 'opinion', type: 'long', label: '예전 의견 문항', required: true }] }
+      ] });
+      const evaluations = tx.objectStore('evaluations');
+      evaluations.getAll().onsuccess = (got) => {
+        const draft = got.target.result[0];
+        evaluations.put({ ...draft, surveyVersion: 1 });
+        tx.objectStore('answers').add({ evaluationId: draft.id, stageId: 'end', questionId: 'opinion', value: '예전 의견', localRev: 1, ackedRev: 0, baseServerRev: 0, updatedAt: 1 });
+      };
+      tx.oncomplete = () => (idb.close(), resolve());
+      tx.onabort = () => reject(tx.error);
+    };
+  }));
+  await page.reload();
+  await page.getByRole('button', { name: /이어서 작성/ }).click();
+  await page.locator('#end\\:opinion').waitFor();
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), '예전 의견');
+  assert.deepEqual(await page.locator('main h2:visible').allTextContents(), ['마무리']);
+  assert.equal(await page.locator('main [role=group]').count(), 1);
+  await page.getByText('예전 의견 문항').first().waitFor();
+}));

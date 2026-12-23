@@ -5,8 +5,12 @@
   import { Button } from '../ui/button';
   import RatingQuestion from '../questions/RatingQuestion.svelte';
   import LongQuestion from '../questions/LongQuestion.svelte';
+  import ShortQuestion from '../questions/ShortQuestion.svelte';
+  import TicketQuestion from '../questions/TicketQuestion.svelte';
   import PhotoQuestion from '../questions/PhotoQuestion.svelte';
   import { slot, stageFor, type Rating, type Survey } from '../survey/schema';
+  import { expandStages, stopList } from '../survey/stages';
+  import type { Ticket } from '../survey/ticket';
   import { addPhoto, getPhotoBlob, listPhotos, removePhoto, saveAnswer, type Photo } from '../storage/db';
   import { save } from './writes';
 
@@ -18,6 +22,8 @@
   let photos = $state.raw(untrack(() => props.photos));
   let photoError = $state('');
   let adding = $state(0);
+  // 구간 조건에 따라 숨기는 것(visibleStages)은 아직 하지 않고 모두 보여준다
+  const stages = $derived(expandStages(survey, stopList(values)));
 
   onMount(() => {
     const subscription = liveQuery(() => listPhotos(evaluationId)).subscribe({
@@ -51,13 +57,17 @@
 <p class="m-0">시험판이라 <strong>제출되지 않습니다</strong>. <strong>가짜 내용만</strong> 입력해 주세요.</p>
 {#if photoError}<p class="m-0 font-bold text-destructive" role="alert">사진 목록을 불러오지 못했습니다. ({photoError})</p>{/if}
 
-{#each survey.stages as stage (stage.id)}
+{#each stages as stage (stage.id)}
   <h2 class="m-0">{stage.name}</h2>
   {#each stage.questions as q (q.id)}
     {const key = $derived(slot(stage.id, q.id))}
     <div id="q-{key}" class="rounded-xl" role="group" aria-label={q.label} tabindex="-1">
       {#if q.type === 'rating'}
         <RatingQuestion id={key} label={q.label} required={q.required} value={values[key] as Rating | undefined} onchange={(v) => change(stage.id, q.id, v)} />
+      {:else if q.type === 'ticket'}
+        <TicketQuestion id={key} value={values[key] as Ticket | undefined} onchange={(v) => change(stage.id, q.id, v)} />
+      {:else if q.type === 'short'}
+        <ShortQuestion id={key} label={q.label} hint={q.hint} required={q.required} value={values[key] as string | undefined} onchange={(v) => change(stage.id, q.id, v)} />
       {:else if q.type === 'long'}
         <LongQuestion id={key} label={q.label} required={q.required} value={values[key] as string | undefined} onchange={(v) => change(stage.id, q.id, v)} />
       {:else}
