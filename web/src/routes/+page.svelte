@@ -15,6 +15,11 @@
   import TestInfo from '../lib/screen/TestInfo.svelte';
   import { save, unsavedAnswers } from '../lib/screen/writes';
   import { when } from '../lib/screen/time';
+  import { link, sync } from '../lib/sync/state.svelte';
+
+  // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
+  const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
+  let syncPanel = $state<{ reveal(): void }>();
 
   type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string };
 
@@ -192,6 +197,12 @@
       <Button variant="outline" class="border-2 border-destructive text-destructive dark:bg-card" onclick={() => warning.reveal()}>⚠ 저장 안 됨 · 보기</Button>
     {:else if status.pending}
       <p class="m-0 text-sm">저장 중…</p>
+    {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
+      {#if sync.value.problems.length || sync.value.conflicts.length}
+        <Button variant="outline" class="border-2 border-destructive text-destructive dark:bg-card" onclick={() => syncPanel?.reveal()}>⚠ 전송 확인 필요 · 보기</Button>
+      {:else}
+        <p class="m-0 text-sm">{sync.value.pending || link.error === 'local' ? '✓ 휴대폰에 저장됨' : '✓ 전송 완료'}</p>
+      {/if}
     {:else if form && status.savedAt}
       <p class="m-0 text-sm">✓ 저장됨 {status.savedAt}</p>
     {/if}
@@ -226,7 +237,11 @@
     {/key}
   {:else}
     <h1 class="m-0" tabindex="-1">저장 시험</h1>
-    <p class="m-0">서버가 없는 시험판이라 <strong>아무것도 제출되지 않습니다</strong>. 내용은 이 기기에만 저장됩니다.</p>
+    {#if __SYNC__}
+      <p class="m-0">개발 서버 시험판입니다. 내용은 이 기기에 저장하고 <strong>개발용 서버로 보냅니다</strong>. 정식 제출은 아닙니다.</p>
+    {:else}
+      <p class="m-0">서버가 없는 시험판이라 <strong>아무것도 제출되지 않습니다</strong>. 내용은 이 기기에만 저장됩니다.</p>
+    {/if}
     <p class="m-0"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
     <Button size="lg" disabled={busy} onclick={start}>새 평가 시작</Button>
     {#if drafts.length}
@@ -242,6 +257,12 @@
         {/each}
       </ul>
     {/if}
+  {/if}
+
+  {#if __SYNC__ && ready && !dbError}
+    {#await panel then module}
+      {#if module}<module.default bind:this={syncPanel} />{/if}
+    {/await}
   {/if}
 
   <TestInfo {loads} {loadedAt} />

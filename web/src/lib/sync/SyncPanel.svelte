@@ -1,0 +1,114 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { Button } from '../ui/button';
+  import { stageOf, slot, type Survey } from '../survey/schema';
+  import { summarize } from '../survey/summary';
+  import { when } from '../screen/time';
+  import { run, startSync } from './scheduler';
+  import { link, sync } from './state.svelte';
+  import { markSeen, type Problem } from './sync';
+  import { db, getSurvey, type Evaluation } from '../storage/db';
+
+  const snapshot = $derived(sync.value);
+  const troubled = $derived(!!snapshot && (snapshot.problems.length > 0 || snapshot.conflicts.length > 0));
+  let heading: HTMLHeadingElement;
+
+  const text = $derived(
+    !snapshot || !snapshot.total && !snapshot.pending && !troubled ? '보낼 내용이 없습니다.'
+    : link.sending && snapshot.pending ? '휴대폰에 저장됨 · 보내는 중…'
+    : snapshot.pending && link.error === 'offline' ? '휴대폰에 저장됨 · 인터넷이 연결되면 보냅니다.'
+    : snapshot.pending && link.error === 'server' ? '휴대폰에 저장됨 · 서버에 연결하지 못했습니다. 잠시 뒤 다시 보냅니다.'
+    : link.error === 'local' ? '휴대폰 저장 공간을 읽지 못해 보내지 못했습니다. 앱을 닫았다가 다시 열어 주세요.'
+    : snapshot.pending ? '휴대폰에 저장됨 · 곧 보냅니다.'
+    : snapshot.problems.length ? '보내지 못한 것이 있습니다. 내용은 휴대폰에 남아 있습니다.'
+    : '전송 완료'
+  );
+  // 입력할 때마다 읽어 주지 않도록 끝난 상태만 알린다
+  const announced = $derived(link.sending || (snapshot?.pending && !link.error) ? '' : text);
+
+  // 알림에 붙일 평가·문항 이름
+  let names = $state.raw(new Map<string, { evaluation: Evaluation; survey?: Survey }>());
+  $effect(() => {
+    const ids = [...new Set([...(snapshot?.problems ?? []), ...(snapshot?.conflicts ?? [])].map((p) => p.evaluationId))];
+    if (!ids.length) return;
+    Promise.all(ids.map(async (id) => {
+      const evaluation = await db.evaluations.get(id);
+      return evaluation && ([id, { evaluation, survey: await getSurvey(evaluation.surveyId, evaluation.surveyVersion) }] as const);
+    })).then((all) => (names = new Map(all.filter((e) => !!e))), () => {});
+  });
+
+  function label(item: { evaluationId: string; stageId?: string; questionId?: string }, photo = false): string {
+    const found = names.get(item.evaluationId);
+    const stage = found?.survey && item.stageId ? stageOf(found.survey, item.stageId) : undefined;
+    const question = stage?.questions.find((q) => q.id === item.questionId);
+    const what = question ? `${stage!.name} · ${question.label}${photo ? ' 사진' : ''}` : photo ? '사진' : item.questionId;
+    const started = found ? `${when(found.evaluation.createdAt)}에 시작한 평가` : '평가';
+    return what ? `${what} (${started})` : started;
+  }
+
+  /** 다른 값을 화면의 검수 요약과 같은 말로 */
+  function shown(item: { evaluationId: string; stageId: string; questionId: string }, value: unknown): string {
+    const survey = names.get(item.evaluationId)?.survey;
+    const stage = survey && stageOf(survey, item.stageId);
+    const question = stage?.questions.find((q) => q.id === item.questionId);
+    if (!stage || !question) return JSON.stringify(value);
+    const only = { ...survey!, stages: [{ ...stage, id: item.stageId, when: undefined, repeatable: false, questions: [question] }] };
+    return summarize(only, { [slot(item.stageId, item.questionId)]: value }, [])[0].rows.map((r) => (question.type === 'ticket' ? `${r.label} ${r.text}` : r.text)).join(', ');
+  }
+
+  const reasons: Record<string, string> = {
+    evaluation_deleted: '서버에서 삭제된 평가라 더 보내지 않습니다.',
+    photo_deleted: '서버에서 삭제된 사진이라 보내지 않습니다.',
+    too_large: '크기가 너무 커서 보낼 수 없습니다.',
+    unsupported_type: '보낼 수 없는 사진 형식입니다.',
+    too_many_photos: '이 평가의 사진이 너무 많아 보낼 수 없습니다.'
+  };
+  const reason = (p: Problem) => reasons[p.code] ?? `서버가 받지 않았습니다. (${p.code})`;
+
+  async function seen(key: string) {
+    await markSeen(key);
+    heading.focus();
+  }
+
+  /** 머리글의 버튼에서 부른다 */
+  export function reveal() {
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }
+
+  onMount(startSync);
+</script>
+
+<section class={['flex flex-col gap-3 rounded-xl border bg-card p-4', troubled ? 'border-4 border-destructive' : 'border-border']} aria-labelledby="sync-title">
+  <h2 id="sync-title" class="m-0 scroll-mt-4" tabindex="-1" bind:this={heading}>전송</h2>
+  <p class="m-0 font-bold">{text}</p>
+  <p class="sr-only" role="status">{announced}</p>
+  {#if snapshot?.problems.length}
+    <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+      {#each snapshot.problems as p (p.key)}
+        <li class="ticket-cut pt-3">
+          <span class="block font-bold">⚠ {label(p, p.photo)}</span>
+          {reason(p)} 내용은 휴대폰에 남아 있습니다.
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if snapshot?.conflicts.length}
+    <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+      {#each snapshot.conflicts as c (c.key)}
+        <li class="ticket-cut flex flex-col gap-2 pt-3">
+          <span class="font-bold">⚠ {label(c)}</span>
+          {#if c.kind === 'displaced'}
+            <span>다른 기기에서 쓴 답이 있었습니다. 서버에는 이 휴대폰의 답이 적용됐고, 이전 답도 보관됩니다.</span>
+            <span class="whitespace-pre-wrap">이전 답: {shown(c, c.value)}</span>
+          {:else}
+            <span>서버에는 이 휴대폰에서 더 나중에 보낸 것으로 기록된 답이 남아 있어, 지금 답이 적용되지 않았습니다. 담당자에게 알려 주세요.</span>
+            <span class="whitespace-pre-wrap">휴대폰의 답: {shown(c, c.value)}</span>
+          {/if}
+          <Button variant="outline" class="self-start" onclick={() => seen(c.key)}>확인<span class="sr-only">: {label(c)}</span></Button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <Button size="lg" variant="outline" aria-disabled={link.sending} onclick={() => run(true)}>지금 보내기</Button>
+</section>

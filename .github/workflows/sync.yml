@@ -1,0 +1,51 @@
+name: sync
+
+# 앱(KTX_SYNC=1 빌드)과 진짜 서버를 함께 시험한다. 배포와는 무관하다.
+on:
+  pull_request:
+    paths:
+      - web/**
+      - server/**
+      - .github/workflows/sync.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # 작업이 끝나면 사라지는 시험용 DB라 비밀번호를 두지 않는다
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: ktx_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: web
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres@localhost:5432/ktx_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: npm ci
+      - run: uv sync --locked
+        working-directory: server
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:sync

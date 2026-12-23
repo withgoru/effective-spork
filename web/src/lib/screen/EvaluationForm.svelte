@@ -87,7 +87,7 @@
 <Button variant="outline" class="self-start" disabled={adding > 0} onclick={props.onhome}>← 처음으로</Button>
 {#if adding > 0}<p class="m-0 font-bold">사진을 저장하고 있습니다. 잠시 기다려 주세요.</p>{/if}
 <h1 class="m-0" tabindex="-1">{survey.title}</h1>
-<p class="m-0">시험판이라 <strong>제출되지 않습니다</strong>. <strong>가짜 내용만</strong> 입력해 주세요.</p>
+<p class="m-0">시험판이라 <strong>{__SYNC__ ? '정식 제출은 아닙니다' : '제출되지 않습니다'}</strong>. <strong>가짜 내용만</strong> 입력해 주세요.</p>
 {#if photoError}<p class="m-0 font-bold text-destructive" role="alert">사진 목록을 불러오지 못했습니다. ({photoError})</p>{/if}
 
 <!-- 사진을 저장하는 동안에는 단계를 옮기지 않는다. 사진 입력칸이 사라지면 5장 제한이 흐트러진다. -->

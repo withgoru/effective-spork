@@ -38,7 +38,7 @@
 <h1 class="m-0">{survey.title}</h1>
 {#if error}<p class="m-0 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. ({error})</p>{/if}
 {#if stored}
-  <Review {survey} answers={stored.answers} photos={stored.photos} {onfix} {failed} unsaved={status.error ? 'failed' : status.pending ? 'pending' : undefined} />
+  <Review sends={__SYNC__} {survey} answers={stored.answers} photos={stored.photos} {onfix} {failed} unsaved={status.error ? 'failed' : status.pending ? 'pending' : undefined} />
 {:else if !error}
   <p class="m-0" role="status">불러오는 중…</p>
 {/if}
