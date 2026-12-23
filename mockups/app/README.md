@@ -27,3 +27,5 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 설문 편집기(`Surveys`, `Editor`, `QuestionCard`, `QuestionView`, `reorder.js`)는 구글 폼처럼 문항을 최종 모양으로 보여주고, 누른 카드만 그 자리에서 고칩니다. 적용 지침: forms, dialog, accessibility, drag-and-drop, tabs. 저장·배포는 시안이라 새로고침하면 사라집니다.
 
 계정(`Accounts`)과 기수(`Cohorts`) 화면은 역할 구분 없이 모두 보여줍니다. 실제로는 계정 등록과 강제 보관은 운영자만 할 수 있습니다. 데이터는 가짜입니다.
+
+평가자 시안은 로그인 화면(`Login`)에서 시작합니다. 시안 코드는 123456이고, 단계·이메일·로그인 상태는 `localStorage`에 남습니다. 메일은 보내지 않습니다. 적용 지침: autofill-sign-in-form, sms-otp-form, forms.

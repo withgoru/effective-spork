@@ -1,6 +1,7 @@
 <script>
   import { app, titles } from '$lib/store.svelte.js';
   import Drawer from '$lib/components/app/Drawer.svelte';
+  import Login from './screens/Login.svelte';
   import Home from './screens/Home.svelte';
   import Upload from './screens/Upload.svelte';
   import Ticket from './screens/Ticket.svelte';
@@ -16,8 +17,8 @@
     window.scrollTo(0, 0);
   }
   read();
-  const Screen = $derived(screens[app.screen]);
-  $effect(() => { document.title = `${titles[app.screen]} | 열차 모니터링 시안`; });
+  const Screen = $derived(app.loggedIn ? screens[app.screen] : Login);
+  $effect(() => { document.title = `${titles[app.loggedIn ? app.screen : 'login']} | 열차 모니터링 시안`; });
   $effect(() => { document.documentElement.dataset.text = app.textSize; });
 </script>
 
@@ -28,7 +29,7 @@
 <header class="sticky top-0 z-[1] border-b-4 border-[var(--brand-sky)] bg-secondary pt-[env(safe-area-inset-top)]">
   <div class="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-2">
     <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal">시안</span></p>
-    <Drawer />
+    {#if app.loggedIn}<Drawer />{/if}
   </div>
 </header>
 

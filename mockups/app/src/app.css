@@ -130,3 +130,5 @@ dialog::backdrop { background: rgb(0 0 0 / 0.55); overflow: hidden; overscroll-b
   :root { --brand: LinkText; --on-brand: Canvas; --line: CanvasText; --silver: Canvas; --danger: CanvasText; }
   [data-slot="button"] { border: 1px solid ButtonText; }
 }
+/* 접속 코드: 칸을 나누지 않고 한 입력창의 글자 간격만 넓힌다 */
+.code-input { min-block-size: 3.5rem; inline-size: 100%; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); color: var(--ink); text-align: center; font-family: ui-monospace, monospace; font-size: calc(1.75rem * var(--ts, 1)); letter-spacing: 0.35em; }

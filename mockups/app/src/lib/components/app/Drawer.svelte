@@ -2,6 +2,8 @@
   import { Button } from '$lib/components/ui/button';
   import { app, go, saved } from '$lib/store.svelte.js';
   import Icon from './Icon.svelte';
+  import { save } from '$lib/auth.js';
+  function logout() { dialog.close(); open = false; save({}); app.loggedIn = false; go('home'); }
   let dialog, scroller, sheet, open = $state(false);
   const supportsTarget = CSS.supports('scroll-initial-target', 'nearest');
 
@@ -55,6 +57,7 @@
           <label class="choice"><input type="radio" name="textsize" value={v} bind:group={app.textSize} onchange={saved} />{label}</label>
         {/each}
       </fieldset>
+      <Button variant="outline" onclick={logout}>로그아웃</Button>
     </div>
   </div>
 </dialog>
