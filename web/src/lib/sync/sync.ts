@@ -5,18 +5,19 @@
  */
 import { db, type Answer, type Evaluation, type Photo } from '../storage/db';
 import { stageFor } from '../survey/schema';
+import { canonical, contentOf, currentContent, sameContent, submitKey, submitStatus, type Slot, type Submission, type SubmitStatus } from './submit';
 
 export type Problem = { key: string; evaluationId: string; code: string; stageId?: string; questionId?: string; photo?: boolean };
 export type Conflict = { key: string; evaluationId: string; stageId: string; questionId: string; /** overwritten이면 value는 서버의 답, mine은 휴대폰의 답 */
   kind: 'displaced' | 'overwritten' | 'superseded'; value: unknown; mine?: unknown; seen: boolean };
-type Work = { evaluation: Evaluation; remove: boolean; put: boolean; answers: Answer[]; uploads: Photo[]; removals: Photo[] };
-export type Snapshot = { total: number; pending: number; signature: string; work: Work[]; problems: Problem[]; conflicts: Conflict[] };
+type Work = { evaluation: Evaluation; remove: boolean; put: boolean; answers: Answer[]; uploads: Photo[]; removals: Photo[]; submit?: string };
+export type Snapshot = { total: number; pending: number; signature: string; work: Work[]; problems: Problem[]; conflicts: Conflict[]; submissions: Map<string, SubmitStatus> };
 
 /** 나중에 같은 요청을 다시 보내면 될 수 있는 실패 */
 export class Transient extends Error {}
 /** 같은 요청을 다시 보내도 소용없는 거절 */
 class Rejected extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(readonly status: number, readonly code: string, readonly slots?: Slot[]) {
     super(`${status} ${code}`);
   }
 }
@@ -41,27 +42,40 @@ const getMeta = async <T>(k: string) => (await db.meta.get(k))?.value as T | und
 
 /** 보낼 것과 보내지 못한 것. 한 시점으로 읽는다. */
 export function inspect(): Promise<Snapshot> {
-  return db.transaction('r', db.evaluations, db.answers, db.photos, db.meta, async () => {
+  return db.transaction('r', [db.surveys, db.evaluations, db.answers, db.photos, db.meta], async () => {
     const [evaluations, answers, photos, entries] = await Promise.all([
       db.evaluations.toArray(), db.answers.toArray(), db.photos.toArray(), db.meta.where('key').startsWith('sync:').toArray()
     ]);
     const meta = new Map(entries.map((e) => [e.key, e.value]));
     const work: Work[] = [], problems: Problem[] = [], signature: string[] = [];
     let pending = 0;
+    const submissions = new Map<string, SubmitStatus>();
     for (const evaluation of evaluations) {
       const { id } = evaluation;
       const sent = meta.get(key.evaluation(id)) as { updatedAt?: number; deleted?: true } | undefined;
       if (sent?.deleted) continue;
+      const submission = meta.get(submitKey(id)) as Submission | undefined;
+      if (submission && !evaluation.deleted) {
+        const survey = await db.surveys.get([evaluation.surveyId, evaluation.surveyVersion]);
+        if (survey) {
+          const status = meta.has(key.gone(id)) ? ({ state: 'failed', code: 'evaluation_deleted' } as const)
+            : submitStatus(submission, contentOf(survey, answers.filter((a) => a.evaluationId === id), photos.filter((p) => p.evaluationId === id)));
+          submissions.set(id, status);
+        }
+      }
       if (meta.has(key.gone(id))) {
         problems.push({ key: key.gone(id), evaluationId: id, code: 'evaluation_deleted' });
         continue;
       }
       const block = meta.get(key.blockEvaluation(id)) as { code: string } | undefined;
       if (block) {
+        const status = submissions.get(id);
+        if (status?.state === 'queued') status.blocked = true;
         problems.push({ key: key.blockEvaluation(id), evaluationId: id, code: block.code });
         continue;
       }
       const item: Work = { evaluation, remove: !!evaluation.deleted, put: false, answers: [], uploads: [], removals: [] };
+      const troubles = problems.length;
       if (!item.remove) {
         item.put = sent?.updatedAt !== evaluation.updatedAt;
         for (const a of answers) {
@@ -83,15 +97,21 @@ export function inspect(): Promise<Snapshot> {
           } else (p.deleted ? item.removals : item.uploads).push(p);
         }
       }
-      const count = (item.remove || item.put ? 1 : 0) + item.answers.length + item.uploads.length + item.removals.length;
+      // 보내지 못한 답·사진이 있으면 제출은 기다린다
+      if (!item.remove && submission?.queued) {
+        const status = submissions.get(id);
+        if (problems.length === troubles) item.submit = submission.queued.id;
+        else if (status?.state === 'queued') status.blocked = true;
+      }
+      const count = (item.remove || item.put ? 1 : 0) + item.answers.length + item.uploads.length + item.removals.length + (item.submit ? 1 : 0);
       // 보낼 것은 없어도 확인하지 못한 충돌이 있으면 할 일이 남았다
       if (!count && (item.remove || !meta.has(key.inflight(id)))) continue;
       pending += count;
-      signature.push(`${id}:${evaluation.updatedAt}:${item.remove}:${item.answers.map((a) => a.localRev)}:${item.uploads.map((p) => p.id)}:${item.removals.map((p) => p.id)}`);
+      signature.push(`${item.submit ?? ''}:${id}:${evaluation.updatedAt}:${item.remove}:${item.answers.map((a) => a.localRev)}:${item.uploads.map((p) => p.id)}:${item.removals.map((p) => p.id)}`);
       work.push(item);
     }
     const conflicts = entries.filter((e) => e.key.startsWith('sync:conflict:')).map((e) => ({ ...(e.value as Omit<Conflict, 'key'>), key: e.key })).filter((c) => !c.seen);
-    return { total: evaluations.filter((e) => !e.deleted).length, pending, signature: signature.join('|'), work, problems, conflicts };
+    return { total: evaluations.filter((e) => !e.deleted).length, pending, signature: signature.join('|'), work, problems, conflicts, submissions };
   });
 }
 
@@ -132,8 +152,8 @@ async function call(method: string, path: string, body?: BodyInit, type = 'appli
     if (method === 'DELETE' ? response.status !== 204 : !data) throw new Transient(`unexpected ${response.status}`);
     return [data, response.status];
   }
-  const code = (data as { detail?: { code?: string } } | undefined)?.detail?.code;
-  if (PERMANENT.includes(response.status) || code === 'unknown_photo' || code === 'unknown_evaluation') throw new Rejected(response.status, code ?? String(response.status));
+  const { code, answers: slots } = (data as { detail?: { code?: string; answers?: Slot[] } } | undefined)?.detail ?? {};
+  if (PERMANENT.includes(response.status) || code === 'unknown_photo' || code === 'unknown_evaluation') throw new Rejected(response.status, code ?? String(response.status), slots);
   throw new Transient(`${response.status}`);
 }
 
@@ -152,6 +172,12 @@ function forget(evaluation: Evaluation, sentUpdatedAt?: number): Promise<void> {
     await db.answers.where('evaluationId').equals(id).modify({ ackedRev: 0, baseServerRev: 0 });
     const photos = await db.photos.where('evaluationId').equals(id).primaryKeys();
     await db.meta.bulkDelete([...photos.map((p) => key.photo(p as string)), key.inflight(id), key.evaluation(id)]);
+    // 서버의 제출본도 함께 잃었다. '제출 완료'로 남기지 않는다.
+    const submission = await getMeta<Submission>(submitKey(id));
+    if (submission) {
+      const { queued, done, error } = submission;
+      await setMeta(submitKey(id), { queued: queued && { ...queued, request: undefined }, error: done ? { code: 'server_lost' } : error });
+    }
     if (sentUpdatedAt === undefined) await db.meta.delete(key.survey(evaluation.surveyId, evaluation.surveyVersion));
     else await setMeta(key.evaluation(id), { updatedAt: sentUpdatedAt });
   });
@@ -197,10 +223,6 @@ type Full = {
   answers?: { stageId: string; questionId: string; value: unknown; serverRev: number }[];
   conflicts?: { stageId: string; questionId: string; serverRev: number; deviceId: string; displaced: { value: unknown } }[];
 };
-
-/** 서버가 객체 키의 순서를 바꿔 돌려줘도 같은 값으로 본다. */
-const canonical = (value: unknown) =>
-  JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 
 /** 이미 적은 충돌(본 것 포함)은 다시 적지 않는다. 서버를 새로 만들면 번호가 겹칠 수 있어 값도 본다. */
 async function addConflict(evaluationId: string, c: { stageId: string; questionId: string }, rev: number | string, kind: Conflict['kind'], value: unknown, mine?: unknown) {
@@ -359,6 +381,67 @@ async function sendPhotos({ evaluation, uploads, removals }: Work): Promise<void
   }
 }
 
+/** 처음 보낼 때 만든 요청을 적어 둔다. 답·사진이 아직 다 확인되지 않았으면 undefined. */
+function prepare(id: string, device: string): Promise<Submission['queued']> {
+  return db.transaction('rw', [db.surveys, db.evaluations, db.answers, db.photos, db.meta], async () => {
+    const submission = await getMeta<Submission>(submitKey(id));
+    const queued = submission?.queued;
+    if (!queued || queued.request) return queued;
+    const content = await currentContent(id);
+    if (!content) return;
+    if (!sameContent(content, queued.content)) {
+      await setMeta(submitKey(id), { done: submission.done, error: { code: 'changed' } });
+      return;
+    }
+    const rows = await db.answers.where('evaluationId').equals(id).toArray();
+    if (rows.some((a) => a.localRev > a.ackedRev)) return;
+    for (const p of await db.photos.where('evaluationId').equals(id).toArray()) {
+      if ((await getMeta(key.photo(p.id))) !== (p.deleted ? 'deleted' : 'sent')) return;
+    }
+    queued.request = {
+      deviceId: device,
+      submittedAt: queued.submittedAt,
+      answers: content.answers.map(({ stageId, questionId }) => {
+        const row = rows.find((a) => a.stageId === stageId && a.questionId === questionId)!;
+        return { stageId, questionId, serverRev: row.baseServerRev, localRev: row.localRev };
+      }),
+      photos: content.photos
+    };
+    await setMeta(submitKey(id), submission);
+    return queued;
+  });
+}
+
+/** 대기 중인 제출을 보낸다. 같은 ID와 요청을 다시 보내므로 응답을 잃어도 제출본은 하나다. */
+async function sendSubmission(evaluation: Evaluation, device: string): Promise<void> {
+  const { id } = evaluation;
+  if ((await getMeta(key.gone(id))) || (await getMeta(key.blockEvaluation(id)))) return;
+  const queued = await prepare(id, device);
+  if (!queued?.request) return;
+  try {
+    const [data] = await call('PUT', `/evaluations/${id}/submissions/${queued.id}`, JSON.stringify(queued.request));
+    const { id: stored, receivedAt } = data as { id?: string; receivedAt?: number };
+    confirm(stored === queued.id && Number.isInteger(receivedAt));
+    await db.transaction('rw', db.meta, async () => {
+      const now = (await getMeta<Submission>(submitKey(id))) ?? {};
+      // 그사이 다시 제출을 눌렀으면 그 제출은 계속 기다린다
+      await setMeta(submitKey(id), { queued: now.queued?.id === queued.id ? undefined : now.queued, done: { id: queued.id, content: queued.content, receivedAt } });
+    });
+  } catch (e) {
+    if (!(e instanceof Rejected) || e.status === 410 || e.status === 404) {
+      if (await giveUp(e, evaluation)) return;
+      throw e;
+    }
+    await db.transaction('rw', [db.surveys, db.evaluations, db.answers, db.photos, db.meta], async () => {
+      const now = await getMeta<Submission>(submitKey(id));
+      if (now?.queued?.id !== queued.id) return;
+      const content = await currentContent(id);
+      const changed = !content || !sameContent(content, queued.content);
+      await setMeta(submitKey(id), { done: now.done, error: changed ? { code: 'changed' } : { code: e.code, slots: e.slots } });
+    });
+  }
+}
+
 /** 거절당한 것을 다시 보내 본다. 서버에서 삭제된 평가는 다시 보내지 않는다. */
 export async function unblock(): Promise<void> {
   await db.meta.where('key').startsWith('sync:block:').delete();
@@ -379,7 +462,7 @@ export async function syncOnce(mayRepeat = true): Promise<void> {
     if (next === 'photos') ready.push(item);
     else if (next === 'again') again = true;
   }
-  for (const item of ready) await attempt(sendPhotos(item));
+  for (const item of ready) await attempt(sendPhotos(item).then(() => sendSubmission(item.evaluation, device)));
   // 서버가 잃은 평가는 되돌린 기록으로 다시 읽어 이어서 보낸다
   if (again && mayRepeat) await attempt(syncOnce(false));
   if (failed) throw failed;

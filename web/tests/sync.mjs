@@ -156,3 +156,84 @@ test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { ti
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완료', { timeout: 90_000 }, async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const known = new Set((await api('/evaluations')).evaluations.map((e) => e.id));
+  const stageTab = (name) => page.getByRole('navigation', { name: '평가 단계' }).getByRole('button', { name: new RegExp(`^${name} \\d`) }).click();
+  const rateAll = async (count) => {
+    const buttons = page.getByRole('button', { name: '보통', exact: true });
+    await buttons.nth(count - 1).waitFor();
+    for (let i = 0; i < count; i++) await buttons.nth(i).click();
+  };
+
+  await page.goto(APP);
+  await page.getByRole('button', { name: '새 평가 시작' }).click();
+  await page.getByLabel(/^점검일시/).fill('2026-01-02T09:00');
+  for (const [name, value] of [['점검자', '가짜'], ['출발역', '대전'], ['도착역', '동대구'], ['열차번호', '1']]) await page.getByLabel(new RegExp(`^${name}`)).fill(value);
+  await page.getByLabel(/^점검 노선/).selectOption('경부선');
+  await page.getByLabel(/^열차 종류/).selectOption('KTX');
+  await page.getByLabel('아니요, 중간 역에서 탔어요').check();
+  await page.getByLabel('아니요, 중간 역에서 내렸어요').check();
+  await stageTab('운행 중');
+  await page.getByRole('textbox', { name: /^대상승무원 성명/ }).fill('미상');
+  await page.getByRole('textbox', { name: /^대상승무원 인상착의/ }).fill('안경');
+  await rateAll(5);
+  await stageTab('도중 하차역');
+  await rateAll(5);
+  await stageTab('마무리');
+  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 9]) });
+  await page.locator('#end\\:opinion').fill('의견 없음');
+  await page.getByRole('button', { name: '검수하기 →' }).click();
+  const panel = page.getByRole('region', { name: '제출', exact: true });
+  await panel.getByText('아직 제출하지 않았습니다.').waitFor();
+  const id = await until(async () => {
+    const found = (await api('/evaluations')).evaluations.find((e) => !known.has(e.id));
+    assert.ok(found);
+    return found.id;
+  });
+  await page.locator('header').getByText('✓ 전송 완료').waitFor();
+
+  await context.setOffline(true);
+  await panel.getByRole('button', { name: '제출', exact: true }).click();
+  await panel.getByText('제출 대기 · 휴대폰에 저장했습니다. 인터넷이 연결되면 보냅니다.').waitFor();
+  assert.equal(await panel.getByText('✓ 제출 완료').count(), 0);
+  assert.equal((await api(`/evaluations/${id}/submissions`)).submissions.length, 0);
+  await context.setOffline(false);
+  await panel.getByText('✓ 제출 완료').waitFor();
+  const first = await api(`/evaluations/${id}/submissions`);
+  assert.equal(first.submissions.length, 1);
+  assert.equal(first.submissions[0].answers.length, 14);
+  assert.equal(first.submissions[0].photos.length, 1);
+  assert.equal(first.firstReceivedAt, first.submissions[0].receivedAt);
+
+  // 고치면 '제출 후 수정됨', 다시 제출하면 제출본이 하나 더 생긴다
+  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
+  await page.locator('#end\\:opinion').fill('고친 의견');
+  await page.getByRole('button', { name: '← 처음으로' }).click();
+  await page.getByRole('button', { name: /제출 후 수정됨/ }).click();
+  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await panel.getByText('제출 후 수정됨').waitFor();
+  // 응답을 잃어도 다시 보내 한 건만 남는다
+  let lost = false;
+  await page.route('**/submissions/*', async (route) => {
+    if (lost) return route.continue();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await panel.getByRole('button', { name: '다시 제출' }).click();
+  await panel.getByText('서버에 연결하지 못해').waitFor();
+  assert.equal(await panel.getByText('✓ 제출 완료').count(), 0);
+  await panel.getByText('✓ 제출 완료').waitFor();
+  const second = await api(`/evaluations/${id}/submissions`);
+  assert.equal(second.submissions.length, 2);
+  assert.equal(second.firstReceivedAt, first.firstReceivedAt);
+  assert.equal(second.latestReceivedAt, second.submissions[1].receivedAt);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

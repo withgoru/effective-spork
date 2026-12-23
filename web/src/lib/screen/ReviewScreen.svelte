@@ -5,12 +5,16 @@
   import { Button } from '../ui/button';
   import Review from './Review.svelte';
   import { slot, type Survey } from '../survey/schema';
+  import { missingItems } from '../survey/stages';
   import { listPhotos, loadAnswers, type Photo } from '../storage/db';
   import { status } from '../storage/status.svelte';
   import { parseKey } from './writes';
 
   type Props = { evaluationId: string; survey: Survey; onfix: (stageId: string, questionId: string) => void; onback: () => void };
   let { evaluationId, survey, onfix, onback }: Props = $props();
+
+  // 서버가 없는 빌드에는 제출이 아예 들어가지 않는다
+  const submit = __SYNC__ ? import('../sync/SubmitPanel.svelte') : undefined;
 
   let stored = $state.raw<{ answers: Record<string, unknown>; photos: Photo[] }>();
   let error = $state('');
@@ -39,6 +43,13 @@
 {#if error}<p class="m-0 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. ({error})</p>{/if}
 {#if stored}
   <Review sends={__SYNC__} {survey} answers={stored.answers} photos={stored.photos} {onfix} {failed} unsaved={status.error ? 'failed' : status.pending ? 'pending' : undefined} />
+  {#if __SYNC__}
+    {#await submit then module}
+      {#if module}
+        <module.default {evaluationId} {survey} complete={!missingItems(survey, stored.answers, stored.photos).length} unsaved={!!(status.error || status.pending)} />
+      {/if}
+    {/await}
+  {/if}
 {:else if !error}
   <p class="m-0" role="status">불러오는 중…</p>
 {/if}

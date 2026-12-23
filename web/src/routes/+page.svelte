@@ -20,6 +20,7 @@
   // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   let syncPanel = $state<{ reveal(): void }>();
+  const submitLabels = { queued: '제출 대기', done: '✓ 제출 완료', changed: '제출 후 수정됨', failed: '⚠ 제출하지 못함' };
 
   type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string };
 
@@ -245,13 +246,17 @@
     <p class="m-0"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
     <Button size="lg" disabled={busy} onclick={start}>새 평가 시작</Button>
     {#if drafts.length}
-      <h2 class="m-0">작성 중인 평가</h2>
+      <h2 class="m-0">{__SYNC__ ? '내 평가' : '작성 중인 평가'}</h2>
       <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
         {#each drafts as draft (draft.id)}
           <li>
             <Button variant="outline" size="lg" class="w-full flex-col items-start gap-0 text-left" disabled={busy} onclick={() => open(draft.id, { resume: true })}>
               <span>{when(draft.createdAt)}에 시작</span>
               <span class="text-sm font-normal">이어서 작성 · 마지막 수정 {when(draft.updatedAt)}</span>
+              {#if __SYNC__}
+                {const state = $derived(sync.value?.submissions.get(draft.id)?.state)}
+                {#if state && state !== 'none'}<span class="text-sm">{submitLabels[state]}</span>{/if}
+              {/if}
             </Button>
           </li>
         {/each}
