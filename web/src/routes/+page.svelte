@@ -1,6 +1,8 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import { Button } from '../lib/ui/button';
   import { survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
@@ -42,6 +44,10 @@
       await tick();
       form = { evaluationId, survey: definition, answers, photos };
       save(() => setOpen(evaluationId));
+      // 뒤로 가기가 처음 화면으로 오도록 history 항목을 쌓는다. 이미 평가 항목이면 쌓지 않는다.
+      if (page.state.evaluationId !== evaluationId) {
+        await goto(page.url.href, { shallow: true, replace: !!page.state.evaluationId, state: { evaluationId }, persistState: true });
+      }
       await tick();
       const target = questionId || (resume ? evaluation.lastQuestion : '');
       const question = target ? document.getElementById(`q-${target}`) : null;
@@ -65,6 +71,25 @@
     busy = false;
     if (created.ok) await open(created.result);
   }
+
+  let leaving = false;
+  /** "← 처음으로". 뒤로 가기와 같은 길을 가서 history가 쌓이지 않는다. */
+  function back() {
+    if (leaving) return; // 두 번 눌러 앱 밖으로 나가지 않게
+    leaving = true;
+    history.back();
+  }
+
+  // 뒤로·앞으로 가기에 화면을 맞춘다
+  $effect(() => {
+    const id = page.state.evaluationId;
+    untrack(() => {
+      leaving = false;
+      if (!ready) return;
+      if (!id && form) home();
+      else if (id && form?.evaluationId !== id) open(id, { resume: true });
+    });
+  });
 
   async function home() {
     form = null;
@@ -100,7 +125,8 @@
           loads = counted.result;
           loadedAt = new Date().toLocaleTimeString('ko-KR');
         }
-        const id = await getOpen();
+        // 새로고침은 history 항목을, 새로 실행은 저장해 둔 평가를 따른다
+        const id = page.state.evaluationId ?? (await getOpen());
         if (id) {
           ready = true;
           await open(id, { resume: true });
@@ -147,7 +173,7 @@
     {#if slow}<p class="m-0">오래 걸리면 이 앱이 열린 다른 창을 모두 닫고 다시 열어 주세요.</p>{/if}
   {:else if form}
     {#key form}
-      <EvaluationForm {...form} onhome={home} />
+      <EvaluationForm {...form} onhome={back} />
     {/key}
   {:else}
     <h1 class="m-0" tabindex="-1">저장 시험</h1>
