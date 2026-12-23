@@ -18,8 +18,22 @@
         });
         document.documentElement.dataset.text = text === 'normal' || text === 'xlarge' ? text : 'large';
       };
+      // 저장된 [밝기, 글자 크기]. 접두사가 없던 때의 키는 옮긴다. 옮기지 못하면 그 값을 그대로 읽는다(#71).
+      window.storedDisplay = function () {
+        return ['display-theme', 'display-text'].map(function (old) {
+          var key = 'effective-spork-' + old;
+          var value = localStorage.getItem(key);
+          var before = localStorage.getItem(old);
+          if (before === null) return value;
+          try {
+            if (value === null) localStorage.setItem(key, before);
+            localStorage.removeItem(old);
+          } catch (e) {}
+          return value === null ? before : value;
+        });
+      };
       try {
-        window.applyDisplay(localStorage.getItem('display-theme'), localStorage.getItem('display-text'));
+        window.applyDisplay.apply(null, window.storedDisplay());
       } catch (e) {}
     </script>
     <meta name="robots" content="noindex" />
