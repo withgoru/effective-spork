@@ -43,3 +43,24 @@ export async function serve(root) {
     start: () => listen(port)
   };
 }
+
+/**
+ * 탭을 닫고 새 탭에서 연다. 마지막 탭을 닫자마자 열면 Chromium이 대기 중인 서비스워커를 활성화하는 것과 겹쳐,
+ * 이동이 서비스워커에 닿지도 않고 멈출 때가 있다(#54). 잠깐 기다렸다 열고, 멈추면 또 다른 새 탭에서 다시 연다.
+ */
+export async function reopen(context, page, url, prepare = () => {}) {
+  await page.close();
+  for (let attempt = 1; ; attempt++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const next = await context.newPage();
+    prepare(next);
+    try {
+      await next.goto(url, { timeout: 10_000 });
+      return next;
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || attempt === 3) throw error;
+      console.log(`# 새 탭 열기가 멈춰 다시 엽니다 (#54, ${attempt}번째)`);
+      await next.close();
+    }
+  }
+}

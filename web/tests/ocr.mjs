@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { buildVersions, serve } from './serve.mjs';
+import { buildVersions, reopen, serve } from './serve.mjs';
 import { syntheticReceipt } from './receipt.mjs';
 
 const tmp = mkdtempSync(join(tmpdir(), 'ocr-'));
@@ -111,14 +111,11 @@ try {
   server.setRoot(join(tmp, 'v2'));
   await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
   await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()).waiting);
-  await page.close();
-  const next = await context.newPage();
+  let next = page;
   for (let i = 0; ; i++) {
-    await next.goto(`${base}/`);
+    next = await reopen(context, next, `${base}/`);
     if (!(await next.evaluate(() => caches.has('effective-spork-v1')))) break;
     assert.ok(i < 40, '새 버전이 적용되지 않음');
-    await next.goto('about:blank');
-    await next.waitForTimeout(250);
   }
   assert.equal(await next.evaluate(async () => (await (await caches.open('effective-spork-ocr')).keys()).length), 4);
   console.log('ok 새 버전이 적용돼도 OCR 캐시 유지');

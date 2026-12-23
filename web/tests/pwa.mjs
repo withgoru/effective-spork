@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { buildVersions, serve } from './serve.mjs';
+import { buildVersions, reopen, serve } from './serve.mjs';
 
 const tmp = mkdtempSync(join(tmpdir(), 'pwa-'));
 buildVersions(tmp);
@@ -51,17 +51,12 @@ try {
   console.log('ok 열려 있는 동안 새 버전은 대기');
 
   // 모두 닫았다가 다시 열면 새 버전이 적용되고 이전 캐시만 지워진다.
-  await page.close();
-  page = await context.newPage();
-  watch(page);
   await context.setOffline(true);
   // 마지막 탭이 닫힌 뒤 활성화까지 잠깐 걸릴 수 있다.
   for (let i = 0; ; i++) {
-    await page.goto(`${base}/`);
+    page = await reopen(context, page, `${base}/`, watch);
     if ((await page.content()).includes('version: "v2"')) break;
     assert.ok(i < 20, '새 버전이 적용되지 않음');
-    await page.goto('about:blank');
-    await page.waitForTimeout(250);
   }
   await opens();
   assert.deepEqual(await cacheNames(), ['effective-spork-v2', 'other-app']);
