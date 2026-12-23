@@ -90,7 +90,7 @@
 .choice:has(:checked) { border: 3px solid var(--brand); padding: calc(0.5rem - 2px) calc(0.75rem - 2px); font-weight: 700; }
 
 /* slider 지침: 트랙·손잡이 직접 지정. WebKit과 Firefox 규칙은 따로 쓴다. */
-.rating-slider { --thumb: 2.25rem; --track: 0.75rem; appearance: none; inline-size: 100%; block-size: 3rem; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.rating-slider { --thumb: 2.25rem; --track: 0.75rem; appearance: none; inline-size: 100%; block-size: 3rem; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: pan-y pinch-zoom; }
 .rating-slider::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: linear-gradient(to right, var(--brand) var(--slider-progress), var(--line) var(--slider-progress)); }
 .rating-slider::-webkit-slider-thumb { appearance: none; inline-size: var(--thumb); block-size: var(--thumb); margin-block-start: calc((var(--track) - var(--thumb)) / 2); border: 3px solid var(--surface); border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 1px var(--line); }
 .rating-slider::-moz-range-track { block-size: var(--track); border-radius: 999px; background: var(--line); }
@@ -134,3 +134,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.55); overflow: hidden; overscroll-b
 .code-input { min-block-size: 3.5rem; inline-size: 100%; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); color: var(--ink); text-align: center; font-family: ui-monospace, monospace; font-size: calc(1.75rem * var(--ts, 1)); letter-spacing: 0.35em; }
 
 .field { min-block-size: 3rem; inline-size: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); color: var(--ink); }
+
+.field { min-block-size: 3rem; inline-size: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); color: var(--ink); }
+.photo > .photo-failed, .photo[data-failed] > img { display: none; }
+.photo[data-failed] > .photo-failed { display: inline; }
