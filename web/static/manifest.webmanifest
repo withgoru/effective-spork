@@ -1,0 +1,5 @@
+{ "id": "/effective-spork/", "name": "열차 모니터링 시험판", "short_name": "열차점검 시험", "lang": "ko",
+  "start_url": "/effective-spork/", "scope": "/effective-spork/", "display": "standalone",
+  "background_color": "#eef0f2", "theme_color": "#d9dcdf",
+  "icons": [ { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" } ] }
