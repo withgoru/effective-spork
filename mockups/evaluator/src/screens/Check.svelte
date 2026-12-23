@@ -5,10 +5,12 @@
   import { stages } from '$lib/data.js';
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
+  import TextField from '$lib/components/app/TextField.svelte';
   import RatingField from '$lib/components/app/RatingField.svelte';
   const index = $derived(stages.findIndex((s) => s.id === app.stage));
   const stage = $derived(stages[index]);
-  const count = (s) => s.items.filter((_, i) => app.answers[`${s.id}-${i}`]).length;
+  const count = (s) => s.items.filter((_, i) => app.answers[`${s.id}-${i}`]).length + (s.fields ?? []).filter((f) => app.fields[f.id]?.trim()).length;
+  const size = (s) => s.items.length + (s.fields?.length ?? 0);
   let title;
   async function move(id) { app.stage = id; await tick(); title.focus(); }
 </script>
@@ -20,7 +22,7 @@
     {#each stages as s}
       <li class="flex">
         <Button class="w-full flex-col gap-0" variant={s.id === app.stage ? 'default' : 'outline'} aria-current={s.id === app.stage ? 'step' : undefined} onclick={() => move(s.id)}>
-          <span>{s.name}</span><span class="text-sm font-normal">{count(s)}/{s.items.length} 완료</span>
+          <span>{s.name}</span><span class="text-sm font-normal">{count(s)}/{size(s)} 완료</span>
         </Button>
       </li>
     {/each}
@@ -30,6 +32,9 @@
 <h2 bind:this={title} tabindex="-1" class="m-0">{stage.name}</h2>
 
 <form class="flex flex-col gap-4" aria-label="{stage.name} 평가" onsubmit={(e) => e.preventDefault()}>
+  {#each stage.fields ?? [] as field (field.id)}
+    <TextField {field} />
+  {/each}
   {#each stage.items as item, i (stage.id + i)}
     <RatingField id="{stage.id}-{i}" label={item} />
   {/each}

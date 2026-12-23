@@ -89,6 +89,21 @@
 .choice input { inline-size: 1.4rem; block-size: 1.4rem; flex: none; }
 .choice:has(:checked) { border: 3px solid var(--brand); padding: calc(0.5rem - 2px) calc(0.75rem - 2px); font-weight: 700; }
 
+/* slider 지침: 트랙·손잡이 직접 지정. WebKit과 Firefox 규칙은 따로 쓴다. */
+.rating-slider { --thumb: 2.25rem; --track: 0.75rem; appearance: none; inline-size: 100%; block-size: 3rem; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.rating-slider::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: linear-gradient(to right, var(--brand) var(--slider-progress), var(--line) var(--slider-progress)); }
+.rating-slider::-webkit-slider-thumb { appearance: none; inline-size: var(--thumb); block-size: var(--thumb); margin-block-start: calc((var(--track) - var(--thumb)) / 2); border: 3px solid var(--surface); border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 1px var(--line); }
+.rating-slider::-moz-range-track { block-size: var(--track); border-radius: 999px; background: var(--line); }
+.rating-slider::-moz-range-progress { block-size: var(--track); border-radius: 999px; background: var(--brand); }
+.rating-slider::-moz-range-thumb { box-sizing: border-box; inline-size: var(--thumb); block-size: var(--thumb); border: 3px solid var(--surface); border-radius: 50%; background: var(--brand); }
+.rating-slider.unset::-webkit-slider-thumb { background: var(--surface); border: 3px dashed var(--line); }
+.rating-slider.unset::-moz-range-thumb { background: var(--surface); border: 3px dashed var(--line); }
+.rating-slider:disabled { opacity: 0.4; cursor: default; }
+.scale-label { min-block-size: 3rem; min-inline-size: 3rem; padding: 0.25rem; border: 1px solid transparent; border-radius: 0.5rem; background: transparent; color: var(--ink); font-size: var(--text-sm); }
+.scale-label[aria-pressed="true"] { border: 3px solid var(--brand); font-weight: 700; }
+.scale-label:disabled { color: var(--ink-soft); cursor: default; }
+@media (forced-colors: active) { .rating-slider { appearance: auto; } .scale-label[aria-pressed="true"] { border-color: Highlight; } }
+
 /* 승차권 모양 */
 .ticket { border: 1px solid var(--line); border-block-start: 0.5rem solid var(--brand); border-radius: 0.75rem; background: var(--surface); }
 .ticket-cut { border-block-start: 2px dashed var(--line); }

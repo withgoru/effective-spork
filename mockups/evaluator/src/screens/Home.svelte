@@ -7,8 +7,8 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   let dialog;
-  const total = stages.reduce((n, s) => n + s.items.length, 0);
-  const done = $derived(Object.values(app.answers).filter(Boolean).length);
+  const total = stages.reduce((n, s) => n + s.items.length + (s.fields?.length ?? 0), 0);
+  const done = $derived(Object.values(app.answers).filter(Boolean).length + Object.values(app.fields).filter((v) => v?.trim()).length);
 </script>
 
 <Heading>홍길동 님의 평가</Heading>
@@ -29,7 +29,7 @@
   <Card.Content>
     <p class="m-0 text-lg font-bold">강릉 → 청량리</p>
     <p class="m-0">12월 20일(일) KTX-이음 800 (예시)</p>
-    <p class="m-0 mt-2"><label for="progress">평가 {total}개 중 {done}개 완료</label></p>
+    <p class="m-0 mt-2"><label for="progress">항목 {total}개 중 {done}개 완료</label></p>
     <progress id="progress" class="w-full" max={total} value={done}></progress>
   </Card.Content>
   <Card.Content><Button size="lg" class="w-full" onclick={() => go('check')}><Icon name="edit-pencil" />{app.submitted ? '내용 보기' : '이어서 작성'}</Button></Card.Content>

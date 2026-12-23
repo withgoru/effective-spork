@@ -9,8 +9,11 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   let summary = $state(), dialog;
-  const all = stages.flatMap((s) => s.items.map((label, i) => ({ s, label, key: `${s.id}-${i}` })));
-  const missing = $derived(all.filter((q) => !app.answers[q.key] || (app.answers[q.key] === '점검불가' && !app.reasons[q.key]?.trim())));
+  const all = stages.flatMap((s) => [
+    ...(s.fields ?? []).map((f) => ({ s, label: f.label, key: f.id, text: true })),
+    ...s.items.map((label, i) => ({ s, label, key: `${s.id}-${i}` })),
+  ]);
+  const missing = $derived(all.filter((q) => q.text ? !app.fields[q.key]?.trim() : !app.answers[q.key] || (app.answers[q.key] === '점검불가' && !app.reasons[q.key]?.trim())));
   const opinionError = $derived(app.tried && !app.opinion.trim());
   async function submit(e) {
     e.preventDefault();
@@ -20,7 +23,7 @@
     else if (!app.opinion.trim()) document.getElementById('opinion').focus();
     else dialog.showModal();
   }
-  async function fix(q) { app.stage = q.s.id; go('check'); await new Promise((r) => setTimeout(r, 50)); document.getElementById(`${q.key}-0`)?.focus(); }
+  async function fix(q) { app.stage = q.s.id; go('check'); await new Promise((r) => setTimeout(r, 50)); document.getElementById(app.answers[q.key] === '점검불가' ? `${q.key}-reason` : q.key)?.focus(); }
 </script>
 
 <Heading>검수와 제출</Heading>
@@ -40,11 +43,14 @@
     </Alert.Root>
   </div>
 {:else}
-  <p class="m-0 flex gap-2 font-bold"><Icon name="check-circle" />평가 {all.length}개를 모두 골랐습니다.</p>
+  <p class="m-0 flex gap-2 font-bold"><Icon name="check-circle" />항목 {all.length}개를 모두 채웠습니다.</p>
   {#each stages as s}
     <section class="rounded-xl border border-border bg-card p-4">
       <h2 class="m-0 text-lg">{s.name}</h2>
       <dl class="m-0">
+        {#each s.fields ?? [] as f}
+          <dt class="mt-2">{f.label}</dt><dd class="m-0 font-bold">{app.fields[f.id]}</dd>
+        {/each}
         {#each s.items as label, i}
           <dt class="mt-2">{label}</dt><dd class="m-0 font-bold">{app.answers[`${s.id}-${i}`]}</dd>
         {/each}
