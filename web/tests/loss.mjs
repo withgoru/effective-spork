@@ -601,4 +601,83 @@ test('version 1로 시작한 초안은 저장해 둔 문항 그대로 열린다'
   assert.deepEqual(await page.locator('main h2:visible').allTextContents(), ['마무리']);
   assert.equal(await page.locator('main [role=group]').count(), 1);
   await page.getByText('예전 의견 문항').first().waitFor();
+  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await page.locator('main dd', { hasText: '예전 의견' }).waitFor();
+  await page.getByRole('button', { name: '검수 완료(시험판)' }).waitFor();
+}));
+
+const reviewHeading = (page) => page.locator('main h2:focus', { hasText: '검수' });
+const toReview = async (page) => {
+  await go(page, '마무리');
+  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await reviewHeading(page).waitFor();
+};
+
+test('검수: 빠진 항목으로 가고, 뒤로 가기는 입력 화면을 거쳐 처음으로 간다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await toReview(page);
+  await page.getByRole('button', { name: /고객 문의사항/ }).click();
+  await page.locator('#q-during\\:during-inquiry:focus').waitFor();
+  await rate(page, 'during-inquiry', '우수');
+  await toReview(page);
+  assert.equal(await page.getByRole('button', { name: /고객 문의사항/ }).count(), 0);
+
+  // 새로고침해도 검수 화면, 뒤로 가면 '검수하기'
+  await saved(page);
+  await page.reload();
+  await reviewHeading(page).waitFor();
+  await page.goBack();
+  await page.locator('main [data-review]:focus').waitFor();
+  assert.equal(await page.locator('#during\\:during-inquiry').count(), 0);
+  await go(page, '운행 중');
+  assert.equal(await page.locator('#during\\:during-inquiry').getAttribute('aria-valuetext'), '우수');
+  await page.goBack();
+  await page.getByRole('button', { name: '새 평가 시작' }).waitFor();
+}));
+
+test('검수: 저장된 값을 보여주고, 저장에 실패한 동안에는 마칠 수 없다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  const field = (name) => page.locator(`#ticket\\:ticket-${name}`);
+  for (const [name, text] of Object.entries({ inspectedAt: '2026-12-20T18:23', inspector: '홍길동', from: '서울', to: '부산', trainNumber: '800' })) await field(name).fill(text);
+  await field('route').selectOption('경부선');
+  await field('trainType').selectOption('KTX');
+  await page.getByLabel('예, 시발역에서 탔어요').check();
+  await page.getByLabel('예, 종착역에서 내렸어요').check();
+  const rateAll = async (stage) => {
+    await go(page, stage);
+    for (const button of await page.locator('main [role=group]').getByRole('button', { name: '보통', exact: true }).all()) await button.click();
+  };
+  await rateAll('출발 전');
+  await rateAll('운행 중');
+  await page.locator('#during\\:crew-name').fill('미상');
+  await page.locator('#during\\:crew-look').fill('안경');
+  await rateAll('도착 후');
+  await go(page, '마무리');
+  await page.locator('#end\\:ticket-photo').setInputFiles(photo(1));
+  await page.getByText('저장한 사진 1장').waitFor();
+  await page.locator('#end\\:opinion').fill(OPINION);
+  await saved(page);
+
+  await breakWrites(page, 'answers', 'put');
+  await page.locator('#end\\:opinion').fill('저장되지 않는 의견');
+  await assertWarning(page);
+  await toReview(page);
+  const complete = page.getByRole('button', { name: '검수 완료(시험판)' });
+  assert.ok(await complete.isDisabled());
+  await page.getByText('저장하지 못한 내용이 있어 검수를 마칠 수 없습니다.').waitFor();
+  await page.locator('main dd', { hasText: OPINION }).waitFor();
+  assert.equal(await page.locator('main dd', { hasText: '저장되지 않는 의견' }).count(), 0);
+
+  await page.evaluate(() => window.restoreWrites());
+  await page.getByRole('button', { name: /^다시 저장/ }).click();
+  await page.locator('main dd', { hasText: '저장되지 않는 의견' }).waitFor();
+  await complete.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('어떤 서버로도 보내지 않습니다').waitFor();
+  await dialog.getByRole('button', { name: '더 확인하기' }).click();
+  await complete.click();
+  await dialog.getByRole('button', { name: '검수 완료', exact: true }).click();
+  await page.locator('main p:focus', { hasText: '검수를 마쳤습니다' }).waitFor();
 }));

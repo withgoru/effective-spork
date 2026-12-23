@@ -1,0 +1,36 @@
+<script lang="ts">
+  // 검수 화면. 친 글이 아니라 저장소에 남은 값을 읽어 보여준다.
+  import { liveQuery } from 'dexie';
+  import { onMount } from 'svelte';
+  import { Button } from '../ui/button';
+  import Review from './Review.svelte';
+  import { slot, type Survey } from '../survey/schema';
+  import { listPhotos, loadAnswers, type Photo } from '../storage/db';
+  import { status } from '../storage/status.svelte';
+
+  type Props = { evaluationId: string; survey: Survey; onfix: (stageId: string, questionId: string) => void; onback: () => void };
+  let { evaluationId, survey, onfix, onback }: Props = $props();
+
+  let stored = $state.raw<{ answers: Record<string, unknown>; photos: Photo[] }>();
+  let error = $state('');
+
+  onMount(() => {
+    const subscription = liveQuery(() => Promise.all([loadAnswers(evaluationId), listPhotos(evaluationId)])).subscribe({
+      next: ([rows, photos]) => {
+        stored = { answers: Object.fromEntries(rows.map((a) => [slot(a.stageId, a.questionId), a.value])), photos };
+        error = '';
+      },
+      error: (e) => (error = String(e))
+    });
+    return () => subscription.unsubscribe();
+  });
+</script>
+
+<Button variant="outline" class="self-start" onclick={onback}>← 입력 화면으로</Button>
+<h1 class="m-0">{survey.title}</h1>
+{#if error}<p class="m-0 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. ({error})</p>{/if}
+{#if stored}
+  <Review {survey} answers={stored.answers} photos={stored.photos} {onfix} unsaved={status.error ? 'failed' : status.pending ? 'pending' : undefined} />
+{:else if !error}
+  <p class="m-0" role="status">불러오는 중…</p>
+{/if}
