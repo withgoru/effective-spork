@@ -4,17 +4,22 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   import { stages } from '$lib/data.js';
+  import { drafts } from '$lib/inquiries.svelte.js';
   import { evaluations, threads, ui, announce, rating } from './data.svelte.js';
   const e = $derived(evaluations.find((x) => x.id === ui.selected));
-  let note = $state(''), reason = $state(''), confirmDialog, rejectDialog, undoDialog;
+  let reason = $state(''), confirmDialog, rejectDialog, undoDialog;
   let why = $state('');
+  const noteKey = $derived(`${ui.role}:note-${e.id}`);
+  // required는 공백만 적은 사유를 통과시킨다
+  const notBlank = (event) => event.currentTarget.setCustomValidity(event.currentTarget.value.trim() ? '' : '사유를 적어 주세요.');
 
   function post(text, kind) { if (!threads[e.id]) threads[e.id] = []; threads[e.id].push({ by: ui.role, kind, text }); }
   function addNote(event) {
     event.preventDefault();
-    if (!note.trim()) return;
-    post(note.trim(), '보충 정보');
-    note = '';
+    const note = drafts.replies[noteKey]?.trim();
+    if (!note) return;
+    post(note, '보충 정보');
+    drafts.replies[noteKey] = '';
     announce('보충 정보를 추가했습니다.');
   }
   function confirm(event) {
@@ -74,7 +79,7 @@
     </ol>
     <form class="field" onsubmit={addNote}>
       <label for="note">보충 정보 또는 질문</label>
-      <Textarea id="note" name="note" rows={3} required bind:value={note} />
+      <Textarea id="note" name="note" rows={3} required bind:value={drafts.replies[noteKey]} />
       <Button type="submit" variant="outline">추가</Button>
     </form>
     {#if e.status === '제출'}
@@ -103,7 +108,7 @@
   <h1 id="no-title">불인정 처리</h1>
   <form method="dialog" class="field" onsubmit={reject}>
     <label for="reason">사유 (필수, 평가자에게 보입니다)</label>
-    <Textarea id="reason" name="reason" rows={3} required autofocus bind:value={reason} />
+    <Textarea id="reason" name="reason" rows={3} required autofocus bind:value={reason} oninput={notBlank} />
     <div class="mt-2 flex flex-wrap justify-end gap-2">
       <Button type="submit" value="cancel" variant="outline" formnovalidate>취소</Button>
       <Button type="submit" value="ok" variant="destructive">불인정</Button>
@@ -116,7 +121,7 @@
   <p>다시 제출 상태가 되고 해제 기록이 남습니다.</p>
   <form method="dialog" class="field" onsubmit={undo}>
     <label for="why">해제 사유 (필수)</label>
-    <Textarea id="why" name="why" rows={3} required autofocus bind:value={why} />
+    <Textarea id="why" name="why" rows={3} required autofocus bind:value={why} oninput={notBlank} />
     <div class="mt-2 flex flex-wrap justify-end gap-2">
       <Button type="submit" value="cancel" variant="outline" formnovalidate>취소</Button>
       <Button type="submit" value="ok">해제</Button>

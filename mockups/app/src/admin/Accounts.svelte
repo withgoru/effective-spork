@@ -32,7 +32,8 @@
 </script>
 
 <Heading>계정</Heading>
-<p class="m-0">{#if !operator}보기 전용입니다. {/if}계정 등록과 접속 코드 발급은 <strong>운영자</strong>만 할 수 있습니다. 직접 가입은 없습니다.</p>
+<p class="m-0">계정 등록과 접속 코드 발급은 <strong>운영자</strong>만 할 수 있습니다. 직접 가입은 없습니다.</p>
+{#if !operator}<p class="m-0">관리자는 계정을 볼 수 있고, 평가자를 모든 기기에서 로그아웃시킬 수 있습니다.</p>{/if}
 
 {#if operator}
 <span class="op-tag">운영자 전용</span>
