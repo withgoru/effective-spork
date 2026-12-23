@@ -136,7 +136,7 @@ test('승차권에 입력한 값이 새로고침해도 그대로', () => inConte
   const page = await openApp(context);
   await start(page);
   const field = (name) => page.locator(`#ticket\\:ticket-${name}`);
-  const texts = { inspectedAt: '2026-12-20T18:23', inspector: '홍길동', from: '강릉', to: '청량리', trainNumber: '0800' };
+  const texts = { inspectedAt: '2026-11-14T10:00', inspector: '홍길동', from: '대전', to: '동대구', trainNumber: '0101' };
   const selects = { route: '강릉선', trainType: 'KTX-이음' };
   for (const [name, text] of Object.entries(texts)) await field(name).fill(text);
   for (const [name, option] of Object.entries(selects)) await field(name).selectOption(option);
@@ -640,7 +640,7 @@ test('검수: 저장된 값을 보여주고, 저장에 실패한 동안에는 �
   const page = await openApp(context);
   await start(page);
   const field = (name) => page.locator(`#ticket\\:ticket-${name}`);
-  for (const [name, text] of Object.entries({ inspectedAt: '2026-12-20T18:23', inspector: '홍길동', from: '서울', to: '부산', trainNumber: '800' })) await field(name).fill(text);
+  for (const [name, text] of Object.entries({ inspectedAt: '2026-11-14T10:00', inspector: '홍길동', from: '서울', to: '부산', trainNumber: '800' })) await field(name).fill(text);
   await field('route').selectOption('경부선');
   await field('trainType').selectOption('KTX');
   await page.getByLabel('예, 시발역에서 탔어요').check();

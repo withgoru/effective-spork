@@ -159,7 +159,7 @@
         <div class="panel">
           <p class="mt-0 text-muted-foreground">영수증에서 읽는 고정 항목이라 편집할 수 없습니다.</p>
           <dl class="fields m-0">
-            {#each [['이용일자', '2026-12-20'], ['구간', '강릉 → 청량리'], ['열차', 'KTX-이음 800'], ['승차권 번호', '00000-0000-00000-00']] as [k, v]}<div><dt class="font-bold">{k}</dt><dd class="m-0">{v}</dd></div>{/each}
+            {#each [['이용일자', '2026-11-14'], ['구간', '서울 → 부산'], ['열차', 'KTX 101'], ['승차권 번호', '00000-0000-00000-00']] as [k, v]}<div><dt class="font-bold">{k}</dt><dd class="m-0">{v}</dd></div>{/each}
           </dl>
         </div>
       {:else}

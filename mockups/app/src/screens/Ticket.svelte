@@ -6,7 +6,7 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   let editing = $state(false);
-  let t = $state({ date: '2026-12-20', from: '강릉', dep: '18:23', to: '청량리', arr: '20:15', type: 'KTX-이음', no: '800' });
+  let t = $state({ date: '2026-11-14', from: '서울', dep: '10:00', to: '부산', arr: '12:45', type: 'KTX', no: '101' });
   const fields = [['date', '이용일자', 'date'], ['from', '출발역', 'text'], ['dep', '출발 시각', 'time'], ['to', '도착역', 'text'], ['arr', '도착 시각', 'time'], ['type', '열차 종류', 'text'], ['no', '열차번호', 'text']];
 </script>
 
