@@ -1,0 +1,36 @@
+// 앱 파일만 캐시한다. 새 버전은 작성 중에 끼어들지 않고(skipWaiting 없음), 앱을 모두 닫은 뒤 적용된다.
+// 저장한 데이터(IndexedDB)는 건드리지 않는다.
+import { immutable, assets, prerendered } from '$app/manifest';
+import { version } from '$app/env';
+
+// 같은 github.io 주소를 다른 저장소의 앱과 나눠 쓰므로, 이 접두사가 붙은 캐시만 지운다.
+const PREFIX = 'effective-spork-';
+const CACHE = PREFIX + version;
+const url = (path) => new URL(path.replace(/^\//, ''), self.registration.scope).href;
+const SHELL = url('');
+// GitHub Pages는 점(.)으로 시작하는 파일을 내주지 않을 수 있다.
+const files = [...new Set([SHELL, ...[...immutable, ...assets, ...prerendered].filter((f) => !f.path.startsWith('.')).map((f) => url(f.path))])];
+
+self.addEventListener('install', (event) => {
+  // HTTP 캐시(GitHub Pages는 10분)에 남은 이전 파일이 새 캐시에 섞이지 않게 다시 확인한다.
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(files.map((f) => new Request(f, { cache: 'no-cache' })))));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const { pathname } = new URL(request.url);
+    const key = request.mode === 'navigate' && pathname.endsWith('/index.html') ? SHELL : request;
+    return (await cache.match(key, { ignoreSearch: true, ignoreVary: true })) ?? fetch(request);
+  })());
+});
