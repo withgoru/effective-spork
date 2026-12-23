@@ -1,8 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
-  import { stageFor, type Survey } from '../survey/schema';
+  import { stageFor, stageOf, type Survey } from '../survey/schema';
   import { getSurvey, listPhotos, type Evaluation } from '../storage/db';
+  import { STOPS } from '../survey/stages';
   import { status } from '../storage/status.svelte';
   import { discard, parseKey, retry } from './writes';
   import { when } from './time';
@@ -31,7 +32,9 @@
   function describe(key: string): string {
     const target = parseKey(key);
     if (target.kind === 'other') return target.name;
-    const stage = definitions.get(target.evaluationId)?.stages.find((s) => s.id === target.stageId);
+    if (target.stageId === STOPS.stageId) return '도중 정차역 목록';
+    const definition = definitions.get(target.evaluationId);
+    const stage = definition && stageOf(definition, target.stageId);
     const question = stage?.questions.find((q) => q.id === target.questionId);
     const label = stage && question ? `${stage.name} · ${question.label}` : target.questionId;
     const started = drafts.find((d) => d.id === target.evaluationId)?.createdAt;
