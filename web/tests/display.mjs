@@ -79,6 +79,27 @@ test('기본은 시스템·크게이고, 고른 값은 새로고침 뒤 첫 화�
   assert.equal((await look(page)).background, black);
 }));
 
+test('머리글에서 한 번에 밝게·어둡게 바꾸고, 화면 설정과 맞는다', () => inContext({ colorScheme: 'light' }, async (page) => {
+  const header = page.locator('header');
+  await header.getByRole('button', { name: /^어둡게 ?바꾸기$/ }).click();
+  assert.equal((await look(page)).background, black);
+  assert.deepEqual((await look(page)).stored, { 'display-theme': 'dark' });
+  await page.getByRole('button', { name: '화면 설정' }).click();
+  assert.ok(await settings(page).getByRole('radio', { name: '어둡게' }).isChecked());
+  await settings(page).getByRole('button', { name: '닫기' }).click();
+  // 휴대폰 설정과 같아지면 저장을 지우고 '시스템'으로
+  await header.getByRole('button', { name: /^밝게 ?바꾸기$/ }).click();
+  assert.equal((await look(page)).background, white);
+  assert.deepEqual((await look(page)).stored, {});
+  await page.getByRole('button', { name: '화면 설정' }).click();
+  assert.ok(await settings(page).getByRole('radio', { name: /^시스템/ }).isChecked());
+  await settings(page).getByRole('button', { name: '닫기' }).click();
+  // 휴대폰 설정이 바뀌면 버튼의 글자도 따라간다
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await header.getByRole('button', { name: /^밝게 ?바꾸기$/ }).click();
+  assert.deepEqual((await look(page)).stored, { 'display-theme': 'light' });
+}));
+
 test('휴대폰이 어두워도 밝게를 고를 수 있고, 다른 탭도 따라온다', () => inContext({ colorScheme: 'dark' }, async (page, context) => {
   const other = await context.newPage();
   await other.goto(`${server.base}/`);
@@ -104,6 +125,11 @@ test('작성 중에 바꿔도 입력과 저장 상태가 그대로이고, 320px 
   assert.equal(await field.inputValue(), '가짜이름');
   assert.ok(await mark.isVisible());
   assert.ok(await page.getByRole('button', { name: '화면 설정' }).isVisible());
+  for (const button of await page.locator('header').getByRole('button').all()) {
+    const { width, height } = await button.boundingBox();
+    assert.ok(width >= 48 && height >= 48);
+  }
+  assert.ok((await page.locator('header').boundingBox()).height <= 160);
   const overflow = () => page.evaluate(() => [document.documentElement, document.querySelector('header'), ...document.querySelectorAll('dialog[open]')].map((e) => e.scrollWidth - e.clientWidth));
   assert.deepEqual(await overflow(), [0, 0]);
   await page.getByRole('button', { name: '화면 설정' }).click();

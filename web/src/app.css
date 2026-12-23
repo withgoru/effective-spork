@@ -77,6 +77,8 @@
 
 @layer base {
   html { scroll-padding-block-end: 6rem; scroll-padding-block-start: calc(5rem * var(--ts)); }
+  /* 아주 좁은 화면에서는 머리글이 두 줄이다 */
+  @media (max-width: 22rem) { html { scroll-padding-block-start: calc(7rem * var(--ts)); } }
   body {
     margin: 0;
     background: var(--page);
