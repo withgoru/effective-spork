@@ -1,0 +1,103 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, MetaData, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(
+        naming_convention={
+            "pk": "pk_%(table_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s",
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+        }
+    )
+    type_annotation_map = {datetime: DateTime(timezone=True), dict: JSONB}
+
+
+received = lambda: mapped_column(server_default=func.now())  # noqa: E731
+
+
+class SurveyVersion(Base):
+    """배포한 정의는 고치지 않는다."""
+
+    __tablename__ = "survey_versions"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    definition: Mapped[dict]
+    received_at: Mapped[datetime] = received()
+
+
+class Evaluation(Base):
+    __tablename__ = "evaluations"
+    __table_args__ = (ForeignKeyConstraint(["survey_id", "survey_version"], ["survey_versions.id", "survey_versions.version"]),)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(index=True)
+    survey_id: Mapped[str]
+    survey_version: Mapped[int]
+    # 기기 시각(ms). 기한 판정에는 쓰지 않고 received_at을 쓴다.
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+    last_stage: Mapped[str | None]
+    last_question: Mapped[str | None]
+    received_at: Mapped[datetime] = received()
+
+
+class Deletion(Base):
+    """삭제 기록. 늦게 도착한 옛 초안·사진을 막는다. 행과 답은 지우지 않는다(파기 정책 미정)."""
+
+    __tablename__ = "deletions"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(primary_key=True)  # evaluation | photo
+    owner_id: Mapped[str]
+    evaluation_id: Mapped[UUID]
+    received_at: Mapped[datetime] = received()
+
+
+class Answer(Base):
+    """평가+단계+문항당 한 행: 현재 값."""
+
+    __tablename__ = "answers"
+    evaluation_id: Mapped[UUID] = mapped_column(ForeignKey("evaluations.id"), primary_key=True)
+    stage_id: Mapped[str] = mapped_column(primary_key=True)
+    question_id: Mapped[str] = mapped_column(primary_key=True)
+    value: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    server_rev: Mapped[int]
+    device_id: Mapped[UUID]  # 현재 값을 쓴 기기
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+    received_at: Mapped[datetime] = received()
+
+
+class AnswerWrite(Base):
+    """받은 쓰기의 기록(추가만 한다). 값의 이력이며, 재전송에 같은 결과를 돌려주는 근거다."""
+
+    __tablename__ = "answer_writes"
+    evaluation_id: Mapped[UUID] = mapped_column(ForeignKey("evaluations.id"), primary_key=True)
+    stage_id: Mapped[str] = mapped_column(primary_key=True)
+    question_id: Mapped[str] = mapped_column(primary_key=True)
+    device_id: Mapped[UUID] = mapped_column(primary_key=True)
+    local_rev: Mapped[int] = mapped_column(primary_key=True)
+    base_server_rev: Mapped[int]
+    value: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str]
+    server_rev: Mapped[int]
+    # 이 쓰기가 다른 기기의 값을 밀어냈을 때만 채운다
+    displaced_rev: Mapped[int | None]
+    displaced_value: Mapped[dict | None] = mapped_column(JSONB(none_as_null=False))
+    received_at: Mapped[datetime] = received()
+
+
+class Photo(Base):
+    __tablename__ = "photos"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    evaluation_id: Mapped[UUID] = mapped_column(ForeignKey("evaluations.id"), index=True)
+    stage_id: Mapped[str]
+    question_id: Mapped[str]
+    name: Mapped[str]
+    type: Mapped[str]
+    size: Mapped[int]
+    sha256: Mapped[str]
+    added_at: Mapped[int] = mapped_column(BigInteger)
+    received_at: Mapped[datetime] = received()

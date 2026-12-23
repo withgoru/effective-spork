@@ -1,0 +1,153 @@
+"""요청·응답 모양. 필드 이름은 web/src/lib/storage/db.ts와 같다."""
+
+import json
+import re
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+MAX_VALUE_BYTES = 64 * 1024
+
+Slug = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
+Millis = Annotated[int, Field(ge=0, lt=10**14, strict=True)]
+Version = Annotated[int, Field(ge=1, le=2**31 - 1, strict=True)]
+
+
+def canonical(value: Any) -> str:
+    """JSON 값 비교용. Python의 ==는 true와 1을 같다고 하므로 쓰지 않는다."""
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def storable(value: Any, limit: int = MAX_VALUE_BYTES) -> Any:
+    """PostgreSQL JSONB에 넣을 수 있고 크기가 제한 안인 값."""
+    try:
+        text = canonical(value)
+        size = len(text.encode())  # 짝 없는 서로게이트는 여기서 실패한다
+    except (ValueError, RecursionError) as e:
+        raise ValueError("not a storable JSON value") from e
+    if size > limit:
+        raise ValueError(f"value is larger than {limit} bytes")
+    if re.search(r"(?<!\\)(?:\\\\)*\\u0000", text):
+        raise ValueError("NUL characters are not allowed")
+    return value
+
+
+JsonValue = Annotated[Any, AfterValidator(storable)]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: Slug
+    type: Literal["rating", "short", "long", "photo", "ticket"]
+    label: Annotated[str, Field(max_length=500)]
+    required: bool
+
+
+class Stage(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: Slug
+    name: Annotated[str, Field(max_length=200)]
+    questions: Annotated[list[Question], Field(max_length=200)]
+
+
+class SurveyDefinition(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: Slug
+    version: Version
+    title: Annotated[str, Field(max_length=200)]
+    stages: Annotated[list[Stage], Field(min_length=1, max_length=50)]
+
+
+class EvaluationIn(Strict):
+    surveyId: Slug
+    surveyVersion: Version
+    createdAt: Millis
+    updatedAt: Millis
+    lastStage: Slug | None = None
+    lastQuestion: Slug | None = None
+
+
+class AnswerIn(Strict):
+    stageId: Slug
+    questionId: Slug
+    value: JsonValue
+    localRev: Annotated[int, Field(ge=1, le=2**31 - 1, strict=True)]
+    baseServerRev: Annotated[int, Field(ge=0, le=2**31 - 1, strict=True)]
+    updatedAt: Millis
+
+
+class AnswersIn(Strict):
+    deviceId: UUID
+    answers: Annotated[list[AnswerIn], Field(min_length=1, max_length=200)]
+
+
+class Displaced(BaseModel):
+    serverRev: int
+    value: Any
+
+
+class AnswerResult(BaseModel):
+    stageId: str
+    questionId: str
+    localRev: int
+    serverRev: int
+    status: Literal["applied", "unchanged", "superseded"]
+    displaced: Displaced | None
+
+
+class AnswersOut(BaseModel):
+    results: list[AnswerResult]
+
+
+class EvaluationOut(BaseModel):
+    id: UUID
+    surveyId: str
+    surveyVersion: int
+    createdAt: int
+    updatedAt: int
+    lastStage: str | None
+    lastQuestion: str | None
+
+
+class AnswerOut(BaseModel):
+    stageId: str
+    questionId: str
+    value: Any
+    serverRev: int
+    updatedAt: int
+
+
+class PhotoOut(BaseModel):
+    id: UUID
+    stageId: str
+    questionId: str
+    name: str
+    type: str
+    size: int
+    addedAt: int
+    sha256: str
+
+
+class Conflict(BaseModel):
+    stageId: str
+    questionId: str
+    serverRev: int
+    displaced: Displaced
+
+
+class EvaluationFull(BaseModel):
+    evaluation: EvaluationOut
+    answers: list[AnswerOut]
+    photos: list[PhotoOut]
+    deletedPhotoIds: list[UUID]
+    conflicts: list[Conflict]
+
+
+class EvaluationList(BaseModel):
+    evaluations: list[EvaluationOut]
+    deletedIds: list[UUID]
