@@ -44,13 +44,14 @@
 {:else}
   <h1 tabindex="-1">문의</h1>
   <Button size="lg" onclick={() => show('', true)}><Icon name="edit-pencil" />새 문의 쓰기</Button>
-  <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+  <ul class="rows" role="list">
     {#each mine as q (q.id)}
-      <li><Button variant="outline" class="h-auto w-full flex-col items-start gap-1 p-4 text-start whitespace-normal" onclick={() => show(q.id)}>
-        <span class="text-lg">{q.title}</span><span class="font-normal">{waiting(q) ? '답변을 기다립니다' : '✓ 답변이 왔습니다'} · {q.messages.at(-1).at}</span>
+      <li><Button variant="row" size="lg" class="border-b-0 py-3" onclick={() => show(q.id)}>
+        <span class="flex min-w-0 flex-col"><span class="text-lg">{q.title}</span><span class="text-sm font-normal text-muted-foreground">{waiting(q) ? '답변을 기다립니다' : '✓ 답변이 왔습니다'} · {q.messages.at(-1).at}</span></span>
+        <Icon name="nav-arrow-right" />
       </Button></li>
     {:else}
-      <li>아직 문의가 없습니다.</li>
+      <li class="py-3">아직 문의가 없습니다.</li>
     {/each}
   </ul>
 {/if}

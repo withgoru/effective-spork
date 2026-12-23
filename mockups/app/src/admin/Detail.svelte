@@ -30,15 +30,15 @@
   }
 </script>
 
-<a href="#list" class="inline-flex min-h-12 items-center gap-2"><Icon name="arrow-left" />평가 목록</a>
+<a href="#list" class="back"><Icon name="arrow-left" />평가 목록</a>
 <Heading>평가 검토: {e.date} {e.who}</Heading>
 <p class="m-0">{e.train} · {e.leg} · 서버 도착 {e.arrived} · 상태 <strong>{e.status}</strong></p>
 {#if e.flags.length}
-  <p class="panel m-0 flex gap-2 font-bold"><Icon name="warning-triangle" />확인할 점: {e.flags.join(', ')}</p>
+  <p class="rule with-icon m-0 font-bold"><Icon name="warning-triangle" />확인할 점: {e.flags.join(', ')}</p>
 {/if}
 
-<div class="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
-  <section class="panel" aria-labelledby="original">
+<div class="grid items-start gap-8 lg:grid-cols-[3fr_2fr]">
+  <section class="rule" aria-labelledby="original">
     <h2 id="original" class="mt-0">평가자 원본 <span class="text-sm font-normal">(수정할 수 없음)</span></h2>
     {#each stages as s}
       <h3>{s.name}</h3>
@@ -55,13 +55,13 @@
     <p class="m-0">의견 없음</p>
   </section>
 
-  <section class="panel flex flex-col gap-4" aria-labelledby="follow">
+  <section class="rule flex flex-col gap-4" aria-labelledby="follow">
     <h2 id="follow" class="m-0">대화와 보충 정보</h2>
-    <ol class="m-0 flex list-none flex-col gap-2 p-0" role="list">
+    <ol class="rows" role="list">
       {#each threads[e.id] ?? [] as t}
-        <li class="rounded-lg border border-border p-3"><strong>관리자 · {t.kind}</strong><br />{t.text}</li>
+        <li class="py-3"><strong>관리자 · {t.kind}</strong><br />{t.text}</li>
       {:else}
-        <li>아직 없습니다.</li>
+        <li class="py-3">아직 없습니다.</li>
       {/each}
     </ol>
     <form class="field" onsubmit={addNote}>
@@ -78,8 +78,8 @@
   </section>
 </div>
 
-<dialog bind:this={confirmDialog} aria-labelledby="ok-title" class="panel m-auto w-[min(30rem,calc(100%-2rem))] text-foreground">
-  <h1 id="ok-title" class="mt-0">이 평가를 확정할까요?</h1>
+<dialog bind:this={confirmDialog} aria-labelledby="ok-title" class="sheet wide">
+  <h1 id="ok-title">이 평가를 확정할까요?</h1>
   <p>확정하면 평가자는 수정하거나 삭제할 수 없습니다.</p>
   <form method="dialog" class="mt-4 flex flex-wrap justify-end gap-2" onsubmit={confirm}>
     <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
@@ -87,8 +87,8 @@
   </form>
 </dialog>
 
-<dialog bind:this={rejectDialog} aria-labelledby="no-title" class="panel m-auto w-[min(30rem,calc(100%-2rem))] text-foreground">
-  <h1 id="no-title" class="mt-0">불인정 처리</h1>
+<dialog bind:this={rejectDialog} aria-labelledby="no-title" class="sheet wide">
+  <h1 id="no-title">불인정 처리</h1>
   <form method="dialog" class="field" onsubmit={reject}>
     <label for="reason">사유 (필수, 평가자에게 보입니다)</label>
     <Textarea id="reason" name="reason" rows={3} required autofocus bind:value={reason} />

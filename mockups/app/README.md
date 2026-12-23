@@ -9,12 +9,18 @@ npm run build   # dist/evaluator/index.html, dist/admin/admin.html
 
 ## 적용한 Modern Web Guidance
 
-accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-factor-adaptation, color, dark-mode, typography, css, slider, brand-consistent-forms
+accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-factor-adaptation, color, dark-mode, dark-mode-toggle, typography, css, slider, brand-consistent-forms
+
+## 디자인
+
+실제 앱 `web/`과 같은 모양입니다. 흰색/거의 검정 바탕, 상자 대신 가는 구분선, 코레일 파랑은 고른 것과 으뜸 동작에만 씁니다(대시보드 차트의 자료 색은 예외). `src/app.css` 위쪽은 `web/src/app.css`를 옮긴 것이고 `lib/components/ui`는 `web/src/lib/ui`를 따릅니다. 글꼴 SUIT(OFL-1.1)는 빌드한 HTML 안에 담기며 라이선스 고지도 함께 들어갑니다.
+
+화면 모드(시스템·밝게·어둡게)는 평가자는 메뉴(로그인 전에는 화면 아래), 관리자는 각 화면 아래에서 바꿉니다. 관리자 화면은 어두운 머리글과 "관리자" 이름표로 구분합니다.
 
 ## 지침과 다르거나 판단이 들어간 부분
 
 - 아이콘: icons 지침의 CSS 마스크 방식 대신 장식용 인라인 SVG(`aria-hidden`)를 썼습니다.
-- 평가: 사용자 댓글에 따라 slider 지침의 네이티브 range를 씁니다(왼쪽 매우미흡 → 오른쪽 매우우수). 점검불가는 별도 checkbox입니다. "선택 전" 표시와 글자 눌러 고르기는 지침에 없는 추가입니다.
+- 평가: 사용자 댓글에 따라 slider 지침의 네이티브 range를 씁니다(왼쪽 매우미흡 → 오른쪽 매우우수). 점검불가는 별도 checkbox입니다. "선택 전" 표시와 글자 눌러 고르기는 지침에 없는 추가입니다. 모양과 조작은 `web/`의 평가 문항과 같습니다.
 - `word-break: keep-all`(한글 줄바꿈)은 지침에 없는 선택입니다.
 - shadcn-svelte 버튼·입력의 고정 높이를 최소 높이 48px로 바꿨습니다.
 

@@ -13,10 +13,10 @@
   }
 </script>
 
-<ol class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+<ol class="rows" role="list">
   {#each thread.messages as m}
-    <li class={['rounded-xl border border-border p-3', m.role === role ? 'ms-6 bg-secondary' : 'me-6 bg-card']}>
-      <p class="m-0 font-bold">{m.role === role ? '나' : m.role === '평가자' ? thread.who : m.role} <span class="text-sm font-normal">{m.at}</span></p>
+    <li class={['py-3', m.role === role ? 'ps-8' : 'pe-8']}>
+      <p class="m-0 font-bold">{m.role === role ? '나' : m.role === '평가자' ? thread.who : m.role} <span class="text-sm font-normal text-muted-foreground">{m.at}</span></p>
       <p class="m-0 whitespace-pre-line">{m.text}</p>
     </li>
   {/each}

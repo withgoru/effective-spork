@@ -1,4 +1,9 @@
 <script>
+  import { Input } from '$lib/components/ui/input';
+  import { Textarea } from '$lib/components/ui/textarea';
+  import { NativeSelect } from '$lib/components/ui/native-select';
+  import { Checkbox } from '$lib/components/ui/checkbox';
+  import { Label } from '$lib/components/ui/label';
   import { tick } from 'svelte';
   import { Button } from '$lib/components/ui/button';
   import Heading from '$lib/components/app/Heading.svelte';
@@ -110,7 +115,7 @@
 <svelte:window onbeforeunload={(e) => { if (editor.dirty) e.preventDefault(); }} />
 
 <div class="editor">
-  <a href="#surveys" class="inline-flex min-h-12 items-center gap-2 self-start"><Icon name="arrow-left" />설문 목록</a>
+  <a href="#surveys" class="back"><Icon name="arrow-left" />설문 목록</a>
   <Heading>설문 {survey.deployed ? '보기' : '편집'}</Heading>
 
   <div class="toolbar">
@@ -124,17 +129,17 @@
     {/if}
   </div>
   {#if survey.deployed}
-    <p class="panel m-0 flex gap-2 font-bold"><Icon name="info-circle" />배포한 버전은 고칠 수 없습니다. 작성 중인 평가는 이 버전을 그대로 씁니다.</p>
+    <p class="rule with-icon m-0 font-bold"><Icon name="info-circle" />배포한 버전은 고칠 수 없습니다. 작성 중인 평가는 이 버전을 그대로 씁니다.</p>
   {/if}
 
-  <fieldset class="panel title-card m-0 flex min-w-0 flex-col gap-3" disabled={survey.deployed} oninput={changed} onchange={changed}>
+  <fieldset class="rule m-0 flex min-w-0 flex-col gap-3 border-x-0 border-b-0" disabled={survey.deployed} oninput={changed} onchange={changed}>
     <legend class="visually-hidden">설문 정보</legend>
-    <input class="control underline-input text-2xl font-bold" aria-label="설문 제목" bind:value={survey.title} placeholder="설문 제목" />
-    <textarea class="control underline-input" aria-label="설문 설명" rows="2" bind:value={survey.description} placeholder="설문 설명"></textarea>
+    <Input class="underline-input text-2xl font-bold" aria-label="설문 제목" bind:value={survey.title} placeholder="설문 제목" />
+    <Textarea class="underline-input" aria-label="설문 설명" rows={2} bind:value={survey.description} placeholder="설문 설명" />
     <div class="flex flex-wrap items-center gap-3">
-      <label class="flex items-center gap-2 whitespace-nowrap">기수<select class="control" bind:value={survey.term}>{#each terms as t}<option>{t}</option>{/each}</select></label>
+      <label class="flex items-center gap-2 whitespace-nowrap">기수<NativeSelect bind:value={survey.term}>{#each terms as t}<option>{t}</option>{/each}</NativeSelect></label>
       <span>{survey.kind} · 버전 {survey.version}</span>
-      {#if survey.kind === '일반 설문'}<label class="choice"><input type="checkbox" bind:checked={survey.anonymous} />익명 응답 (배포 후 바꿀 수 없음)</label>{/if}
+      {#if survey.kind === '일반 설문'}<div class="check-row"><Checkbox id="anonymous" bind:checked={survey.anonymous} onCheckedChange={changed} /><Label for="anonymous">익명 응답 (배포 후 바꿀 수 없음)</Label></div>{/if}
     </div>
   </fieldset>
 
@@ -150,13 +155,13 @@
       <h2 class="visually-hidden">{section.name || `탭 ${si + 1}`}</h2>
       <div class="flex flex-wrap items-end gap-2">
         <div class="field grow"><label for="name-{section.uid}">탭 이름</label>
-          <input class="control font-bold" id="name-{section.uid}" bind:value={section.name} oninput={changed} disabled={survey.deployed} placeholder="탭 {si + 1}" autocomplete="off" /></div>
+          <Input class="font-bold" id="name-{section.uid}" bind:value={section.name} oninput={changed} disabled={survey.deployed} placeholder="탭 {si + 1}" autocomplete="off" /></div>
         {#if general && !survey.deployed && survey.sections.length > 1 && !section.questions.length}
           <Button variant="outline" onclick={() => removeTab(section.uid)}><Icon name="trash" />이 탭 삭제</Button>
         {/if}
       </div>
       {#if section.locked}
-        <div class="panel">
+        <div class="rule">
           <p class="mt-0 text-muted-foreground">영수증에서 읽는 고정 항목이라 편집할 수 없습니다.</p>
           <dl class="fields m-0">
             {#each [['이용일자', '2026-11-14'], ['구간', '서울 → 부산'], ['열차', 'KTX 101'], ['승차권 번호', '00000-0000-00000-00']] as [k, v]}<div><dt class="font-bold">{k}</dt><dd class="m-0">{v}</dd></div>{/each}
@@ -166,7 +171,7 @@
         <ol class="cards" role="list" id="list-{section.uid}">
           {#each section.questions as question, i (question.uid)}
             {@const open = openId === question.uid && !survey.deployed}
-            <li class="panel card" class:open data-uid={question.uid} oninput={changed} onchange={changed}>
+            <li class="card" class:open data-uid={question.uid} oninput={changed} onchange={changed}>
               {#if !survey.deployed}
                 <button type="button" class="handle" id="handle-{question.uid}" aria-label="{nameOf(question)} 순서 바꾸기. 위아래 화살표 키로 옮깁니다"
                   onpointerdown={(e) => startDrag(e, (from, to) => reorder(section, from, to, `handle-${question.uid}`))}
@@ -184,13 +189,13 @@
           {/each}
         </ol>
         {#if removed?.section === section.uid && removed.survey === survey.id}
-          <p class="panel m-0 flex flex-wrap items-center justify-between gap-2">"{nameOf(removed.item)}" 질문을 삭제했습니다.
+          <p class="rule m-0 flex flex-wrap items-center justify-between gap-2">"{nameOf(removed.item)}" 질문을 삭제했습니다.
             <Button variant="outline" id="undo" onclick={() => undo(section)}>되돌리기</Button></p>
         {/if}
         {#if !survey.deployed}
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" class="add" onclick={() => add(section)}><Icon name="plus" />질문 추가<span class="visually-hidden"> ({section.name})</span></button>
-            <button type="button" class="add" onclick={() => add(section, 'info')}><Icon name="plus" />텍스트 추가<span class="visually-hidden"> ({section.name})</span></button>
+            <Button size="lg" variant="outline" onclick={() => add(section)}><Icon name="plus" />질문 추가<span class="visually-hidden"> ({section.name})</span></Button>
+            <Button size="lg" variant="outline" onclick={() => add(section, 'info')}><Icon name="plus" />텍스트 추가<span class="visually-hidden"> ({section.name})</span></Button>
           </div>
         {/if}
       {/if}
@@ -200,8 +205,8 @@
   </div>
 </div>
 
-<dialog bind:this={deployDialog} aria-labelledby="dp-title" class="panel m-auto w-[min(30rem,calc(100%-2rem))] text-foreground">
-  <h1 id="dp-title" class="mt-0">{survey.term}에 배포할까요?</h1>
+<dialog bind:this={deployDialog} aria-labelledby="dp-title" class="sheet wide">
+  <h1 id="dp-title">{survey.term}에 배포할까요?</h1>
   <p>배포하면 이 버전은 고칠 수 없습니다.</p>
   <form method="dialog" class="mt-4 flex flex-wrap justify-end gap-2" onsubmit={deploy}>
     <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
@@ -209,8 +214,8 @@
   </form>
 </dialog>
 
-<dialog bind:this={previewDialog} aria-labelledby="pv-title" closedby="any" onclose={() => (previewing = false)} class="m-auto w-[min(390px,calc(100%-1rem))] max-h-[90dvh] rounded-2xl border-4 border-border bg-[var(--page)] p-4 text-foreground">
-  <h1 id="pv-title" class="mt-0">{survey.title}</h1>
+<dialog bind:this={previewDialog} aria-labelledby="pv-title" closedby="any" onclose={() => (previewing = false)} class="m-auto box-border w-[min(390px,calc(100%-1rem))] max-h-[90dvh] rounded-2xl border border-[var(--silver)] bg-[var(--raised)] p-4 text-foreground">
+  <h1 id="pv-title">{survey.title}</h1>
   <form method="dialog"><Button type="submit" variant="outline" autofocus><Icon name="xmark" />미리보기 닫기</Button></form>
   {#if survey.description}<p>{survey.description}</p>{/if}
   {#if previewing}<Preview sections={survey.sections} />{/if}

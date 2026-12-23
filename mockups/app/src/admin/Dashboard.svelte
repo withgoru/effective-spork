@@ -1,4 +1,5 @@
 <script>
+  import { NativeSelect } from '$lib/components/ui/native-select';
   import { Button } from '$lib/components/ui/button';
   import Heading from '$lib/components/app/Heading.svelte';
   import { stages } from '$lib/data.js';
@@ -42,19 +43,19 @@
 </script>
 
 <Heading>{ui.term} 대시보드</Heading>
-<form class="panel flex flex-wrap items-end gap-3" onsubmit={show} aria-label="기수 선택">
+<form class="flex flex-wrap items-end gap-3" onsubmit={show} aria-label="기수 선택">
   <div class="field"><label for="d-term">기수</label>
-    <select class="control" id="d-term" name="term">{#each terms as t}<option selected={t === ui.term}>{t}</option>{/each}</select></div>
+    <NativeSelect id="d-term" name="term">{#each terms as t}<option selected={t === ui.term}>{t}</option>{/each}</NativeSelect></div>
   <Button type="submit">보기</Button>
 </form>
 
 <dl class="fields m-0">
-  <div class="panel"><dt>전체 평가</dt><dd class="m-0 text-2xl font-bold">{all.length}건</dd></div>
+  <div class="rule"><dt class="text-muted-foreground">전체 평가</dt><dd class="m-0 text-2xl font-bold">{all.length}건</dd></div>
   {#each statuses as s}
-    <div class="panel"><dt>{s === '제출' ? '검토 대기' : s}</dt><dd class="m-0 text-2xl font-bold">{count(s)}건</dd></div>
+    <div class="rule"><dt class="text-muted-foreground">{s === '제출' ? '검토 대기' : s}</dt><dd class="m-0 text-2xl font-bold">{count(s)}건</dd></div>
   {/each}
-  <div class="panel"><dt>참여한 평가자</dt><dd class="m-0 text-2xl font-bold">{byPerson.length}명</dd></div>
-  <div class="panel"><dt>평균 점수 (5점)</dt><dd class="m-0 text-2xl font-bold">{average(scores(valid)).toFixed(2)}</dd></div>
+  <div class="rule"><dt class="text-muted-foreground">참여한 평가자</dt><dd class="m-0 text-2xl font-bold">{byPerson.length}명</dd></div>
+  <div class="rule"><dt class="text-muted-foreground">평균 점수 (5점)</dt><dd class="m-0 text-2xl font-bold">{average(scores(valid)).toFixed(2)}</dd></div>
 </dl>
 
 <div class="charts">
@@ -65,16 +66,16 @@
   <BarChart id="c-person" title="평가자별 평가 건수" rows={byPerson} unit="건" valueLabel="건수" />
 </div>
 
-<section class="panel" aria-labelledby="todo">
+<section class="rule" aria-labelledby="todo">
   <h2 id="todo" class="mt-0">검토 대기 {count('제출')}건</h2>
-  <ul class="m-0 flex list-none flex-col gap-2 p-0" role="list">
+  <ul class="rows" role="list">
     {#each all.filter((e) => e.status === '제출').slice(0, 5) as e (e.id)}
-      <li class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--silver)] pb-2">
+      <li class="flex flex-wrap items-center justify-between gap-2 py-2">
         <span>{e.date} {e.who} · {e.train} · {e.leg}{#each e.flags as f} · <strong>⚠ {f}</strong>{/each}</span>
         <Button variant="outline" onclick={() => open(e.id)}>검토<span class="visually-hidden"> {e.date} {e.who}</span></Button>
       </li>
     {:else}
-      <li>검토할 평가가 없습니다.</li>
+      <li class="py-3">검토할 평가가 없습니다.</li>
     {/each}
   </ul>
   <p class="mb-0"><a href="#list">평가 목록 전체 보기</a></p>

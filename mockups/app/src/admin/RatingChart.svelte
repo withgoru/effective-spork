@@ -5,7 +5,7 @@
   const pct = (row, i) => Math.round((row.counts[i] / Math.max(1, row.counts.slice(1).reduce((a, b) => a + b, 0))) * 100);
 </script>
 
-<figure class="panel m-0" aria-labelledby="dist-title">
+<figure class="rule m-0" aria-labelledby="dist-title">
   <h2 id="dist-title" class="mt-0 text-lg">단계별 평가 등급 분포</h2>
   <p class="m-0 mb-2 text-muted-foreground">점검불가를 뺀 비율입니다.</p>
   <ul class="m-0 flex list-none flex-wrap gap-3 p-0" role="list">

@@ -1,4 +1,5 @@
 <script>
+  import ThemeSwitch from '$lib/components/app/ThemeSwitch.svelte';
   import NavBar from './NavBar.svelte';
   import Dashboard from './Dashboard.svelte';
   import List from './List.svelte';
@@ -28,7 +29,9 @@
 <svelte:window onhashchange={() => { history.replaceState({ moved: true }, ''); read(); }} />
 <a class="skip-link visually-hidden" href="#content" onclick={(e) => { e.preventDefault(); document.getElementById('content').focus(); }}>본문으로 건너뛰기</a>
 <NavBar />
-<main id="content" tabindex="-1" class="mx-auto flex max-w-6xl flex-col gap-4 px-4 pt-4 pb-24"><Screen /></main>
+<main id="content" tabindex="-1" class="mx-auto flex max-w-6xl flex-col gap-4 px-4 pt-4 pb-24"><Screen />
+  <div class="rule mt-8"><ThemeSwitch /></div>
+</main>
 <div role="status" class="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))]">
   {#if ui.status}<p class="m-0 rounded-lg bg-[var(--ink)] px-4 py-2 font-bold text-[var(--surface)]">{ui.status}</p>{/if}
 </div>

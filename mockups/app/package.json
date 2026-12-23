@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@internationalized/date": "^3.12.4",
+    "@sun-typeface/suit": "^2.0.5",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "bits-ui": "^2.24.3",

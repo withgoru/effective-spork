@@ -18,10 +18,10 @@
 <Heading>단계별 평가</Heading>
 
 <nav aria-label="평가 단계">
-  <ol class="m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5em),1fr))]" role="list">
+  <ol class="m-0 grid list-none gap-x-1 gap-y-2 p-0 [grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5em),1fr))]" role="list">
     {#each stages as s}
       <li class="flex">
-        <Button class="w-full flex-col gap-0" variant={s.id === app.stage ? 'default' : 'outline'} aria-current={s.id === app.stage ? 'step' : undefined} onclick={() => move(s.id)}>
+        <Button class="stage h-auto min-h-14 w-full flex-col gap-0 px-1 py-2" variant="ghost" aria-current={s.id === app.stage ? 'step' : undefined} onclick={() => move(s.id)}>
           <span>{s.name}</span><span class="text-sm font-normal">{count(s)}/{size(s)} 완료</span>
         </Button>
       </li>
