@@ -9,6 +9,9 @@
   import TicketQuestion from '../questions/TicketQuestion.svelte';
   import PhotoQuestion from '../questions/PhotoQuestion.svelte';
   import StageNav from './StageNav.svelte';
+  import Icon from '../ui/icon/icon.svelte';
+  import arrowLeft from 'iconoir/icons/regular/arrow-left.svg?raw';
+  import arrowRight from 'iconoir/icons/regular/arrow-right.svg?raw';
   import { slot, stageFor, type Rating, type Survey } from '../survey/schema';
   import { missingItems, visibleStages } from '../survey/stages';
   import type { Ticket } from '../survey/ticket';
@@ -84,10 +87,10 @@
   }
 </script>
 
-<Button variant="outline" class="self-start" disabled={adding > 0} onclick={props.onhome}>← 처음으로</Button>
+<Button variant="ghost" class="-ms-3 self-start" disabled={adding > 0} onclick={props.onhome}><Icon svg={arrowLeft} />처음으로</Button>
 {#if adding > 0}<p class="m-0 font-bold">사진을 저장하고 있습니다. 잠시 기다려 주세요.</p>{/if}
 <h1 class="m-0" tabindex="-1">{survey.title}</h1>
-<p class="m-0">시험판이라 <strong>{__SYNC__ ? '정식 제출은 아닙니다' : '제출되지 않습니다'}</strong>. <strong>가짜 내용만</strong> 입력해 주세요.</p>
+<p class="m-0 text-sm text-muted-foreground">시험판이라 <strong>{__SYNC__ ? '정식 제출은 아닙니다' : '제출되지 않습니다'}</strong>. <strong>가짜 내용만</strong> 입력해 주세요. (선택) 표시가 없는 항목은 필수입니다.</p>
 {#if photoError}<p class="m-0 font-bold text-destructive" role="alert">사진 목록을 불러오지 못했습니다. ({photoError})</p>{/if}
 
 <!-- 사진을 저장하는 동안에는 단계를 옮기지 않는다. 사진 입력칸이 사라지면 5장 제한이 흐트러진다. -->
@@ -99,7 +102,7 @@
 {#key stage.id}
   {#each stage.questions as q (q.id)}
     {const key = $derived(slot(stage.id, q.id))}
-    <div id="q-{key}" class="rounded-xl" role="group" aria-label={q.label} tabindex="-1">
+    <div id="q-{key}" class="rule" role="group" aria-label={q.label} tabindex="-1">
       {#if q.type === 'rating'}
         <RatingQuestion id={key} label={q.label} required={q.required} value={values[key] as Rating | undefined} onchange={(v) => change(stage.id, q.id, v)} />
       {:else if q.type === 'ticket'}
@@ -116,13 +119,13 @@
   {/each}
 {/key}
 
-<div class="ticket-cut flex flex-col gap-2 pt-4">
+<div class="rule flex flex-col gap-2">
   {#if index < stages.length - 1}
-    <Button size="lg" class="h-auto py-2" disabled={adding > 0} onclick={() => move(stages[index + 1].id)}>다음: {stages[index + 1].name} →</Button>
+    <Button size="lg" class="h-auto py-2" disabled={adding > 0} onclick={() => move(stages[index + 1].id)}>다음: {stages[index + 1].name}<Icon svg={arrowRight} /></Button>
   {:else if props.onreview}
-    <Button size="lg" data-review disabled={adding > 0} onclick={props.onreview}>검수하기 →</Button>
+    <Button size="lg" data-review disabled={adding > 0} onclick={props.onreview}>검수하기<Icon svg={arrowRight} /></Button>
   {/if}
   {#if index > 0}
-    <Button size="lg" variant="outline" class="h-auto py-2" disabled={adding > 0} onclick={() => move(stages[index - 1].id)}>← 이전: {stages[index - 1].name}</Button>
+    <Button size="lg" variant="outline" class="h-auto py-2" disabled={adding > 0} onclick={() => move(stages[index - 1].id)}><Icon svg={arrowLeft} />이전: {stages[index - 1].name}</Button>
   {/if}
 </div>

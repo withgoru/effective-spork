@@ -2,6 +2,9 @@
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { Button } from '../ui/button';
+  import Icon from '../ui/icon/icon.svelte';
+  import cameraIcon from 'iconoir/icons/regular/camera.svg?raw';
+  import trashIcon from 'iconoir/icons/regular/trash.svg?raw';
 
   type Props = {
     id: string;
@@ -82,24 +85,24 @@
   };
 </script>
 
-<div class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-  <p class="m-0 font-bold" id="{id}-label">{label} {#if required}<span class="text-sm font-normal text-muted-foreground">(필수)</span>{/if}</p>
+<div class="flex flex-col gap-3">
+  <p class="m-0 text-lg font-semibold" id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{:else} <span class="text-sm font-normal text-muted-foreground">(선택)</span>{/if}</p>
   <!-- 파일 입력칸의 버튼 글자는 브라우저 언어를 따르므로 숨기고 한국어 버튼으로 연다 -->
   <input {id} type="file" accept="image/*" multiple hidden bind:this={picker} onchange={pick} />
-  <Button size="lg" variant="outline" disabled={busy || photos.length >= MAX} aria-describedby="{id}-label {id}-count" onclick={() => picker.click()}>사진 고르기</Button>
+  <Button size="lg" variant="outline" disabled={busy || photos.length >= MAX} aria-describedby="{id}-label {id}-count" onclick={() => picker.click()}><Icon svg={cameraIcon} />사진 고르기</Button>
   <p id="{id}-count" class="m-0" tabindex="-1" bind:this={count}>저장한 사진 {photos.length}장 (최대 {MAX}장)</p>
   <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
   <p class="m-0 font-bold text-destructive empty:sr-only" role="status">{notice}</p>
-  <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+  <ul class="m-0 flex list-none flex-col gap-3 p-0 empty:hidden" role="list">
     {#each photos as photo, i (photo.id)}
       {const photoId = $derived(photo.id)}
       <li class="flex flex-wrap items-center gap-3">
         <span class="photo">
-          <img class="h-24 w-24 rounded-lg border border-border object-cover" alt="저장한 사진 {i + 1}" {@attach preview(photoId)} />
+          <img class="h-24 w-24 rounded-lg object-cover" alt="저장한 사진 {i + 1}" {@attach preview(photoId)} />
           <span class="photo-failed text-sm">미리보기 없음</span>
         </span>
         <span class="text-sm">{megabytes(photo.size)}</span>
-        <Button variant="outline" aria-haspopup="dialog" onclick={() => ask(photo, i + 1)}>삭제<span class="visually-hidden"> 사진 {i + 1}</span></Button>
+        <Button variant="outline" aria-haspopup="dialog" class="ms-auto" onclick={() => ask(photo, i + 1)}><Icon svg={trashIcon} />삭제<span class="visually-hidden"> 사진 {i + 1}</span></Button>
       </li>
     {/each}
   </ul>
@@ -108,7 +111,7 @@
   <!-- 되돌릴 수 없는 삭제라서 확인한다. 초점과 눈에 띄는 색은 취소에 둔다 -->
   <dialog
     bind:this={dialog}
-    class="m-auto w-[min(22rem,calc(100%-2rem))] rounded-xl border border-border bg-card p-4 text-foreground"
+    class="sheet"
     aria-labelledby="{id}-confirm-title"
     aria-describedby="{id}-confirm-text"
     onclose={() => (pending = undefined)}
@@ -117,7 +120,7 @@
       <h1 id="{id}-confirm-title" class="m-0 text-xl">이 사진을 삭제할까요?</h1>
       {#if pending}
         <span class="photo self-center">
-          <img class="h-40 w-40 rounded-lg border border-border object-cover" alt="삭제할 사진 {pending.no}" {@attach preview(pending.id)} />
+          <img class="h-40 w-40 rounded-lg object-cover" alt="삭제할 사진 {pending.no}" {@attach preview(pending.id)} />
           <span class="photo-failed text-sm">미리보기 없음</span>
         </span>
       {/if}
@@ -125,6 +128,6 @@
         {#if pending}<span class="block">사진 {pending.no} ({megabytes(pending.size)})</span>{/if}삭제하면 되돌릴 수 없습니다.
       </p>
       <Button size="lg" autofocus onclick={() => dialog.close()}>취소</Button>
-      <Button size="lg" variant="destructive" class="border-destructive" onclick={remove}>삭제하기</Button>
+      <Button size="lg" variant="destructive" onclick={remove}>삭제하기</Button>
     </div>
   </dialog>

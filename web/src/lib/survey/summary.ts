@@ -15,7 +15,7 @@ function ticketRows(t: Ticket | undefined): Row[] {
   return [
     { label: '점검일시', text: written(t?.inspectedAt).replace('T', ' ') },
     { label: '점검자', text: written(t?.inspector) },
-    { label: '점검 구간', text: t?.from || t?.to ? `${written(t.from)} → ${written(t.to)}` : EMPTY },
+    { label: '점검 구간', text: t?.from || t?.to ? `${written(t.from)}에서 ${written(t.to)}까지` : EMPTY },
     { label: '노선', text: written(t?.route) },
     { label: '열차 종류', text: written(t?.trainType) },
     { label: '열차번호', text: written(t?.trainNumber) },

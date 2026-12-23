@@ -56,7 +56,7 @@ async function launchProfile(dir) {
   return context;
 }
 
-const savedMark = (page) => page.locator('header').getByText('✓ 저장됨');
+const savedMark = (page) => page.locator('header').getByText(/^\s*저장됨 /);
 const saved = (page) => savedMark(page).waitFor();
 const start = async (page) => {
   await page.getByRole('button', { name: '새 평가 시작' }).click();
@@ -69,7 +69,7 @@ async function go(page, name) {
   await page.locator('main h2:focus', { hasText: name }).waitFor();
 }
 const home = async (page) => {
-  await page.getByRole('button', { name: '← 처음으로' }).click();
+  await page.getByRole('button', { name: '처음으로' }).click();
   await page.getByRole('button', { name: '새 평가 시작' }).waitFor();
 };
 const rate = (page, question, label) => page.locator(`#q-during\\:${question}`).getByRole('button', { name: label, exact: true }).click();
@@ -289,8 +289,8 @@ const breakWrites = (page, store, method) => page.evaluate(([store, method]) => 
 }, [store, method]);
 
 async function assertWarning(page) {
-  await page.getByRole('heading', { name: '⚠ 저장하지 못했습니다' }).waitFor();
-  await page.getByRole('button', { name: '⚠ 저장 안 됨 · 보기' }).waitFor();
+  await page.getByRole('heading', { name: '저장하지 못했습니다', exact: true }).waitFor();
+  await page.getByRole('button', { name: '저장 안 됨 · 보기' }).waitFor();
   assert.equal(await savedMark(page).count(), 0);
 }
 
@@ -601,7 +601,7 @@ test('version 1로 시작한 초안은 저장해 둔 문항 그대로 열린다'
   assert.deepEqual(await page.locator('main h2:visible').allTextContents(), ['마무리']);
   assert.equal(await page.locator('main [role=group]').count(), 1);
   await page.getByText('예전 의견 문항').first().waitFor();
-  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await page.getByRole('button', { name: '검수하기' }).click();
   await page.locator('main dd', { hasText: '예전 의견' }).waitFor();
   await page.getByRole('button', { name: '검수 완료(시험판)' }).waitFor();
 }));
@@ -609,7 +609,7 @@ test('version 1로 시작한 초안은 저장해 둔 문항 그대로 열린다'
 const reviewHeading = (page) => page.locator('main h2:focus', { hasText: '검수' });
 const toReview = async (page) => {
   await go(page, '마무리');
-  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await page.getByRole('button', { name: '검수하기' }).click();
   await reviewHeading(page).waitFor();
 };
 

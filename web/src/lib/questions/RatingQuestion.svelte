@@ -59,12 +59,12 @@
       <button type="button" class="scale-label" disabled={v.notApplicable} aria-pressed={level === i + 1} onclick={() => pick(i + 1)}><span>{#if name.startsWith('매우')}매우<wbr />{name.slice(2)}{:else}{name}{/if}</span></button>
     {/each}
   </div>
-  <div class="rating-skip">
-    <Checkbox id="{id}-skip" class="size-6" checked={v.notApplicable} onCheckedChange={(checked) => onchange({ ...v, notApplicable: checked })} />
-    <Label for="{id}-skip" class="min-h-12 flex-1 text-base">점검불가</Label>
+  <div class="check-row">
+    <Checkbox id="{id}-skip" checked={v.notApplicable} onCheckedChange={(checked) => onchange({ ...v, notApplicable: checked })} />
+    <Label for="{id}-skip">점검불가</Label>
   </div>
   {#if v.notApplicable}
     <Label for="{id}-reason" class="mb-1 text-base font-bold">점검하지 못한 이유 (필수)</Label>
-    <Textarea id="{id}-reason" class="min-h-20 text-base md:text-base" rows={2} required {@attach savedText(v.reason)} oninput={(e) => onchange({ ...v, reason: e.currentTarget.value })} />
+    <Textarea id="{id}-reason" class="min-h-20" rows={2} required {@attach savedText(v.reason)} oninput={(e) => onchange({ ...v, reason: e.currentTarget.value })} />
   {/if}
 </fieldset>

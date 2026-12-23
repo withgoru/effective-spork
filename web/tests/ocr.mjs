@@ -80,7 +80,7 @@ try {
   console.log('ok 확인한 뒤 빈칸만 채우고 적어 둔 값은 그대로');
 
   // 저장이 끝나기 전에 새로고침하면 방금 넣은 값을 잃을 수 있다
-  await page.locator('header').getByText('✓ 저장됨').waitFor();
+  await page.locator('header').getByText(/^\s*저장됨 /).waitFor();
   await context.setOffline(true);
   await page.reload();
   await pickButton.waitFor();

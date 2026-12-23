@@ -20,7 +20,7 @@ describe('summarize', () => {
       [slot('during', 'crew-name')]: '  '
     }, []);
     expect(text(stages, 'ticket:ticket:점검일시')).toBe('2026-12-23 09:00');
-    expect(text(stages, 'ticket:ticket:점검 구간')).toBe('서울 → 부산');
+    expect(text(stages, 'ticket:ticket:점검 구간')).toBe('서울에서 부산까지');
     expect(text(stages, 'ticket:ticket:시발역에서 승차')).toBe('아니요');
     expect(text(stages, 'during:during-inquiry')).toBe('우수');
     expect(text(stages, 'during:during-speech')).toBe('점검불가 (이유: 못 봄)');
