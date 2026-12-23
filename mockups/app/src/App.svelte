@@ -37,7 +37,18 @@
       || (survey && !survey.done && (survey.happy || survey.good.length || survey.say.trim()))
       || filled([drafts.title, drafts.body, ...Object.values(drafts.replies)]);
   }
+  // 로그아웃하면 보내지 않은 내용을 기기에서 지운다. 제출한 평가와 보낸 글은 서버에 있으므로 남긴다.
+  function discard() {
+    if (!app.submitted) Object.assign(app, { stage: 'before', answers: {}, fields: {}, reasons: {}, opinion: '', tried: false });
+    drafts.title = drafts.body = '';
+    drafts.replies = {};
+    try {
+      const survey = JSON.parse(localStorage.getItem('ktx-mockup-survey'));
+      if (survey) localStorage.setItem('ktx-mockup-survey', JSON.stringify({ happy: '', good: [], say: '', done: survey.done }));
+    } catch { /* 저장이 막힌 환경 */ }
+  }
   async function logout() {
+    discard();
     save({});
     app.loggedIn = false;
     app.status = '';
@@ -80,9 +91,9 @@
 
 <dialog bind:this={logoutDialog} aria-labelledby="logout-title" class="sheet">
   <h1 id="logout-title">로그아웃할까요?</h1>
-  <p>작성 중이거나 보내지 않은 내용이 있습니다. 로그아웃해도 이 휴대폰에 남아 있고, 다시 로그인하면 이어서 쓸 수 있습니다.</p>
+  <p>작성 중이거나 보내지 않은 내용이 있습니다. 로그아웃하면 <strong>이 휴대폰에서 삭제되며 되돌릴 수 없습니다.</strong></p>
   <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => { if (e.submitter?.value === 'ok') logout(); }}>
-    <Button type="submit" value="cancel" size="lg" autofocus>계속 작성</Button>
-    <Button type="submit" value="ok" size="lg" variant="outline">로그아웃</Button>
+    <Button type="submit" value="cancel" size="lg" autofocus>취소</Button>
+    <Button type="submit" value="ok" size="lg" variant="destructive">삭제하고 로그아웃</Button>
   </form>
 </dialog>

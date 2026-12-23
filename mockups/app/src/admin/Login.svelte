@@ -4,7 +4,7 @@
   import { Label } from '$lib/components/ui/label';
   let { onlogin } = $props();
   let role = $state('관리자');
-  const options = [['관리자', '평가 열람·검토, 설문, 공지, 내보내기'], ['운영자', '관리자의 일 + 계정 등록, 접속 코드 발급, 강제 보관, 확정·불인정 해제']];
+  const options = [['관리자', '평가 열람·검토, 설문, 공지, 내보내기'], ['운영자', '관리자의 일 + 계정 등록, 접속 코드 발급, 기기 로그아웃, 강제 보관, 확정·불인정 해제']];
 </script>
 
 <h1>관리자·운영자 로그인</h1>

@@ -50,7 +50,7 @@
 <form class="rule flex flex-col gap-3" aria-label="새 기수 만들기" onsubmit={create} oninput={() => (error = '')}>
   <h2 class="m-0 text-lg">새 기수 만들기</h2>
   <div class="fields">
-    <div class="field"><label for="c-name">이름 (필수)</label><Input id="c-name" name="name" required pattern=".*\S.*" autocomplete="off" /></div>
+    <div class="field"><label for="c-name">이름 (필수)</label><Input id="c-name" data-draft name="name" required pattern=".*\S.*" autocomplete="off" /></div>
     <div class="field"><label for="c-start">시작일 (필수)</label><Input id="c-start" name="start" type="date" required /></div>
     <div class="field"><label for="c-end">종료일 (필수)</label><Input id="c-end" name="end" type="date" required bind:ref={endInput} aria-describedby={error ? 'c-error' : undefined} /></div>
     <div class="field"><label for="c-copy">설문 복사해 올 기수</label><NativeSelect id="c-copy" name="copy">{#each cohorts as c}<option>{c.name}</option>{/each}</NativeSelect></div>

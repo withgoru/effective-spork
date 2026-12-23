@@ -8,7 +8,7 @@ export const inquiries = $state([
     { role: '평가자', at: '12-22 18:40', text: '사진을 골라도 화면에 나타나지 않습니다.' },
   ] },
 ]);
-// 보내기 전의 글. 화면을 옮기거나 로그아웃해도 남는다(시안이라 새로고침하면 사라짐).
+// 보내기 전의 글. 화면을 옮겨도 남고, 로그아웃하면 지운다(시안이라 새로고침해도 사라짐).
 export const drafts = $state({ title: '', body: '', replies: {} });
 export function add(who, role, title, text) {
   const id = `q${Date.now()}`;
