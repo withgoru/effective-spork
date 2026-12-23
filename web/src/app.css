@@ -107,6 +107,8 @@
 /* 승차권 모양 */
 .ticket { border: 1px solid var(--line); border-block-start: 0.5rem solid var(--brand); border-radius: 0.75rem; background: var(--surface); }
 .ticket-cut { border-block-start: 2px dashed var(--line); }
+/* iOS Safari의 날짜 입력칸은 고유 너비 때문에 좁은 화면에서 삐져나온다 */
+.field[type="datetime-local"] { min-inline-size: 0; appearance: none; }
 
 /* dialog 지침 */
 dialog:modal { overscroll-behavior: contain; }

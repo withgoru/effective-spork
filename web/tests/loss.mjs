@@ -132,6 +132,25 @@ test('새로고침해도 그대로', () => inContext(async (context) => {
   await assertBasics(page);
 }));
 
+test('승차권에 입력한 값이 새로고침해도 그대로', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  const field = (name) => page.locator(`#ticket\\:ticket-${name}`);
+  const texts = { inspectedAt: '2026-12-20T18:23', inspector: '홍길동', from: '강릉', to: '청량리', trainNumber: '0800' };
+  const selects = { route: '강릉선', trainType: 'KTX-이음' };
+  for (const [name, text] of Object.entries(texts)) await field(name).fill(text);
+  for (const [name, option] of Object.entries(selects)) await field(name).selectOption(option);
+  await page.getByLabel('예, 시발역에서 탔어요').check();
+  await page.getByLabel('아니요, 중간 역에서 내렸어요').check();
+  await saved(page);
+  await page.reload();
+  await page.locator('#end\\:opinion').waitFor();
+  for (const [name, text] of Object.entries({ ...texts, ...selects })) assert.equal(await field(name).inputValue(), text);
+  assert.ok(await page.getByLabel('예, 시발역에서 탔어요').isChecked());
+  assert.ok(await page.getByLabel('아니요, 중간 역에서 내렸어요').isChecked());
+  assert.deepEqual(valueOf(await stored(page), 'ticket'), [{ ...texts, ...selects, boardedAtOrigin: true, alightedAtTerminus: false }]);
+}));
+
 test("'저장됨'이 보이자마자 페이지를 닫아도 그대로", () => inContext(async (context) => {
   const page = await openApp(context);
   await fillBasics(page);
