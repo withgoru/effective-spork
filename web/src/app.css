@@ -11,8 +11,8 @@
   --brand: light-dark(#005bac, #8cc4ff);
   --on-brand: light-dark(#ffffff, #00264a);
   --brand-sky: #00b2e3;
-  --page: light-dark(#eef0f2, #121416);
-  --surface: light-dark(#ffffff, #1c1f23);
+  --page: light-dark(#ffffff, #121416);
+  --surface: light-dark(#ffffff, #121416);
   --silver: light-dark(#d9dcdf, #33383d);
   --ink: light-dark(#16191c, #eef0f2);
   --ink-soft: light-dark(#4a4e53, #c3c7cc);
@@ -89,20 +89,29 @@
 .choice input { inline-size: 1.4rem; block-size: 1.4rem; flex: none; }
 .choice:has(:checked) { border: 3px solid var(--brand); padding: calc(0.5rem - 2px) calc(0.75rem - 2px); font-weight: 700; }
 
-/* slider 지침: 트랙·손잡이 직접 지정. WebKit과 Firefox 규칙은 따로 쓴다. */
-.rating-slider { --thumb: 2.25rem; --track: 0.75rem; appearance: none; inline-size: 100%; block-size: 3rem; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: pan-y pinch-zoom; }
-.rating-slider::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: linear-gradient(to right, var(--brand) var(--slider-progress), var(--line) var(--slider-progress)); }
-.rating-slider::-webkit-slider-thumb { appearance: none; inline-size: var(--thumb); block-size: var(--thumb); margin-block-start: calc((var(--track) - var(--thumb)) / 2); border: 3px solid var(--surface); border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 1px var(--line); }
-.rating-slider::-moz-range-track { block-size: var(--track); border-radius: 999px; background: var(--line); }
+/* 평가 문항(미니멀): 상자 없이 가는 구분선 하나, 강조색은 고른 값에만 쓴다. */
+.rating { display: flex; min-inline-size: 0; flex-direction: column; margin: 0; padding: 1.5rem 0 1rem; border: 0; border-block-start: 1px solid var(--silver); }
+.rating legend { float: left; inline-size: 100%; padding: 0; font-size: var(--text-lg); font-weight: 600; }
+.rating-hint { margin: 0; font-size: var(--text-sm); color: var(--ink-soft); }
+/* slider 지침: 트랙·손잡이 직접 지정. WebKit과 Firefox 규칙은 따로 쓴다. 트랙 대비는 3:1 이상. */
+.rating-slider { --thumb: 1.75rem; --track: 0.25rem; --rail: light-dark(#85898e, #71777d); appearance: none; inline-size: 100%; block-size: 3rem; margin: 0.5rem 0 0; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: pan-y pinch-zoom; }
+.rating-slider::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: linear-gradient(to right, var(--brand) var(--slider-progress), var(--rail) var(--slider-progress)); }
+.rating-slider::-webkit-slider-thumb { appearance: none; inline-size: var(--thumb); block-size: var(--thumb); margin-block-start: calc((var(--track) - var(--thumb)) / 2); border: 0; border-radius: 50%; background: var(--brand); }
+.rating-slider::-moz-range-track { block-size: var(--track); border-radius: 999px; background: var(--rail); }
 .rating-slider::-moz-range-progress { block-size: var(--track); border-radius: 999px; background: var(--brand); }
-.rating-slider::-moz-range-thumb { box-sizing: border-box; inline-size: var(--thumb); block-size: var(--thumb); border: 3px solid var(--surface); border-radius: 50%; background: var(--brand); }
-.rating-slider.unset::-webkit-slider-thumb { background: var(--surface); border: 3px dashed var(--line); }
-.rating-slider.unset::-moz-range-thumb { background: var(--surface); border: 3px dashed var(--line); }
-.rating-slider:disabled { opacity: 0.4; cursor: default; }
-.scale-label { min-block-size: 3rem; min-inline-size: 0; padding: 0.25rem 0; border: 1px solid transparent; border-radius: 0.5rem; background: transparent; color: var(--ink); font-size: var(--text-sm); }
-.scale-label[aria-pressed="true"] { border: 3px solid var(--brand); font-weight: 700; }
-.scale-label:disabled { color: var(--ink-soft); cursor: default; }
-@media (forced-colors: active) { .rating-slider { appearance: auto; } .scale-label[aria-pressed="true"] { border-color: Highlight; } }
+.rating-slider::-moz-range-thumb { inline-size: var(--thumb); block-size: var(--thumb); border: 0; border-radius: 50%; background: var(--brand); }
+.rating-slider.unset::-webkit-slider-thumb { box-sizing: border-box; background: var(--surface); border: 2px solid var(--rail); }
+.rating-slider.unset::-moz-range-thumb { box-sizing: border-box; background: var(--surface); border: 2px solid var(--rail); }
+.rating-slider:disabled { opacity: 0.35; cursor: default; }
+.scale-label { min-block-size: 3rem; min-inline-size: 0; padding: 0.25rem 0; border: 0; background: transparent; color: var(--ink-soft); font-size: var(--text-sm); }
+.scale-label span { display: inline-block; padding-block-end: 0.125rem; border-block-end: 3px solid transparent; }
+.scale-label[aria-pressed="true"] { color: var(--brand); font-weight: 700; }
+.scale-label[aria-pressed="true"] span { border-block-end-color: var(--brand); }
+.scale-label:disabled { opacity: 0.5; cursor: default; }
+.rating-skip { display: flex; align-items: center; gap: 0.625rem; min-block-size: 3rem; align-self: flex-start; color: var(--ink-soft); }
+.rating-skip input { inline-size: 1.35rem; block-size: 1.35rem; margin: 0; }
+.rating-skip:has(:checked) { color: var(--ink); font-weight: 700; }
+@media (forced-colors: active) { .rating-slider { appearance: auto; } .scale-label[aria-pressed="true"] span { border-block-end-color: Highlight; } }
 
 /* 승차권 모양 */
 .ticket { border: 1px solid var(--line); border-block-start: 0.5rem solid var(--brand); border-radius: 0.75rem; background: var(--surface); }
