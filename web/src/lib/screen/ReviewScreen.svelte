@@ -7,12 +7,20 @@
   import { slot, type Survey } from '../survey/schema';
   import { listPhotos, loadAnswers, type Photo } from '../storage/db';
   import { status } from '../storage/status.svelte';
+  import { parseKey } from './writes';
 
   type Props = { evaluationId: string; survey: Survey; onfix: (stageId: string, questionId: string) => void; onback: () => void };
   let { evaluationId, survey, onfix, onback }: Props = $props();
 
   let stored = $state.raw<{ answers: Record<string, unknown>; photos: Photo[] }>();
   let error = $state('');
+  const failed = $derived(
+    new Set(
+      Object.keys(status.failures)
+        .map(parseKey)
+        .flatMap((t) => (t.kind !== 'other' && t.evaluationId === evaluationId ? [slot(t.stageId, t.questionId)] : []))
+    )
+  );
 
   onMount(() => {
     const subscription = liveQuery(() => Promise.all([loadAnswers(evaluationId), listPhotos(evaluationId)])).subscribe({
@@ -30,7 +38,7 @@
 <h1 class="m-0">{survey.title}</h1>
 {#if error}<p class="m-0 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. ({error})</p>{/if}
 {#if stored}
-  <Review {survey} answers={stored.answers} photos={stored.photos} {onfix} unsaved={status.error ? 'failed' : status.pending ? 'pending' : undefined} />
+  <Review {survey} answers={stored.answers} photos={stored.photos} {onfix} {failed} unsaved={status.error ? 'failed' : status.pending ? 'pending' : undefined} />
 {:else if !error}
   <p class="m-0" role="status">불러오는 중…</p>
 {/if}

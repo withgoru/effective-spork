@@ -681,3 +681,47 @@ test('검수: 저장된 값을 보여주고, 저장에 실패한 동안에는 �
   await dialog.getByRole('button', { name: '검수 완료', exact: true }).click();
   await page.locator('main p:focus', { hasText: '검수를 마쳤습니다' }).waitFor();
 }));
+
+test('선택 전 슬라이더의 첫 방향키는 보통, 그다음은 한 단계씩', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '운행 중');
+  const slider = page.locator('#during\\:during-inquiry');
+  await slider.press('ArrowRight');
+  assert.equal(await slider.getAttribute('aria-valuetext'), '보통');
+  await slider.press('ArrowRight');
+  assert.equal(await slider.getAttribute('aria-valuetext'), '우수');
+}));
+
+test('검수: 저장에 실패한 필수 답은 저장하지 못함으로 표시한다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '운행 중');
+  await breakWrites(page, 'answers', 'put');
+  await rate(page, 'during-inquiry', '우수');
+  await assertWarning(page);
+  await toReview(page);
+  await page.getByRole('button', { name: /고객 문의사항.*저장하지 못함/ }).waitFor();
+  await page.getByText('저장하지 못한 필수 항목 1개').waitFor();
+}));
+
+test('검수에서 돌아오다 읽기에 실패하면 다시 불러올 수 있다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await toReview(page);
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (...args) {
+      if (this.name === 'evaluations') throw new DOMException('test', 'UnknownError');
+      return original.apply(this, args);
+    };
+    window.restoreReads = () => (IDBObjectStore.prototype.get = original);
+  });
+  await page.goBack();
+  const again = page.getByRole('button', { name: '다시 불러오기' });
+  await again.waitFor();
+  assert.equal(await page.getByText('불러오는 중…').count(), 0);
+  await page.evaluate(() => window.restoreReads());
+  await again.click();
+  await page.locator('main [data-review]:focus').waitFor();
+}));
