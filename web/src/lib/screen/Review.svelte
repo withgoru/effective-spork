@@ -18,10 +18,14 @@
     oncomplete?: () => void;
     /** 저장이 끝나지 않았거나(pending) 실패했으면(failed) 검수를 마칠 수 없다 */
     unsaved?: 'pending' | 'failed';
+    /** 저장에 실패한 문항의 slot(stageId, questionId) */
+    failed?: ReadonlySet<string>;
   };
-  let { survey, answers, photos, onfix, oncomplete, unsaved }: Props = $props();
+  let { survey, answers, photos, onfix, oncomplete, unsaved, failed = new Set() }: Props = $props();
 
   const missing = $derived(missingItems(survey, answers, photos));
+  // 입력했지만 저장하지 못한 것은 안 적은 것과 구분한다
+  const lost = $derived(missing.filter((m) => failed.has(slot(m.stageId, m.questionId))).length);
   const stages = $derived(missing.length ? [] : summarize(survey, answers, photos));
 
   const uid = $props.id();
@@ -45,7 +49,8 @@
   <h2 id="{uid}-title" class="m-0" tabindex="-1" {@attach start}>검수</h2>
 
   {#if missing.length}
-    <p class="m-0 font-bold">⚠ 빠진 필수 항목 {missing.length}개</p>
+    {#if lost}<p class="m-0 font-bold text-destructive">⚠ 저장하지 못한 필수 항목 {lost}개 · 위의 저장 경고에서 다시 저장해 주세요.</p>{/if}
+    {#if missing.length > lost}<p class="m-0 font-bold">⚠ 빠진 필수 항목 {missing.length - lost}개</p>{/if}
     <p class="m-0">항목을 누르면 그 자리로 갑니다.</p>
     <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
       {#each missing as item (slot(item.stageId, item.questionId))}
@@ -53,7 +58,8 @@
           <Button variant="outline" size="lg" class="w-full flex-col items-start gap-0 text-left" onclick={() => onfix(item.stageId, item.questionId)}>
             <span class="text-sm font-normal">{item.stageName}</span>
             <span>{item.label}</span>
-            {#if item.problem === 'reason'}<span class="text-sm font-normal">점검하지 못한 이유를 적어 주세요</span>{/if}
+            {#if failed.has(slot(item.stageId, item.questionId))}<span class="text-sm font-bold text-destructive">⚠ 저장하지 못함</span>
+            {:else if item.problem === 'reason'}<span class="text-sm font-normal">점검하지 못한 이유를 적어 주세요</span>{/if}
           </Button>
         </li>
       {/each}

@@ -22,6 +22,8 @@
   let slow = $state(false);
   let dbError = $state('');
   let readError = $state('');
+  /** 마지막으로 읽기에 실패한 열기를 다시 한다 */
+  let reopen: () => void;
   let busy = $state(false);
   let form = $state.raw<Form | null>(null);
   let drafts = $state.raw<Evaluation[]>([]);
@@ -73,6 +75,7 @@
         focusHeading();
       }
     } catch (e) {
+      reopen = () => open(evaluationId, { resume, question: asked, toReview });
       readError = message(e);
     } finally {
       busy = false;
@@ -186,7 +189,7 @@
   <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
     <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal">시험판</span></p>
     {#if status.error}
-      <Button variant="outline" class="border-2 border-destructive text-destructive" onclick={() => warning.reveal()}>⚠ 저장 안 됨 · 보기</Button>
+      <Button variant="outline" class="border-2 border-destructive text-destructive dark:bg-card" onclick={() => warning.reveal()}>⚠ 저장 안 됨 · 보기</Button>
     {:else if status.pending}
       <p class="m-0 text-sm">저장 중…</p>
     {:else if form && status.savedAt}
@@ -210,7 +213,13 @@
   {:else if form && reviewing}
     <ReviewScreen evaluationId={form.evaluationId} survey={form.survey} onfix={fix} onback={back} />
   {:else if form && form === reviewed}
-    <p class="m-0" role="status">불러오는 중…</p>
+    <!-- 검수에서 돌아와 다시 읽는 중. 그때의 낡은 답은 그리지 않는다 -->
+    {#if readError}
+      <Button size="lg" onclick={() => reopen()}>다시 불러오기</Button>
+      <Button size="lg" variant="outline" onclick={back}>← 처음으로</Button>
+    {:else}
+      <p class="m-0" role="status">불러오는 중…</p>
+    {/if}
   {:else if form}
     {#key form}
       <EvaluationForm {...form} onhome={back} onreview={review} />

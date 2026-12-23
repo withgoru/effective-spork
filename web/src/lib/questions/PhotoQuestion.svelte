@@ -18,6 +18,7 @@
   let busy = $state(false);
   let notice = $state('');
   let count: HTMLElement;
+  let picker: HTMLInputElement;
 
   async function pick(e: Event & { currentTarget: HTMLInputElement }) {
     const input = e.currentTarget;
@@ -82,8 +83,10 @@
 </script>
 
 <div class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-  <label class="font-bold" for={id}>{label} {#if required}<span class="text-sm font-normal text-muted-foreground">(필수)</span>{/if}</label>
-  <input class="field" {id} type="file" accept="image/*" multiple disabled={busy || photos.length >= MAX} aria-describedby="{id}-count" onchange={pick} />
+  <p class="m-0 font-bold" id="{id}-label">{label} {#if required}<span class="text-sm font-normal text-muted-foreground">(필수)</span>{/if}</p>
+  <!-- 파일 입력칸의 버튼 글자는 브라우저 언어를 따르므로 숨기고 한국어 버튼으로 연다 -->
+  <input {id} type="file" accept="image/*" multiple hidden bind:this={picker} onchange={pick} />
+  <Button size="lg" variant="outline" disabled={busy || photos.length >= MAX} aria-describedby="{id}-label {id}-count" onclick={() => picker.click()}>사진 고르기</Button>
   <p id="{id}-count" class="m-0" tabindex="-1" bind:this={count}>저장한 사진 {photos.length}장 (최대 {MAX}장)</p>
   <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
   <p class="m-0 font-bold text-destructive empty:sr-only" role="status">{notice}</p>
