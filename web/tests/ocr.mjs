@@ -46,6 +46,21 @@ try {
   await context.unroute('**/ocr/**');
   console.log('ok 내려받기 실패를 알리고 화면은 그대로');
 
+  const pickButton = page.getByRole('button', { name: '영수증 고르기' });
+  const focused = () => pickButton.evaluate((b) => b === document.activeElement);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), pickButton.click()]);
+  assert.equal(chooser.isMultiple(), false);
+  console.log('ok 한국어 버튼으로 파일을 고른다');
+
+  // 읽는 중에 그만두면 초점이 고르기 버튼으로 온다
+  await context.route('**/ocr/**', () => {});
+  await context.setOffline(false);
+  await pick();
+  await page.getByRole('button', { name: '그만두고 직접 적기' }).click();
+  assert.ok(await focused());
+  await context.unrouteAll({ behavior: 'ignoreErrors' });
+  console.log('ok 그만두기 뒤 초점 유지');
+
   await field('from').fill('용산');
   let began = Date.now();
   await pick();
@@ -53,15 +68,22 @@ try {
   console.log(`ok 첫 인식(내려받기 포함, localhost) ${((Date.now() - began) / 1000).toFixed(1)}초`);
   assert.equal(await field('from').inputValue(), '용산');
   assert.equal(await field('to').inputValue(), '', '확인 전에는 넣지 않는다');
+  await page.getByRole('definition').filter({ hasText: /^KTX$/ }).waitFor();
+  await page.getByRole('button', { name: '아니요, 직접 적을게요' }).click();
+  assert.ok(await focused());
+  await pick();
   await accept.click();
+  assert.ok(await focused());
   const values = {};
   for (const name of ['inspectedAt', 'from', 'to', 'trainType', 'trainNumber']) values[name] = await field(name).inputValue();
-  assert.deepEqual(values, { inspectedAt: '2026-03-07T05:13', from: '용산', to: '부산', trainType: 'KTX', trainNumber: '101' });
+  assert.deepEqual(values, { inspectedAt: '2026-11-14T10:00', from: '용산', to: '부산', trainType: 'KTX', trainNumber: '101' });
   console.log('ok 확인한 뒤 빈칸만 채우고 적어 둔 값은 그대로');
 
+  // 저장이 끝나기 전에 새로고침하면 방금 넣은 값을 잃을 수 있다
+  await page.locator('header').getByText('✓ 저장됨').waitFor();
   await context.setOffline(true);
   await page.reload();
-  await field('receipt').waitFor();
+  await pickButton.waitFor();
   assert.equal(await field('to').inputValue(), '부산');
   began = Date.now();
   await pick();
