@@ -93,6 +93,15 @@ it('lists drafts newest first without deleted ones', async () => {
   expect(await getEvaluation(second)).toBeUndefined();
 });
 
+it('never overwrites a stored survey definition', async () => {
+  const second = await createEvaluation({ ...survey, title: 'changed without a version bump' });
+  expect(await db.surveys.get([survey.id, survey.version])).toEqual(survey);
+  expect((await getEvaluation(second))!.surveyVersion).toBe(survey.version);
+  const next = { ...survey, version: survey.version + 1, title: 'next' };
+  await createEvaluation(next);
+  expect(await db.surveys.toArray()).toEqual([survey, next]);
+});
+
 it('remembers the open evaluation and counts loads', async () => {
   expect(await getOpen()).toBeNull();
   await setOpen(id);
