@@ -5,8 +5,10 @@
   import Detail from './Detail.svelte';
   import Export from './Export.svelte';
   import Notices from './Notices.svelte';
+  import Surveys from './Surveys.svelte';
+  import Editor from './Editor.svelte';
   import { ui, titles } from './data.svelte.js';
-  const screens = { dashboard: Dashboard, list: List, detail: Detail, export: Export, notices: Notices };
+  const screens = { dashboard: Dashboard, list: List, detail: Detail, export: Export, notices: Notices, surveys: Surveys, editor: Editor };
   function read() {
     const h = location.hash.slice(1);
     if (h && !(h in screens)) return;

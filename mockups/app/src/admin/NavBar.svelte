@@ -3,7 +3,7 @@
   import { Button } from '$lib/components/ui/button';
   import Icon from '$lib/components/app/Icon.svelte';
   import { ui } from './data.svelte.js';
-  const links = [['dashboard', 'home', '대시보드'], ['list', 'clipboard-check', '평가 목록'], ['export', 'download', '내보내기'], ['notices', 'megaphone', '공지']];
+  const links = [['dashboard', 'home', '대시보드'], ['list', 'clipboard-check', '평가 목록'], ['surveys', 'edit-pencil', '설문'], ['export', 'download', '내보내기'], ['notices', 'megaphone', '공지']];
   let header, row, menu;
 
   $effect(() => {
@@ -35,7 +35,7 @@
       <Button variant="outline" class="menu-button" popovertarget="site-menu" aria-controls="site-menu"><Icon name="menu" />메뉴</Button>
       <ul bind:this={menu} id="site-menu" class="site-menu list-none" popover="auto" role="list">
         {#each links as [id, icon, label]}
-          <li><a href="#{id}" aria-current={ui.screen === id || (id === 'list' && ui.screen === 'detail') ? 'page' : undefined} onclick={() => menu.matches('[popover]:popover-open') && menu.hidePopover()}><Icon name={icon} />{label}</a></li>
+          <li><a href="#{id}" aria-current={ui.screen === id || (id === 'list' && ui.screen === 'detail') || (id === 'surveys' && ui.screen === 'editor') ? 'page' : undefined} onclick={() => menu.matches('[popover]:popover-open') && menu.hidePopover()}><Icon name={icon} />{label}</a></li>
         {/each}
       </ul>
     </nav>

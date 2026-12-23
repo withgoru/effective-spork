@@ -35,6 +35,6 @@ export const evaluations = $state([...make('제8기', 46, [10, 11, 12]), ...make
 export const evaluatorsOf = (term) => [...new Set(evaluations.filter((e) => e.term === term).map((e) => e.who))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
 export const threads = $state({});
 export const ui = $state({ screen: 'dashboard', selected: '제8기-0', term: '제8기', status: '' });
-export const titles = { dashboard: '대시보드', list: '평가 목록', detail: '평가 검토', export: '내보내기', notices: '공지' };
+export const titles = { dashboard: '대시보드', list: '평가 목록', detail: '평가 검토', export: '내보내기', notices: '공지', surveys: '설문', editor: '설문 편집' };
 export function announce(message) { ui.status = ''; setTimeout(() => (ui.status = message), 100); }
 export function open(id) { ui.selected = id; location.hash = 'detail'; }
