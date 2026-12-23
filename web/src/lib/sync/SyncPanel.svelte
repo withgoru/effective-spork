@@ -23,7 +23,7 @@
     : link.error === 'local' ? '휴대폰 저장 공간을 읽지 못해 보내지 못했습니다. 앱을 닫았다가 다시 열어 주세요.'
     : snapshot.pending ? '휴대폰에 저장됨 · 곧 보냅니다.'
     : snapshot.problems.length ? '보내지 못한 것이 있습니다. 내용은 휴대폰에 남아 있습니다.'
-    : '전송 완료'
+    : '서버에 보관됨'
   );
   // 입력할 때마다 읽어 주지 않도록 끝난 상태만 알린다
   const announced = $derived(link.sending || (snapshot?.pending && !link.error) ? '' : text);

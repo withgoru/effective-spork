@@ -15,12 +15,12 @@
   import TestInfo from '../lib/screen/TestInfo.svelte';
   import { save, unsavedAnswers } from '../lib/screen/writes';
   import { when } from '../lib/screen/time';
-  import { link, sync } from '../lib/sync/state.svelte';
+  import { link, submissionOf, sync } from '../lib/sync/state.svelte';
 
   // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   let syncPanel = $state<{ reveal(): void }>();
-  const submitLabels = { queued: '제출 대기', done: '✓ 제출 완료', changed: '제출 후 수정됨', failed: '⚠ 제출하지 못함' };
+  const submitLabels = { none: '제출 전', queued: '제출 대기', done: '✓ 제출 완료', changed: '제출 후 수정됨', failed: '⚠ 제출하지 못함' };
 
   type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string };
 
@@ -42,6 +42,17 @@
   let reviewed = $state.raw<Form | null>(null);
   /** 검수에서 누른 빠진 문항 */
   let fixing = '';
+
+  /** 머리글의 전송 상태. 제출하지 않은 평가가 제출된 것처럼 보이면 안 되므로 제출 상태를 함께 말한다. */
+  function headerText(): string {
+    const local = !!sync.value?.pending || link.error === 'local';
+    const stored = local ? '휴대폰에 저장됨' : '서버에 보관됨';
+    if (!form) return local ? `✓ ${stored}` : stored;
+    const { state } = submissionOf(form.evaluationId);
+    // 휴대폰의 저장소를 읽지 못하면 마지막으로 읽은 '제출 완료'는 낡았을 수 있다
+    if (state === 'done') return link.error === 'local' ? stored : '✓ 제출 완료';
+    return `${state === 'failed' ? '⚠ ' : ''}${stored} · ${submitLabels[state].replace('⚠ ', '')}`;
+  }
 
   const message = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
   const focusHeading = () => document.querySelector<HTMLElement>('main h1[tabindex]')?.focus();
@@ -202,7 +213,7 @@
       {#if sync.value.problems.length || sync.value.conflicts.length}
         <Button variant="outline" class="border-2 border-destructive text-destructive dark:bg-card" onclick={() => syncPanel?.reveal()}>⚠ 전송 확인 필요 · 보기</Button>
       {:else}
-        <p class="m-0 text-sm">{sync.value.pending || link.error === 'local' ? '✓ 휴대폰에 저장됨' : '✓ 전송 완료'}</p>
+        <p class="m-0 text-sm">{headerText()}</p>
       {/if}
     {:else if form && status.savedAt}
       <p class="m-0 text-sm">✓ 저장됨 {status.savedAt}</p>
@@ -254,8 +265,7 @@
               <span>{when(draft.createdAt)}에 시작</span>
               <span class="text-sm font-normal">이어서 작성 · 마지막 수정 {when(draft.updatedAt)}</span>
               {#if __SYNC__}
-                {const state = $derived(sync.value?.submissions.get(draft.id)?.state)}
-                {#if state && state !== 'none'}<span class="text-sm">{submitLabels[state]}</span>{/if}
+                <span class="text-sm">{submitLabels[submissionOf(draft.id).state]}</span>
               {/if}
             </Button>
           </li>
