@@ -1,0 +1,89 @@
+<script lang="ts">
+  // 검수: 빠진 필수 항목을 보여 주거나, 모두 채웠으면 답을 요약한다. 저장 방식은 모른다.
+  import { tick } from 'svelte';
+  import { Button } from '../ui/button';
+  import { slot, type Survey } from '../survey/schema';
+  import { missingItems } from '../survey/stages';
+  import { summarize } from '../survey/summary';
+
+  type Props = {
+    survey: Survey;
+    /** slot(stageId, questionId) → 값 */
+    answers: Record<string, unknown>;
+    /** 지우지 않은 사진 */
+    photos: readonly { stageId?: string; questionId: string }[];
+    /** 빠진 문항으로 간다. stageId는 인스턴스 ID다. */
+    onfix: (stageId: string, questionId: string) => void;
+    /** 확인창에서 검수 완료를 골랐다 */
+    oncomplete?: () => void;
+  };
+  let { survey, answers, photos, onfix, oncomplete }: Props = $props();
+
+  const missing = $derived(missingItems(survey, answers, photos));
+  const stages = $derived(missing.length ? [] : summarize(survey, answers, photos));
+
+  const uid = $props.id();
+  let dialog: HTMLDialogElement;
+  let status = $state<HTMLElement>();
+  let done = $state(false);
+
+  // 화면이 바뀌었음을 알리도록 제목에서 시작한다
+  const start = (heading: HTMLElement) => heading.focus();
+
+  async function closed() {
+    if (dialog.returnValue !== 'done') return;
+    done = true;
+    await tick();
+    status?.focus(); // 누른 버튼이 사라지므로 결과 문장으로 옮긴다
+    oncomplete?.();
+  }
+</script>
+
+<section class="flex flex-col gap-4" aria-labelledby="{uid}-title">
+  <h2 id="{uid}-title" class="m-0" tabindex="-1" {@attach start}>검수</h2>
+
+  {#if missing.length}
+    <p class="m-0 font-bold">⚠ 빠진 필수 항목 {missing.length}개</p>
+    <p class="m-0">항목을 누르면 그 자리로 갑니다.</p>
+    <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+      {#each missing as item (slot(item.stageId, item.questionId))}
+        <li>
+          <Button variant="outline" size="lg" class="w-full flex-col items-start gap-0 text-left" onclick={() => onfix(item.stageId, item.questionId)}>
+            <span class="text-sm font-normal">{item.stageName}</span>
+            <span>{item.label}</span>
+            {#if item.problem === 'reason'}<span class="text-sm font-normal">점검하지 못한 이유를 적어 주세요</span>{/if}
+          </Button>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="m-0 font-bold">✓ 필수 항목을 모두 채웠습니다. 아래 내용을 확인해 주세요.</p>
+    {#each stages as stage (stage.id)}
+      <div class="rounded-xl border border-border bg-card p-4">
+        <h3 class="m-0">{stage.name}</h3>
+        <dl class="m-0">
+          {#each stage.rows as row (row.key)}
+            <dt class="mt-3 text-muted-foreground">{row.label}</dt>
+            <dd class="m-0 font-bold whitespace-pre-wrap">{row.text}</dd>
+          {/each}
+        </dl>
+      </div>
+    {/each}
+    {#if done}
+      <p class="m-0 rounded-xl border-4 border-primary p-4 font-bold" tabindex="-1" bind:this={status}>✓ 검수를 마쳤습니다 (시험판). 서버로 보낸 것은 없습니다.</p>
+    {:else}
+      <Button size="lg" aria-haspopup="dialog" onclick={() => ((dialog.returnValue = ''), dialog.showModal())}>검수 완료(시험판)</Button>
+    {/if}
+  {/if}
+</section>
+
+<dialog bind:this={dialog} onclose={closed} aria-labelledby="{uid}-confirm-title" aria-describedby="{uid}-confirm-text"
+  class="m-auto w-[min(22rem,calc(100%-2rem))] rounded-xl border border-border bg-card p-4 text-foreground">
+  <h1 id="{uid}-confirm-title" class="mt-0 text-xl">검수를 마칠까요?</h1>
+  <p id="{uid}-confirm-text">시험판이라 <strong>어떤 서버로도 보내지 않습니다</strong>. 내용은 이 기기에만 남습니다.</p>
+  <form method="dialog" class="flex flex-col gap-3">
+    <Button type="submit" size="lg" value="done">검수 완료</Button>
+    <!-- svelte-ignore a11y_autofocus (dialog 지침: 안전한 쪽에 초점) -->
+    <Button type="submit" size="lg" variant="outline" value="back" autofocus>더 확인하기</Button>
+  </form>
+</dialog>
