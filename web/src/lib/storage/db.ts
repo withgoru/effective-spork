@@ -40,10 +40,14 @@ async function touch(evaluationId: string, now: number, lastQuestion: string): P
   await db.evaluations.put({ ...evaluation, updatedAt: now, lastQuestion });
 }
 
+/**
+ * 저장해 둔 id+version 정의는 작성 중인 평가가 가리키므로 덮어쓰지 않는다. 버전을 올리지 않고
+ * 내용만 바꾸면 새 평가도 저장된 정의를 따른다. 바꾼 문항을 쓰려면 version을 올려야 한다.
+ */
 export function createEvaluation(survey: Survey): Promise<string> {
   const id = crypto.randomUUID(), now = Date.now();
   const write = db.transaction('rw', db.surveys, db.evaluations, async () => {
-    await db.surveys.put(survey);
+    if (!(await db.surveys.get([survey.id, survey.version]))) await db.surveys.add(survey);
     await db.evaluations.add({ id, surveyId: survey.id, surveyVersion: survey.version, createdAt: now, updatedAt: now, deleted: 0 });
     return id;
   });
