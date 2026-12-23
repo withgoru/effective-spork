@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
-  import { survey } from '../survey/schema';
-  import { listPhotos, type Evaluation } from '../storage/db';
+  import { stageFor, type Survey } from '../survey/schema';
+  import { getSurvey, listPhotos, type Evaluation } from '../storage/db';
   import { status } from '../storage/status.svelte';
   import { discard, parseKey, retry } from './writes';
   import { when } from './time';
@@ -10,7 +10,7 @@
   type Props = {
     drafts: Evaluation[];
     /** 저장 못 한 입력을 버렸다. 화면을 저장된 내용으로 되돌려야 한다. */
-    ondiscard: (evaluationId?: string, questionId?: string) => void;
+    ondiscard: (evaluationId?: string, stageId?: string, questionId?: string) => void;
   };
   let { drafts, ondiscard }: Props = $props();
 
@@ -19,11 +19,21 @@
   let asking = $state('');
   let notice = $state('');
 
-  const questions = survey.stages.flatMap((s) => s.questions);
+  // 평가 ID → 그 평가를 만들 때 저장해 둔 문항 정의
+  let definitions = $state.raw(new Map<string, Survey>());
+  $effect(() => {
+    if (!status.error) return;
+    Promise.all(drafts.map(async (d) => [d.id, await getSurvey(d.surveyId, d.surveyVersion)] as const)).then(
+      (all) => (definitions = new Map(all.filter((e): e is [string, Survey] => !!e[1]))),
+      () => {} // 못 읽으면 문항 ID를 보여준다
+    );
+  });
   function describe(key: string): string {
     const target = parseKey(key);
     if (target.kind === 'other') return target.name;
-    const label = questions.find((q) => q.id === target.questionId)?.label ?? target.questionId;
+    const stage = definitions.get(target.evaluationId)?.stages.find((s) => s.id === target.stageId);
+    const question = stage?.questions.find((q) => q.id === target.questionId);
+    const label = stage && question ? `${stage.name} · ${question.label}` : target.questionId;
     const started = drafts.find((d) => d.id === target.evaluationId)?.createdAt;
     return `${label}${target.fileName ? ` – 사진 ${target.fileName}` : ''}${started ? ` (${when(started)}에 시작한 평가)` : ''}`;
   }
@@ -33,7 +43,10 @@
     const target = parseKey(key);
     // 실패한 뒤에 다른 사진으로 채웠다면 다시 저장해도 5장을 넘기지 않는다
     if (target.kind === 'photo') {
-      const count = await listPhotos(target.evaluationId).then((all) => all.filter((p) => p.questionId === target.questionId).length, () => 0);
+      const definition = definitions.get(target.evaluationId);
+      const here = (p: { stageId?: string; questionId: string }) =>
+        p.questionId === target.questionId && (definition ? stageFor(definition, p.questionId, p.stageId) : (p.stageId ?? target.stageId)) === target.stageId;
+      const count = await listPhotos(target.evaluationId).then((all) => all.filter(here).length, () => 0);
       if (count >= 5) return void (notice = '이미 사진이 5장입니다. 저장한 사진을 지우거나 이 사진을 버려 주세요.');
     }
     if (!(await retry(key))) notice = '다시 저장하지 못했습니다.';
@@ -55,7 +68,7 @@
     notice = '';
     await tick();
     if (target.kind === 'other') section?.focus();
-    else ondiscard(target.evaluationId, target.questionId);
+    else ondiscard(target.evaluationId, target.stageId, target.questionId);
   }
   /** 머리글의 버튼에서 부른다 */
   export function reveal() {

@@ -6,7 +6,7 @@
   import RatingQuestion from '../questions/RatingQuestion.svelte';
   import LongQuestion from '../questions/LongQuestion.svelte';
   import PhotoQuestion from '../questions/PhotoQuestion.svelte';
-  import type { Rating, Survey } from '../survey/schema';
+  import { slot, stageFor, type Rating, type Survey } from '../survey/schema';
   import { addPhoto, getPhotoBlob, listPhotos, removePhoto, saveAnswer, type Photo } from '../storage/db';
   import { save } from './writes';
 
@@ -28,15 +28,15 @@
   });
 
   function change(stageId: string, questionId: string, value: unknown) {
-    values[questionId] = value;
+    values[slot(stageId, questionId)] = value;
     // 입력마다 바로 쓴다. 지연 저장이나 앱 종료 이벤트에 기대지 않는다.
     save(() => saveAnswer(evaluationId, stageId, questionId, value), value);
   }
-  async function add(questionId: string, file: File) {
+  async function add(stageId: string, questionId: string, file: File) {
     adding++;
     try {
       // track은 실패해도 던지지 않으므로, 사진 부품이 알 수 있게 여기서 던진다
-      if (!(await save(() => addPhoto(evaluationId, questionId, file))).ok) throw new Error('photo not saved');
+      if (!(await save(() => addPhoto(evaluationId, stageId, questionId, file))).ok) throw new Error('photo not saved');
       // 목록에 새 사진이 보인 뒤에 끝낸다. 읽기 실패는 저장 실패가 아니다.
       await listPhotos(evaluationId).then((list) => (photos = list), (e) => (photoError = String(e)));
     } finally {
@@ -54,14 +54,15 @@
 {#each survey.stages as stage (stage.id)}
   <h2 class="m-0">{stage.name}</h2>
   {#each stage.questions as q (q.id)}
-    <div id="q-{q.id}" class="rounded-xl" role="group" aria-label={q.label} tabindex="-1">
+    {const key = $derived(slot(stage.id, q.id))}
+    <div id="q-{key}" class="rounded-xl" role="group" aria-label={q.label} tabindex="-1">
       {#if q.type === 'rating'}
-        <RatingQuestion id={q.id} label={q.label} required={q.required} value={values[q.id] as Rating | undefined} onchange={(v) => change(stage.id, q.id, v)} />
+        <RatingQuestion id={key} label={q.label} required={q.required} value={values[key] as Rating | undefined} onchange={(v) => change(stage.id, q.id, v)} />
       {:else if q.type === 'long'}
-        <LongQuestion id={q.id} label={q.label} required={q.required} value={values[q.id] as string | undefined} onchange={(v) => change(stage.id, q.id, v)} />
+        <LongQuestion id={key} label={q.label} required={q.required} value={values[key] as string | undefined} onchange={(v) => change(stage.id, q.id, v)} />
       {:else}
-        <PhotoQuestion id={q.id} label={q.label} required={q.required} photos={photos.filter((p) => p.questionId === q.id)} load={getPhotoBlob}
-          onadd={(file) => add(q.id, file)} onremove={(id) => save(() => removePhoto(id))} />
+        <PhotoQuestion id={key} label={q.label} required={q.required} photos={photos.filter((p) => p.questionId === q.id && stageFor(survey, q.id, p.stageId) === stage.id)} load={getPhotoBlob}
+          onadd={(file) => add(stage.id, q.id, file)} onremove={(id) => save(() => removePhoto(id))} />
       {/if}
     </div>
   {/each}

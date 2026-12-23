@@ -3,6 +3,7 @@
  * 아직 저장이 끝나지 않은 입력은 다시 저장하거나 화면에 되살릴 수 있게 메모리에 남긴다.
  */
 import { writeKeys } from '../storage/keys';
+import { slot } from '../survey/schema';
 import { dismiss, track } from '../storage/status.svelte';
 
 type Entry = { write: () => Promise<unknown>; value?: unknown };
@@ -30,7 +31,7 @@ export function discard(key: string): void {
 }
 
 export type Target =
-  | { kind: 'answer' | 'photo'; evaluationId: string; questionId: string; fileName?: string }
+  | { kind: 'answer' | 'photo'; evaluationId: string; stageId: string; questionId: string; fileName?: string }
   | { kind: 'other'; name: string };
 
 /** 저장 모듈의 키를 사람에게 설명할 수 있는 형태로 푼다. */
@@ -38,12 +39,12 @@ export function parseKey(key: string): Target {
   const colon = key.indexOf(':');
   const kind = colon < 0 ? key : key.slice(0, colon);
   if (kind === 'answer') {
-    const [evaluationId, , questionId] = JSON.parse(key.slice(colon + 1));
-    return { kind, evaluationId, questionId };
+    const [evaluationId, stageId, questionId] = JSON.parse(key.slice(colon + 1));
+    return { kind, evaluationId, stageId, questionId };
   }
   if (kind === 'photo') {
-    const [evaluationId, questionId, fileName] = JSON.parse(key.slice(colon + 1));
-    return { kind, evaluationId, questionId, fileName };
+    const [evaluationId, stageId, questionId, fileName] = JSON.parse(key.slice(colon + 1));
+    return { kind, evaluationId, stageId, questionId, fileName };
   }
   const names: Record<string, string> = { create: '새 평가 만들기', 'remove-photo': '사진 삭제', open: '마지막으로 보던 화면 기록', loads: '앱을 새로 연 횟수' };
   return { kind: 'other', name: names[kind] ?? '저장 작업' };
@@ -54,7 +55,7 @@ export function unsavedAnswers(evaluationId: string): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const [key, entry] of unsaved) {
     const target = parseKey(key);
-    if (target.kind === 'answer' && target.evaluationId === evaluationId) values[target.questionId] = entry.value;
+    if (target.kind === 'answer' && target.evaluationId === evaluationId) values[slot(target.stageId, target.questionId)] = entry.value;
   }
   return values;
 }
