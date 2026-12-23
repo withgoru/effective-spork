@@ -1,0 +1,429 @@
+// 유실 방지 확인. 빌드한 앱을 /effective-spork/ 아래에서 내주고 데스크톱 headless Chromium으로 시험한다.
+// 실행: npm run test:e2e
+// 확인하지 않는 것: 휴대폰의 앱 강제 종료·메모리 회수, 전원 차단, iOS Safari, 실제 한글 키보드.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { buildVersions, serve } from './serve.mjs';
+
+const tmp = mkdtempSync(join(tmpdir(), 'loss-'));
+let server, browser;
+const profiles = [];
+
+before(async () => {
+  buildVersions(tmp);
+  server = await serve(join(tmp, 'v1'));
+  browser = await chromium.launch();
+});
+after(async () => {
+  for (const context of profiles) await context.close().catch(() => {});
+  await browser?.close();
+  await server?.stop();
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+/** 화면 스크립트 오류는 모든 시험에서 실패로 본다. */
+const errors = [];
+async function openApp(context) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${server.base}/`);
+  // 사진 삭제 확인창에도 h1이 있어 보이는 것만 기다린다
+  await page.locator('main h1:visible').waitFor();
+  return page;
+}
+/** 저장 공간이 비어 있는 새 context에서 시험 하나를 돌린다. */
+async function inContext(run) {
+  server.setRoot(join(tmp, 'v1'));
+  errors.length = 0;
+  const context = await browser.newContext();
+  try {
+    await run(context);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+/** 디스크에 남는 프로필. 브라우저를 닫거나 죽인 뒤 다시 열 수 있다. */
+async function launchProfile(dir) {
+  const context = await chromium.launchPersistentContext(dir);
+  profiles.push(context);
+  return context;
+}
+
+const savedMark = (page) => page.locator('header').getByText('✓ 저장됨');
+const saved = (page) => savedMark(page).waitFor();
+const start = async (page) => {
+  await page.getByRole('button', { name: '새 평가 시작' }).click();
+  await page.locator('#end\\:opinion').waitFor();
+};
+const home = async (page) => {
+  await page.getByRole('button', { name: '← 처음으로' }).click();
+  await page.getByRole('button', { name: '새 평가 시작' }).waitFor();
+};
+const rate = (page, question, label) => page.locator(`#q-before\\:${question}`).getByRole('button', { name: label, exact: true }).click();
+
+/** IndexedDB에 실제로 남은 내용. 화면이 아니라 저장소를 직접 읽는다. */
+const stored = (page) => page.evaluate(async () => {
+  const request = (r) => new Promise((resolve, reject) => ((r.onsuccess = () => resolve(r.result)), (r.onerror = () => reject(r.error))));
+  const idb = await request(indexedDB.open('ktx-monitoring'));
+  const all = (name) => request(idb.transaction(name).objectStore(name).getAll());
+  const [evaluations, answers, photos, files] = await Promise.all(['evaluations', 'answers', 'photos', 'files'].map(all));
+  idb.close();
+  const hash = async (data) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return {
+    evaluations: evaluations.filter((e) => !e.deleted).map((e) => e.id).sort(),
+    answers: answers.map((a) => ({ evaluationId: a.evaluationId, questionId: a.questionId, value: a.value })).sort((a, b) => (a.evaluationId + a.questionId).localeCompare(b.evaluationId + b.questionId)),
+    photos: await Promise.all(photos.filter((p) => !p.deleted).map(async (p) => {
+      const file = files.find((f) => f.id === p.id);
+      return { evaluationId: p.evaluationId, name: p.name, size: p.size, sha: file ? await hash(file.data) : null };
+    })).then((list) => list.sort((a, b) => a.name.localeCompare(b.name)))
+  };
+});
+const valueOf = (data, questionId) => data.answers.filter((a) => a.questionId === questionId).map((a) => a.value);
+
+const NOTE = '출발 전 안내 방송이 또렷했고, 승무원이 먼저 인사했습니다.\n둘째 줄: 뷁 쀍 힣 — "따옴표" & <태그> 😀';
+const OPINION = '의견 없음';
+const UNIFORM = { score: 4, notApplicable: false, reason: '' };
+
+async function fillBasics(page) {
+  await start(page);
+  await rate(page, 'before-uniform', '우수');
+  await page.locator('#before\\:before-note').fill(NOTE);
+  await page.locator('#end\\:opinion').fill(OPINION);
+  await saved(page);
+}
+/** 다시 연 화면과 저장소 양쪽에서 fillBasics의 내용이 그대로인지 본다. */
+async function assertBasics(page) {
+  await page.locator('#end\\:opinion').waitFor();
+  assert.equal(await page.locator('#before\\:before-note').inputValue(), NOTE);
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), OPINION);
+  assert.equal(await page.locator('#before\\:before-uniform').getAttribute('aria-valuetext'), '우수');
+  const data = await stored(page);
+  assert.equal(data.evaluations.length, 1);
+  assert.equal(data.answers.length, 3);
+  assert.deepEqual(valueOf(data, 'before-note'), [NOTE]);
+  assert.deepEqual(valueOf(data, 'opinion'), [OPINION]);
+  assert.deepEqual(valueOf(data, 'before-uniform'), [UNIFORM]);
+}
+
+test('새로고침해도 그대로', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await fillBasics(page);
+  await page.reload();
+  await assertBasics(page);
+}));
+
+test("'저장됨'이 보이자마자 페이지를 닫아도 그대로", () => inContext(async (context) => {
+  const page = await openApp(context);
+  await fillBasics(page);
+  await page.close(); // beforeunload 없이 닫는다
+  await assertBasics(await openApp(context));
+}));
+
+test('렌더러가 죽고 context를 닫은 뒤 같은 프로필로 다시 열어도 그대로', async () => {
+  server.setRoot(join(tmp, 'v1'));
+  const dir = join(tmp, 'profile-crash');
+  let context = await launchProfile(dir);
+  let page = await openApp(context);
+  await fillBasics(page);
+  const crashed = page.waitForEvent('crash');
+  const session = await context.newCDPSession(page);
+  session.send('Page.crash').catch(() => {}); // 죽은 렌더러는 응답하지 않는다
+  await crashed;
+  await context.close();
+  context = await launchProfile(dir);
+  await assertBasics(await openApp(context));
+  await context.close();
+});
+
+/** 명령줄에 이 프로필이 있는 브라우저 프로세스(Linux). 이 시험이 띄운 것만 걸린다. */
+const processesOf = (dir) => readdirSync('/proc').filter((pid) => {
+  if (!/^\d+$/.test(pid)) return false;
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(dir);
+  } catch {
+    return false;
+  }
+}).map(Number);
+
+test("'저장됨' 직후 브라우저 프로세스를 SIGKILL해도 그대로", { skip: process.platform !== 'linux' }, async () => {
+  server.setRoot(join(tmp, 'v1'));
+  const dir = join(tmp, 'profile-kill');
+  let context = await launchProfile(dir);
+  await fillBasics(await openApp(context));
+  const closed = new Promise((r) => context.once('close', r));
+  const pids = processesOf(dir);
+  assert.ok(pids.length, '브라우저 프로세스를 찾지 못함');
+  for (const pid of pids) try { process.kill(pid, 'SIGKILL'); } catch {}
+  await closed;
+  context = await launchProfile(dir);
+  await assertBasics(await openApp(context));
+  await context.close();
+});
+
+test('서버 없이 오프라인으로 다시 실행해 읽고 더 쓴 내용도 남는다', async () => {
+  server.setRoot(join(tmp, 'v1'));
+  const dir = join(tmp, 'profile-offline');
+  let context = await launchProfile(dir);
+  let page = await openApp(context);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await fillBasics(page);
+  await context.close();
+
+  await server.stop();
+  try {
+    const relaunch = async () => {
+      context = await launchProfile(dir);
+      await context.setOffline(true);
+      return openApp(context);
+    };
+    page = await relaunch();
+    await assertBasics(page);
+    await page.locator('#end\\:opinion').fill('오프라인에서 고친 의견');
+    await saved(page);
+    await context.close();
+    page = await relaunch();
+    assert.equal(await page.locator('#end\\:opinion').inputValue(), '오프라인에서 고친 의견');
+    assert.equal(await page.locator('#before\\:before-note').inputValue(), NOTE);
+    assert.deepEqual(valueOf(await stored(page), 'opinion'), ['오프라인에서 고친 의견']);
+    await context.close();
+  } finally {
+    await server.start();
+  }
+});
+
+test('한 글자씩 친 한글 긴 글과 조합 중인 글자가 그대로', () => inContext(async (context) => {
+  let page = await openApp(context);
+  await start(page);
+  const long = '열차 안 온도가 적당했고 객실 통로도 깨끗했습니다. 다만 안내 방송 소리가 조금 작았습니다.\n'.repeat(20);
+  await page.locator('#before\\:before-note').pressSequentially(long); // 글자마다 input 이벤트와 쓰기가 한 번씩
+  // CDP로 IME 조합을 흉내 낸다. 마지막 글자는 확정하지 않은 채 닫는다.
+  const cdp = await context.newCDPSession(page);
+  await page.locator('#end\\:opinion').focus();
+  const compose = (text) => cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  for (const step of ['ㅎ', '하', '한']) await compose(step);
+  await cdp.send('Input.insertText', { text: '한' });
+  for (const step of ['ㄱ', '그', '글']) await compose(step);
+  await saved(page);
+  await page.close();
+  page = await openApp(context);
+  assert.equal(await page.locator('#before\\:before-note').inputValue(), long);
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), '한글');
+  const data = await stored(page);
+  assert.deepEqual(valueOf(data, 'before-note'), [long]);
+  assert.deepEqual(valueOf(data, 'opinion'), ['한글']);
+}));
+
+const png = readFileSync(new URL('../static/icon-512.png', import.meta.url));
+/** 열리는 PNG 뒤에 임의 바이트를 붙여 서로 다른 약 2MB 사진을 만든다. */
+const photo = (i) => ({ name: `ticket-${i}.png`, mimeType: 'image/png', buffer: Buffer.concat([png, randomBytes(2 * 1024 * 1024)]) });
+const expectedPhoto = ({ name, buffer }) => ({ name, size: buffer.length, sha: createHash('sha256').update(buffer).digest('hex') });
+const withoutOwner = (photos) => photos.map(({ evaluationId, ...rest }) => rest);
+const previews = (page) => page.waitForFunction((n) => {
+  const images = [...document.querySelectorAll('#q-end\\:ticket-photo img')];
+  return images.length === n && images.every((img) => img.complete && img.naturalWidth > 0);
+}, 5);
+
+test('사진 5장이 바이트 그대로 남는다 (6장을 고르면 5장까지만)', () => inContext(async (context) => {
+  let page = await openApp(context);
+  await start(page);
+  const files = [1, 2, 3, 4, 5, 6].map(photo);
+  await page.locator('#end\\:ticket-photo').setInputFiles(files);
+  await page.getByText('저장한 사진 5장').waitFor();
+  await saved(page);
+  await page.close();
+  page = await openApp(context);
+  await previews(page);
+  assert.deepEqual(withoutOwner((await stored(page)).photos), files.slice(0, 5).map(expectedPhoto));
+}));
+
+/** 해당 저장소 쓰기만 QuotaExceededError로 실패시킨다. 되돌리는 함수는 window.restoreWrites. */
+const breakWrites = (page, store, method) => page.evaluate(([store, method]) => {
+  const original = IDBObjectStore.prototype[method];
+  IDBObjectStore.prototype[method] = function (...args) {
+    if (this.name === store) throw new DOMException('test', 'QuotaExceededError');
+    return original.apply(this, args);
+  };
+  window.restoreWrites = () => (IDBObjectStore.prototype[method] = original);
+}, [store, method]);
+
+async function assertWarning(page) {
+  await page.getByRole('heading', { name: '⚠ 저장하지 못했습니다' }).waitFor();
+  await page.getByRole('button', { name: '⚠ 저장 안 됨 · 보기' }).waitFor();
+  assert.equal(await savedMark(page).count(), 0);
+}
+
+test("답 저장이 실패하면 '저장됨' 없이 경고가 남고, 다시 저장하면 남는다", () => inContext(async (context) => {
+  const page = await openApp(context);
+  await fillBasics(page);
+  await breakWrites(page, 'answers', 'put');
+  await page.locator('#end\\:opinion').fill('저장되지 않는 의견');
+  await assertWarning(page);
+  assert.deepEqual(valueOf(await stored(page), 'opinion'), [OPINION]);
+
+  // 화면을 오가며 다른 쓰기(마지막 화면 기록)가 성공해도 경고와 입력은 남는다
+  await home(page);
+  await assertWarning(page);
+  await page.getByRole('button', { name: /이어서 작성/ }).click();
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), '저장되지 않는 의견');
+  await assertWarning(page);
+
+  // 닫으려 하면 묻는다
+  const dialog = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  assert.equal((await dialog).type(), 'beforeunload');
+  await (await dialog).dismiss();
+
+  await page.evaluate(() => window.restoreWrites());
+  await page.getByRole('button', { name: /^다시 저장/ }).click();
+  await saved(page);
+  await page.reload();
+  await page.locator('#end\\:opinion').waitFor();
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), '저장되지 않는 의견');
+  assert.deepEqual(valueOf(await stored(page), 'opinion'), ['저장되지 않는 의견']);
+  assert.deepEqual(valueOf(await stored(page), 'before-note'), [NOTE]);
+}));
+
+test("사진 저장이 실패하면 '저장됨' 없이 경고가 남고, 다시 저장하면 남는다", () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await breakWrites(page, 'files', 'add');
+  const file = photo(1);
+  await page.locator('#end\\:ticket-photo').setInputFiles(file);
+  await page.getByText('1장을 저장하지 못했습니다.').waitFor();
+  await assertWarning(page);
+  assert.deepEqual((await stored(page)).photos, []);
+  await page.evaluate(() => window.restoreWrites());
+  await page.getByRole('button', { name: /^다시 저장/ }).click();
+  await saved(page);
+  await page.reload();
+  await page.getByText('저장한 사진 1장').waitFor();
+  assert.deepEqual(withoutOwner((await stored(page)).photos), [expectedPhoto(file)]);
+}));
+
+test('작성 중에 앱이 새 버전으로 바뀌어도 초안이 그대로 (저장 구조는 같음)', () => inContext(async (context) => {
+  let page = await openApp(context);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await fillBasics(page);
+  const file = photo(1);
+  await page.locator('#end\\:ticket-photo').setInputFiles(file);
+  await page.getByText('저장한 사진 1장').waitFor();
+  await saved(page);
+  const before = await stored(page);
+  assert.deepEqual(withoutOwner(before.photos), [expectedPhoto(file)]);
+
+  server.setRoot(join(tmp, 'v2'));
+  await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
+  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()).waiting);
+  assert.deepEqual(await stored(page), before);
+  await page.locator('#end\\:opinion').fill('새 버전 대기 중에 쓴 의견');
+  await saved(page);
+  const latest = await stored(page);
+  await page.close();
+
+  // 마지막 탭이 닫힌 뒤 새 버전이 활성화될 때까지 다시 연다
+  for (let i = 0; ; i++) {
+    page = await openApp(context);
+    if ((await page.content()).includes('version: "v2"')) break;
+    assert.ok(i < 20, '새 버전이 적용되지 않음');
+    await page.close();
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), '새 버전 대기 중에 쓴 의견');
+  assert.equal(await page.locator('#before\\:before-note').inputValue(), NOTE);
+  await page.getByText('저장한 사진 1장').waitFor();
+  assert.deepEqual(await stored(page), latest);
+}));
+
+test('초안 두 개의 답과 사진이 섞이지 않는다', () => inContext(async (context) => {
+  let page = await openApp(context);
+  const drafts = [{ note: '첫째 평가의 의견', label: '미흡', file: photo(1) }, { note: '둘째 평가의 의견', label: '매우우수', file: photo(2) }];
+  for (const draft of drafts) {
+    await start(page);
+    await rate(page, 'before-uniform', draft.label);
+    await page.locator('#end\\:opinion').fill(draft.note);
+    await page.locator('#end\\:ticket-photo').setInputFiles(draft.file);
+    await page.getByText('저장한 사진 1장').waitFor();
+    await saved(page);
+    draft.id = (await stored(page)).answers.find((a) => a.value === draft.note).evaluationId;
+    await home(page);
+  }
+  // '처음 화면'이라는 기록이 저장된 뒤에 닫아야 다시 열 때 목록이 나온다
+  await page.waitForFunction(() => new Promise((resolve) => {
+    indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+      const idb = e.target.result;
+      idb.transaction('meta').objectStore('meta').get('open').onsuccess = (got) => (idb.close(), resolve(got.target.result?.value === null));
+    };
+  }));
+  await page.close();
+  page = await openApp(context);
+
+  const data = await stored(page);
+  assert.equal(data.evaluations.length, 2);
+  assert.equal(data.answers.length, 4);
+  assert.deepEqual(data.photos, drafts.map((d) => ({ evaluationId: d.id, ...expectedPhoto(d.file) })));
+  for (const d of drafts) {
+    const own = data.answers.filter((a) => a.evaluationId === d.id);
+    assert.deepEqual(own.map((a) => a.questionId), ['before-uniform', 'opinion']);
+    assert.equal(own[1].value, d.note);
+  }
+  // 목록에서 번갈아 열어도 각자의 내용만 보인다 (최근에 고친 것이 먼저)
+  for (const [index, d] of [[0, drafts[1]], [1, drafts[0]], [0, drafts[1]]]) {
+    await page.getByRole('button', { name: /이어서 작성/ }).nth(index).click();
+    await page.locator('#end\\:opinion').waitFor();
+    assert.equal(await page.locator('#end\\:opinion').inputValue(), d.note);
+    assert.equal(await page.locator('#before\\:before-uniform').getAttribute('aria-valuetext'), d.label);
+    await page.getByText('저장한 사진 1장').waitFor();
+    await home(page);
+  }
+}));
+
+test('입력 직후 바로 뒤로 가기를 해도 값이 남는다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await page.locator('#end\\:opinion').fill(OPINION);
+  await page.goBack(); // '저장됨'을 기다리지 않는다
+  await page.getByRole('button', { name: /이어서 작성/ }).click();
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), OPINION);
+  await saved(page);
+  await page.reload();
+  await page.locator('#end\\:opinion').waitFor();
+  assert.equal(await page.locator('#end\\:opinion').inputValue(), OPINION);
+  assert.deepEqual(valueOf(await stored(page), 'opinion'), [OPINION]);
+}));
+
+test('사진 삭제 확인창: 취소와 Esc는 남기고, 삭제하기만 지운다', () => inContext(async (context) => {
+  let page = await openApp(context);
+  await start(page);
+  const files = [photo(1), photo(2)];
+  await page.locator('#end\\:ticket-photo').setInputFiles(files);
+  await page.getByText('저장한 사진 2장').waitFor();
+  await saved(page);
+  const dialog = page.getByRole('dialog');
+  const ask = async () => {
+    await page.getByRole('button', { name: '삭제 사진 1' }).click();
+    await dialog.waitFor();
+  };
+  await ask();
+  await dialog.getByRole('button', { name: '취소' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await ask();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(withoutOwner((await stored(page)).photos), files.map(expectedPhoto));
+
+  await ask();
+  await dialog.getByRole('button', { name: '삭제하기' }).click();
+  await page.getByText('저장한 사진 1장').waitFor();
+  await saved(page);
+  await page.close();
+  page = await openApp(context);
+  await page.getByText('저장한 사진 1장').waitFor();
+  assert.deepEqual(withoutOwner((await stored(page)).photos), [expectedPhoto(files[1])]);
+}));
