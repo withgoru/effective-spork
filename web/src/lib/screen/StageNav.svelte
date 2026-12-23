@@ -7,10 +7,10 @@
 </script>
 
 <nav aria-label="평가 단계">
-  <ol class="m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5em),1fr))]" role="list">
+  <ol class="m-0 grid list-none gap-x-1 gap-y-2 p-0 [grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5em),1fr))]" role="list">
     {#each items as item (item.id)}
       <li class="flex">
-        <Button class="h-auto w-full flex-col gap-0 py-2" variant={item.id === current ? 'default' : 'outline'} aria-current={item.id === current ? 'step' : undefined} {disabled} onclick={() => onmove(item.id)}>
+        <Button class="stage h-auto min-h-14 w-full flex-col gap-0 px-1 py-2" variant="ghost" aria-current={item.id === current ? 'step' : undefined} {disabled} onclick={() => onmove(item.id)}>
           <span>{item.name}</span>
           {#if item.total}<span class="text-sm font-normal">{item.done}/{item.total} 완료</span>{/if}
         </Button>

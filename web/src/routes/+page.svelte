@@ -4,6 +4,11 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Button } from '../lib/ui/button';
+  import Icon from '../lib/ui/icon/icon.svelte';
+  import arrowLeft from 'iconoir/icons/regular/arrow-left.svg?raw';
+  import chevron from 'iconoir/icons/regular/nav-arrow-right.svg?raw';
+  import checkIcon from 'iconoir/icons/regular/check.svg?raw';
+  import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
   import { visibleStages } from '../lib/survey/stages';
@@ -20,7 +25,8 @@
   // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   let syncPanel = $state<{ reveal(): void }>();
-  const submitLabels = { none: '제출 전', queued: '제출 대기', done: '✓ 제출 완료', changed: '제출 후 수정됨', failed: '⚠ 제출하지 못함' };
+  const submitLabels = { none: '제출 전', queued: '제출 대기', done: '제출 완료', changed: '제출 후 수정됨', failed: '제출하지 못함' };
+  const submitIcons: Record<string, string> = { done: checkIcon, failed: warningIcon };
 
   type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string };
 
@@ -44,14 +50,14 @@
   let fixing = '';
 
   /** 머리글의 전송 상태. 제출하지 않은 평가가 제출된 것처럼 보이면 안 되므로 제출 상태를 함께 말한다. */
-  function headerText(): string {
+  function headerText(): { icon?: string; text: string } {
     const local = !!sync.value?.pending || link.error === 'local';
     const stored = local ? '휴대폰에 저장됨' : '서버에 보관됨';
-    if (!form) return local ? `✓ ${stored}` : stored;
+    if (!form) return { icon: local ? checkIcon : undefined, text: stored };
     const { state } = submissionOf(form.evaluationId);
     // 휴대폰의 저장소를 읽지 못하면 마지막으로 읽은 '제출 완료'는 낡았을 수 있다
-    if (state === 'done') return link.error === 'local' ? stored : '✓ 제출 완료';
-    return `${state === 'failed' ? '⚠ ' : ''}${stored} · ${submitLabels[state].replace('⚠ ', '')}`;
+    if (state === 'done') return link.error === 'local' ? { text: stored } : { icon: checkIcon, text: '제출 완료' };
+    return { icon: state === 'failed' ? warningIcon : undefined, text: `${stored} · ${submitLabels[state]}` };
   }
 
   const message = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
@@ -202,21 +208,22 @@
 
 <svelte:head><title>{form ? `${form.survey.title} | ` : ''}열차 모니터링 시험판</title></svelte:head>
 
-<header class="sticky top-0 z-[1] border-b-4 border-[var(--brand-sky)] bg-secondary pt-[env(safe-area-inset-top)]">
+<header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
   <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
-    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal">시험판</span></p>
+    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
     {#if status.error}
-      <Button variant="outline" class="border-2 border-destructive text-destructive dark:bg-card" onclick={() => warning.reveal()}>⚠ 저장 안 됨 · 보기</Button>
+      <Button variant="destructive" onclick={() => warning.reveal()}><Icon svg={warningIcon} />저장 안 됨 · 보기</Button>
     {:else if status.pending}
-      <p class="m-0 text-sm">저장 중…</p>
+      <p class="m-0 text-sm text-muted-foreground">저장 중…</p>
     {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
       {#if sync.value.problems.length || sync.value.conflicts.length}
-        <Button variant="outline" class="border-2 border-destructive text-destructive dark:bg-card" onclick={() => syncPanel?.reveal()}>⚠ 전송 확인 필요 · 보기</Button>
+        <Button variant="destructive" onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
       {:else}
-        <p class="m-0 text-sm">{headerText()}</p>
+        {const head = $derived(headerText())}
+        <p class="with-icon m-0 text-sm text-muted-foreground">{#if head.icon}<Icon svg={head.icon} />{/if}{head.text}</p>
       {/if}
     {:else if form && status.savedAt}
-      <p class="m-0 text-sm">✓ 저장됨 {status.savedAt}</p>
+      <p class="with-icon m-0 text-sm text-muted-foreground"><Icon svg={checkIcon} />저장됨 {status.savedAt}</p>
     {/if}
   </div>
 </header>
@@ -224,12 +231,12 @@
 <main class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
   <SaveWarning bind:this={warning} {drafts} ondiscard={discarded} />
   {#if readError}
-    <p class="m-0 rounded-xl border-4 border-destructive p-4 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. 앱을 닫았다가 다시 열어 주세요. ({readError})</p>
+    <p class="rule-danger m-0 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. 앱을 닫았다가 다시 열어 주세요. ({readError})</p>
   {/if}
 
   {#if dbError}
     <h1 class="m-0">저장 공간을 열 수 없습니다</h1>
-    <p class="m-0 rounded-xl border-4 border-destructive p-4 font-bold text-destructive" role="alert">지금은 입력할 수 없습니다. 비공개(시크릿) 창이라면 일반 창에서 열고, 아니면 앱을 닫았다가 다시 열어 주세요. ({dbError})</p>
+    <p class="rule-danger m-0 font-bold text-destructive" role="alert">지금은 입력할 수 없습니다. 비공개(시크릿) 창이라면 일반 창에서 열고, 아니면 앱을 닫았다가 다시 열어 주세요. ({dbError})</p>
   {:else if !ready}
     <p class="m-0" role="status">불러오는 중…</p>
     {#if slow}<p class="m-0">오래 걸리면 이 앱이 열린 다른 창을 모두 닫고 다시 열어 주세요.</p>{/if}
@@ -239,7 +246,7 @@
     <!-- 검수에서 돌아와 다시 읽는 중. 그때의 낡은 답은 그리지 않는다 -->
     {#if readError}
       <Button size="lg" onclick={() => reopen()}>다시 불러오기</Button>
-      <Button size="lg" variant="outline" onclick={back}>← 처음으로</Button>
+      <Button size="lg" variant="outline" onclick={back}><Icon svg={arrowLeft} />처음으로</Button>
     {:else}
       <p class="m-0" role="status">불러오는 중…</p>
     {/if}
@@ -254,19 +261,23 @@
     {:else}
       <p class="m-0">서버가 없는 시험판이라 <strong>아무것도 제출되지 않습니다</strong>. 내용은 이 기기에만 저장됩니다.</p>
     {/if}
-    <p class="m-0"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
+    <p class="m-0 text-muted-foreground"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
     <Button size="lg" disabled={busy} onclick={start}>새 평가 시작</Button>
     {#if drafts.length}
       <h2 class="m-0">{__SYNC__ ? '내 평가' : '작성 중인 평가'}</h2>
-      <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+      <ul class="m-0 flex list-none flex-col border-t border-[var(--silver)] p-0" role="list">
         {#each drafts as draft (draft.id)}
+          {const state = $derived(__SYNC__ ? submissionOf(draft.id).state : undefined)}
           <li>
-            <Button variant="outline" size="lg" class="w-full flex-col items-start gap-0 text-left" disabled={busy} onclick={() => open(draft.id, { resume: true })}>
-              <span>{when(draft.createdAt)}에 시작</span>
-              <span class="text-sm font-normal">이어서 작성 · 마지막 수정 {when(draft.updatedAt)}</span>
-              {#if __SYNC__}
-                <span class="text-sm">{submitLabels[submissionOf(draft.id).state]}</span>
-              {/if}
+            <Button variant="row" size="lg" disabled={busy} onclick={() => open(draft.id, { resume: true })}>
+              <span class="flex min-w-0 flex-col">
+                <span>{when(draft.createdAt)}에 시작</span>
+                <span class="text-sm font-normal text-muted-foreground">이어서 작성 · 마지막 수정 {when(draft.updatedAt)}</span>
+                {#if state}
+                  <span class="with-icon text-sm">{#if submitIcons[state]}<Icon svg={submitIcons[state]} />{/if}{submitLabels[state]}</span>
+                {/if}
+              </span>
+              <Icon svg={chevron} />
             </Button>
           </li>
         {/each}

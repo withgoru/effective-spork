@@ -2,6 +2,9 @@
   // 검수 화면 아래의 제출. 상태는 저장소에서 읽은 것만 보여준다.
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
+  import Icon from '../ui/icon/icon.svelte';
+  import checkIcon from 'iconoir/icons/regular/check.svg?raw';
+  import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { stageOf, type Survey } from '../survey/schema';
   import { when } from '../screen/time';
   import { run } from './scheduler';
@@ -38,12 +41,13 @@
       : link.error === 'offline' ? '제출 대기 · 휴대폰에 저장했습니다. 인터넷이 연결되면 보냅니다.'
       : link.error ? '제출 대기 · 휴대폰에 저장했습니다. 서버에 연결하지 못해 잠시 뒤 다시 보냅니다.'
       : '제출 대기 · 보내는 중입니다.'
-    : current.state === 'done' ? `✓ 제출 완료 · ${when(current.receivedAt!)}에 서버가 받았습니다.`
+    : current.state === 'done' ? `제출 완료 · ${when(current.receivedAt!)}에 서버가 받았습니다.`
     : current.unsaved ? '제출 후 수정됨 · 고친 내용을 휴대폰에 저장하지 못했고, 제출되지도 않았습니다. 저장 경고를 확인해 주세요.'
     : current.state === 'changed' ? '제출 후 수정됨 · 고친 내용은 아직 제출하지 않았습니다.'
-    : current.state === 'failed' ? `⚠ 제출하지 못했습니다. ${reasons[current.code!] ?? `서버가 받지 않았습니다. (${current.code})`}`
+    : current.state === 'failed' ? `제출하지 못했습니다. ${reasons[current.code!] ?? `서버가 받지 않았습니다. (${current.code})`}`
     : '아직 제출하지 않았습니다.'
   );
+  const icon = $derived(current.state === 'done' ? checkIcon : current.state === 'failed' && !current.unsaved ? warningIcon : '');
   const label = (s: { stageId: string; questionId: string }) => {
     const stage = stageOf(survey, s.stageId);
     const question = stage?.questions.find((q) => q.id === s.questionId);
@@ -68,9 +72,9 @@
   }
 </script>
 
-<section class="flex flex-col gap-3 rounded-xl border-4 border-primary p-4" aria-labelledby="{uid}-title">
+<section class="rule flex flex-col gap-3" aria-labelledby="{uid}-title">
   <h2 id="{uid}-title" class="m-0" tabindex="-1" bind:this={heading}>제출</h2>
-  <p class="m-0 font-bold" role="status">{text}</p>
+  <p class="with-icon m-0 font-bold" role="status">{#if icon}<Icon svg={icon} />{/if}{text}</p>
   {#if current.state === 'queued'}
     <p class="m-0">'제출 완료'가 보이기 전에는 제출된 것이 아닙니다. 앱을 닫아 두면 보내지 못합니다.</p>
   {:else if current.state !== 'done' && current.receivedAt}

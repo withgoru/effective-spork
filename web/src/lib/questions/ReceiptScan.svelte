@@ -2,6 +2,10 @@
   // 영수증에서 읽은 값은 제안일 뿐이다. 사용자가 확인해야 들어간다. 이미지는 저장하지 않는다.
   import { onDestroy } from 'svelte';
   import { Button } from '../ui/button';
+  import { Checkbox } from '../ui/checkbox';
+  import { Label } from '../ui/label';
+  import Icon from '../ui/icon/icon.svelte';
+  import cameraIcon from 'iconoir/icons/regular/camera.svg?raw';
   import { parseReceipt } from '../ocr/parse';
   import { accept, propose, shown, type Field, type Proposed } from '../ocr/proposal';
   import type { Ticket } from '../survey/ticket';
@@ -70,12 +74,12 @@
   }
 </script>
 
-<div class="flex flex-col gap-2 rounded-lg border border-border p-3">
+<div class="flex flex-col gap-2 border-b border-[var(--silver)] pb-5">
   <p class="m-0 font-bold" id="{id}-receipt-label">코레일톡 영수증으로 채우기 <span class="text-sm font-normal text-muted-foreground">(선택)</span></p>
   <p class="m-0 text-sm text-muted-foreground" id="{id}-receipt-hint">영수증 화면을 찍은 그림을 고르면 이 기기 안에서 읽습니다. 그림은 저장하지 않습니다.</p>
   <!-- 파일 입력칸의 버튼 글자는 브라우저 언어를 따르므로 숨기고 한국어 버튼으로 연다 -->
   <input id="{id}-receipt" type="file" accept="image/*" hidden bind:this={picker} onchange={pick} />
-  <Button size="lg" variant="outline" id="{id}-pick" aria-describedby="{id}-receipt-label {id}-receipt-hint" onclick={() => picker.click()}>영수증 고르기</Button>
+  <Button size="lg" variant="outline" id="{id}-pick" aria-describedby="{id}-receipt-label {id}-receipt-hint" onclick={() => picker.click()}><Icon svg={cameraIcon} />영수증 고르기</Button>
   <p class="m-0 font-bold empty:sr-only" role="status">{message}</p>
   {#if busy}
     <progress class="h-3 w-full" aria-label={phase === 'download' ? '내려받기' : '읽기'} max="1" value={ratio || undefined}></progress>
@@ -88,7 +92,10 @@
           <dd class="m-0 text-xl font-bold">{shown(p.key, p.value)}</dd>
           {#if ticket[p.key].trim() && ticket[p.key] !== p.value}
             <dd class="m-0">
-              <label class="choice"><input type="checkbox" bind:checked={replace[p.key]} />적어 둔 '{shown(p.key, ticket[p.key])}' 대신 넣기<span class="visually-hidden"> ({p.label})</span></label>
+              <div class="check-row">
+                <Checkbox id="{id}-replace-{p.key}" checked={replace[p.key] ?? false} onCheckedChange={(on) => (replace[p.key] = on)} />
+                <Label for="{id}-replace-{p.key}"><span>적어 둔 '{shown(p.key, ticket[p.key])}' 대신 넣기<span class="visually-hidden"> ({p.label})</span></span></Label>
+              </div>
             </dd>
           {/if}
         </div>

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
+  import Icon from '../ui/icon/icon.svelte';
+  import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { stageFor, stageOf, type Survey } from '../survey/schema';
   import { getSurvey, listPhotos, type Evaluation } from '../storage/db';
   import { status } from '../storage/status.svelte';
@@ -84,12 +86,12 @@
 </div>
 
 {#if status.error}
-  <section bind:this={section} class="flex flex-col gap-3 rounded-xl border-4 border-destructive bg-card p-4" aria-labelledby="save-warning-title" tabindex="-1">
-    <h2 id="save-warning-title" class="m-0 text-destructive">⚠ 저장하지 못했습니다</h2>
+  <section bind:this={section} class="rule-danger flex flex-col gap-3" aria-labelledby="save-warning-title" tabindex="-1">
+    <h2 id="save-warning-title" class="with-icon m-0 text-destructive"><Icon svg={warningIcon} />저장하지 못했습니다</h2>
     <p class="m-0 font-bold">앱을 닫지 말고 이 화면을 캡처해 주세요.</p>
     <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
       {#each Object.entries(status.failures) as [key, name] (key)}
-        <li class="ticket-cut flex flex-col gap-2 pt-3">
+        <li class="rule flex flex-col gap-2">
           <span class="font-bold">{describe(key)}</span>
           <span class="text-sm">오류: {name}</span>
           <span class="flex flex-wrap gap-2">
@@ -104,7 +106,7 @@
 {/if}
 
 <dialog bind:this={dialog} onclose={closed} aria-labelledby="discard-title" aria-describedby="discard-body"
-  class="m-auto max-w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-4 text-foreground">
+  class="sheet">
   <h2 id="discard-title" class="mt-0 text-xl">저장 못 한 내용을 버릴까요?</h2>
   <div id="discard-body">
     <p class="font-bold">{asking ? describe(asking) : ''}</p>

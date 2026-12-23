@@ -18,8 +18,8 @@
   });
 </script>
 
-<details class="rounded-xl border border-border bg-card px-4 py-2">
-  <summary class="min-h-12 content-center font-bold">시험 정보 <span class="text-sm font-normal">· 버전 {version}</span></summary>
+<details class="border-t border-[var(--silver)] pt-2">
+  <summary class="min-h-12 content-center text-muted-foreground">시험 정보 <span class="text-sm font-normal">· 버전 {version}</span></summary>
   <dl class="m-0 pb-2 [&_dd]:m-0 [&_dd]:mb-2 [&_dd]:font-bold">
     <dt>실행 방식</dt><dd>{installed}</dd>
     <dt>인터넷 없이 열기</dt><dd>{offline}</dd>

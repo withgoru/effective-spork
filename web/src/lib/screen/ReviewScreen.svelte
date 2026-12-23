@@ -4,6 +4,8 @@
   import { onMount } from 'svelte';
   import { Button } from '../ui/button';
   import Review from './Review.svelte';
+  import Icon from '../ui/icon/icon.svelte';
+  import arrowLeft from 'iconoir/icons/regular/arrow-left.svg?raw';
   import { slot, type Survey } from '../survey/schema';
   import { missingItems } from '../survey/stages';
   import { listPhotos, loadAnswers, type Photo } from '../storage/db';
@@ -38,7 +40,7 @@
   });
 </script>
 
-<Button variant="outline" class="self-start" onclick={onback}>← 입력 화면으로</Button>
+<Button variant="ghost" class="-ms-3 self-start" onclick={onback}><Icon svg={arrowLeft} />입력 화면으로</Button>
 <h1 class="m-0">{survey.title}</h1>
 {#if error}<p class="m-0 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. ({error})</p>{/if}
 {#if stored}

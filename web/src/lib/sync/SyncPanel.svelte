@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Button } from '../ui/button';
+  import Icon from '../ui/icon/icon.svelte';
+  import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { stageOf, slot, type Survey } from '../survey/schema';
   import { summarize } from '../survey/summary';
   import { when } from '../screen/time';
@@ -81,15 +83,15 @@
   onMount(startSync);
 </script>
 
-<section class={['flex flex-col gap-3 rounded-xl border bg-card p-4', troubled ? 'border-4 border-destructive' : 'border-border']} aria-labelledby="sync-title">
+<section class={['flex flex-col gap-3', troubled ? 'rule-danger' : 'rule']} aria-labelledby="sync-title">
   <h2 id="sync-title" class="m-0 scroll-mt-4" tabindex="-1" bind:this={heading}>전송</h2>
   <p class="m-0 font-bold">{text}</p>
   <p class="sr-only" role="status">{announced}</p>
   {#if snapshot?.problems.length}
     <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
       {#each snapshot.problems as p (p.key)}
-        <li class="ticket-cut pt-3">
-          <span class="block font-bold">⚠ {label(p, p.photo)}</span>
+        <li class="rule">
+          <span class="with-icon font-bold"><Icon svg={warningIcon} />{label(p, p.photo)}</span>
           {reason(p)} 내용은 휴대폰에 남아 있습니다.
         </li>
       {/each}
@@ -98,8 +100,8 @@
   {#if snapshot?.conflicts.length}
     <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
       {#each snapshot.conflicts as c (c.key)}
-        <li class="ticket-cut flex flex-col gap-2 pt-3">
-          <span class="font-bold">⚠ {label(c)}</span>
+        <li class="rule flex flex-col gap-2">
+          <span class="with-icon font-bold"><Icon svg={warningIcon} />{label(c)}</span>
           {#if c.kind === 'overwritten'}
             <span>서버에는 다른 기기의 답이 적용돼 있습니다. 두 답 모두 보관됩니다. 휴대폰의 답으로 바꾸려면 답을 다시 고쳐 주세요.</span>
             <span class="whitespace-pre-wrap">서버의 답: {shown(c, c.value)}</span>

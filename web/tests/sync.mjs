@@ -188,7 +188,7 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   await stageTab('마무리');
   await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 9]) });
   await page.locator('#end\\:opinion').fill('의견 없음');
-  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await page.getByRole('button', { name: '검수하기' }).click();
   const panel = page.getByRole('region', { name: '제출', exact: true });
   await panel.getByText('아직 제출하지 않았습니다.').waitFor();
   const id = await until(async () => {
@@ -202,20 +202,20 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   await context.setOffline(true);
   await panel.getByRole('button', { name: '제출', exact: true }).click();
   await panel.getByText('제출 대기 · 휴대폰에 저장했습니다. 인터넷이 연결되면 보냅니다.').waitFor();
-  assert.equal(await panel.getByText('✓ 제출 완료').count(), 0);
+  assert.equal(await panel.getByText(/^\s*제출 완료 ·/).count(), 0);
   assert.equal((await api(`/evaluations/${id}/submissions`)).submissions.length, 0);
   await head('휴대폰에 저장됨 · 제출 대기');
   // 보내기 전에 고치면 제출은 취소되고, 머리글도 제출된 것처럼 보이지 않는다
-  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
+  await page.getByRole('button', { name: '입력 화면으로' }).click();
   await page.locator('#end\\:opinion').fill('보내기 전에 고침');
-  await page.locator('header').getByText('⚠ 휴대폰에 저장됨 · 제출하지 못함').waitFor();
+  await page.locator('header').getByText('휴대폰에 저장됨 · 제출하지 못함').waitFor();
   await context.setOffline(false);
-  await head('⚠ 서버에 보관됨 · 제출하지 못함');
+  await head('서버에 보관됨 · 제출하지 못함');
   assert.equal((await api(`/evaluations/${id}/submissions`)).submissions.length, 0);
-  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await page.getByRole('button', { name: '검수하기' }).click();
   await panel.getByRole('button', { name: '다시 제출' }).click();
-  await panel.getByText('✓ 제출 완료').waitFor();
-  await head('✓ 제출 완료');
+  await panel.getByText(/^\s*제출 완료 ·/).waitFor();
+  await head('제출 완료');
   const first = await api(`/evaluations/${id}/submissions`);
   assert.equal(first.submissions.length, 1);
   assert.equal(first.submissions[0].answers.length, 14);
@@ -223,11 +223,11 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   assert.equal(first.firstReceivedAt, first.submissions[0].receivedAt);
 
   // 고치면 '제출 후 수정됨', 다시 제출하면 제출본이 하나 더 생긴다
-  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
+  await page.getByRole('button', { name: '입력 화면으로' }).click();
   await page.locator('#end\\:opinion').fill('고친 의견');
-  await page.getByRole('button', { name: '← 처음으로' }).click();
+  await page.getByRole('button', { name: '처음으로' }).click();
   await page.getByRole('button', { name: /제출 후 수정됨/ }).click();
-  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await page.getByRole('button', { name: '검수하기' }).click();
   await panel.getByText('제출 후 수정됨').waitFor();
   // 응답을 잃어도 다시 보내 한 건만 남는다
   let lost = false;
@@ -239,16 +239,16 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   });
   await panel.getByRole('button', { name: '다시 제출' }).click();
   await panel.getByText('서버에 연결하지 못해').waitFor();
-  assert.equal(await panel.getByText('✓ 제출 완료').count(), 0);
-  await panel.getByText('✓ 제출 완료').waitFor();
+  assert.equal(await panel.getByText(/^\s*제출 완료 ·/).count(), 0);
+  await panel.getByText(/^\s*제출 완료 ·/).waitFor();
   const second = await api(`/evaluations/${id}/submissions`);
   assert.equal(second.submissions.length, 2);
   assert.equal(second.firstReceivedAt, first.firstReceivedAt);
   assert.equal(second.latestReceivedAt, second.submissions[1].receivedAt);
 
   // 제출한 뒤에 고친 것이 저장에 실패하면, 저장된 내용이 제출본과 같아도 '제출 완료'가 아니다
-  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
-  await head('✓ 제출 완료');
+  await page.getByRole('button', { name: '입력 화면으로' }).click();
+  await head('제출 완료');
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...args) {
@@ -257,11 +257,11 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
     };
   });
   await page.locator('#end\\:opinion').fill('저장되지 않는 수정');
-  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await page.getByRole('button', { name: '검수하기' }).click();
   await panel.getByText('고친 내용을 휴대폰에 저장하지 못했고').waitFor();
-  assert.equal(await panel.getByText('✓ 제출 완료').count(), 0);
-  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
-  await page.getByRole('button', { name: '← 처음으로' }).click();
+  assert.equal(await panel.getByText(/^\s*제출 완료 ·/).count(), 0);
+  await page.getByRole('button', { name: '입력 화면으로' }).click();
+  await page.getByRole('button', { name: '처음으로' }).click();
   await page.getByRole('button', { name: /이어서 작성.*제출 후 수정됨/ }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();

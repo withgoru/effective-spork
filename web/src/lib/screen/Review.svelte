@@ -2,6 +2,10 @@
   // 검수: 빠진 필수 항목을 보여 주거나, 모두 채웠으면 답을 요약한다. 저장 방식은 모른다.
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
+  import Icon from '../ui/icon/icon.svelte';
+  import chevron from 'iconoir/icons/regular/nav-arrow-right.svg?raw';
+  import checkIcon from 'iconoir/icons/regular/check.svg?raw';
+  import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { slot, type Survey } from '../survey/schema';
   import { missingItems } from '../survey/stages';
   import { summarize } from '../survey/summary';
@@ -51,25 +55,28 @@
   <h2 id="{uid}-title" class="m-0" tabindex="-1" {@attach start}>검수</h2>
 
   {#if missing.length}
-    {#if lost}<p class="m-0 font-bold text-destructive">⚠ 저장하지 못한 필수 항목 {lost}개 · 위의 저장 경고에서 다시 저장해 주세요.</p>{/if}
-    {#if missing.length > lost}<p class="m-0 font-bold">⚠ 빠진 필수 항목 {missing.length - lost}개</p>{/if}
-    <p class="m-0">항목을 누르면 그 자리로 갑니다.</p>
-    <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+    {#if lost}<p class="with-icon m-0 font-bold text-destructive"><Icon svg={warningIcon} />저장하지 못한 필수 항목 {lost}개 · 위의 저장 경고에서 다시 저장해 주세요.</p>{/if}
+    {#if missing.length > lost}<p class="with-icon m-0 font-bold"><Icon svg={warningIcon} />빠진 필수 항목 {missing.length - lost}개</p>{/if}
+    <p class="m-0 text-muted-foreground">항목을 누르면 그 자리로 갑니다.</p>
+    <ul class="m-0 flex list-none flex-col border-t border-[var(--silver)] p-0" role="list">
       {#each missing as item (slot(item.stageId, item.questionId))}
         <li>
-          <Button variant="outline" size="lg" class="w-full flex-col items-start gap-0 text-left" onclick={() => onfix(item.stageId, item.questionId)}>
-            <span class="text-sm font-normal">{item.stageName}</span>
-            <span>{item.label}</span>
-            {#if failed.has(slot(item.stageId, item.questionId))}<span class="text-sm font-bold text-destructive">⚠ 저장하지 못함</span>
-            {:else if item.problem === 'reason'}<span class="text-sm font-normal">점검하지 못한 이유를 적어 주세요</span>{/if}
+          <Button variant="row" size="lg" onclick={() => onfix(item.stageId, item.questionId)}>
+            <span class="flex min-w-0 flex-col">
+              <span class="text-sm font-normal text-muted-foreground">{item.stageName}</span>
+              <span>{item.label}</span>
+              {#if failed.has(slot(item.stageId, item.questionId))}<span class="with-icon text-sm font-bold text-destructive"><Icon svg={warningIcon} />저장하지 못함</span>
+              {:else if item.problem === 'reason'}<span class="text-sm font-normal">점검하지 못한 이유를 적어 주세요</span>{/if}
+            </span>
+            <Icon svg={chevron} />
           </Button>
         </li>
       {/each}
     </ul>
   {:else}
-    <p class="m-0 font-bold">✓ 필수 항목을 모두 채웠습니다. 아래 내용을 확인해 주세요.</p>
+    <p class="with-icon m-0 font-bold"><Icon svg={checkIcon} />필수 항목을 모두 채웠습니다. 아래 내용을 확인해 주세요.</p>
     {#each stages as stage (stage.id)}
-      <div class="rounded-xl border border-border bg-card p-4">
+      <div class="rule">
         <h3 class="m-0">{stage.name}</h3>
         <dl class="m-0">
           {#each stage.rows as row (row.key)}
@@ -84,7 +91,7 @@
       {#if unsaved === 'failed'}저장하지 못한 내용이 있어 검수를 마칠 수 없습니다. 위의 저장 경고를 확인해 주세요.{:else if unsaved}저장하고 있습니다. 저장이 끝나면 검수를 마칠 수 있습니다.{/if}
     </p>
     {#if done}
-      <p class="m-0 rounded-xl border-4 border-primary p-4 font-bold" tabindex="-1" bind:this={status}>✓ 검수를 마쳤습니다 (시험판). 서버로 보낸 것은 없습니다.</p>
+      <p class="rule with-icon m-0 font-bold" tabindex="-1" bind:this={status}><Icon svg={checkIcon} />검수를 마쳤습니다 (시험판). 서버로 보낸 것은 없습니다.</p>
     {:else}
       <Button size="lg" aria-haspopup="dialog" disabled={!!unsaved} onclick={() => ((dialog.returnValue = ''), dialog.showModal())}>검수 완료(시험판)</Button>
     {/if}
@@ -93,7 +100,7 @@
 </section>
 
 <dialog bind:this={dialog} onclose={closed} aria-labelledby="{uid}-confirm-title" aria-describedby="{uid}-confirm-text"
-  class="m-auto w-[min(22rem,calc(100%-2rem))] rounded-xl border border-border bg-card p-4 text-foreground">
+  class="sheet">
   <h1 id="{uid}-confirm-title" class="mt-0 text-xl">검수를 마칠까요?</h1>
   <p id="{uid}-confirm-text">시험판이라 <strong>어떤 서버로도 보내지 않습니다</strong>. 내용은 이 기기에만 남습니다.</p>
   <form method="dialog" class="flex flex-col gap-3">
