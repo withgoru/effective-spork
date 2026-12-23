@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+/* 글자 크기 설정: 루트 글자 크기는 건드리지 않는다(respect-os-text-scale 지침). */
+:root { --ts: 1.125; }
+:root[data-text="normal"] { --ts: 1; }
+:root[data-text="xlarge"] { --ts: 1.375; }
+
+/* 색: 코레일 CI. Blue #005BAC, Light Blue #00B2E3(장식 전용). 은색(PANTONE 877C)은 공식 HEX가 없어 근사값. */
+:root {
+  color-scheme: light dark;
+  --brand: light-dark(#005bac, #8cc4ff);
+  --on-brand: light-dark(#ffffff, #00264a);
+  --brand-sky: #00b2e3;
+  --page: light-dark(#eef0f2, #121416);
+  --surface: light-dark(#ffffff, #1c1f23);
+  --silver: light-dark(#d9dcdf, #33383d);
+  --ink: light-dark(#16191c, #eef0f2);
+  --ink-soft: light-dark(#4a4e53, #c3c7cc);
+  --line: light-dark(#6e7276, #969ba1);
+  --danger: light-dark(#b00020, #ffb4ab);
+  accent-color: var(--brand);
+}
+
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-primary: var(--brand);
+  --color-primary-foreground: var(--on-brand);
+  --color-secondary: var(--silver);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--silver);
+  --color-muted-foreground: var(--ink-soft);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--brand);
+  --color-destructive: var(--danger);
+  --text-sm: calc(0.9375rem * var(--ts));
+  --text-base: calc(1rem * var(--ts));
+  --text-lg: calc(1.125rem * var(--ts));
+  --text-xl: calc(1.25rem * var(--ts));
+  --text-2xl: calc(1.5rem * var(--ts));
+  --text-sm--line-height: 1.5;
+  --text-base--line-height: 1.5;
+  --text-lg--line-height: 1.45;
+  --text-xl--line-height: 1.4;
+  --text-2xl--line-height: 1.35;
+}
+
+@layer base {
+  html { scroll-padding-block-end: 6rem; scroll-padding-block-start: 5rem; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    font-size: calc(1rem * var(--ts));
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li { text-wrap: pretty; }
+  h1 { font-size: var(--text-2xl); font-weight: 700; }
+  h2 { font-size: var(--text-xl); font-weight: 700; }
+  h3 { font-size: var(--text-lg); font-weight: 700; }
+  input, textarea, select, button { font: inherit; }
+  button, summary, label:has(input) { cursor: pointer; }
+}
+
+/* 포커스 표시는 outline 사용(accessibility 지침). */
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+  width: 1px !important; height: 1px !important; margin: -1px !important; white-space: nowrap !important;
+}
+.skip-link:focus { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 10; background: var(--surface); padding: 0.75rem; }
+
+.icon { inline-size: 1.4em; block-size: 1.4em; flex: none; }
+.icon svg { inline-size: 100%; block-size: 100%; }
+
+/* 선택지: 실제 radio를 label로 감싸 터치 영역 확보 */
+.choice {
+  display: flex; align-items: center; gap: 0.75rem; min-block-size: 3rem;
+  padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem;
+}
+.choice input { inline-size: 1.4rem; block-size: 1.4rem; flex: none; }
+.choice:has(:checked) { border: 3px solid var(--brand); padding: calc(0.5rem - 2px) calc(0.75rem - 2px); font-weight: 700; }
+
+/* slider 지침: 트랙·손잡이 직접 지정. WebKit과 Firefox 규칙은 따로 쓴다. */
+.rating-slider { --thumb: 2.25rem; --track: 0.75rem; appearance: none; inline-size: 100%; block-size: 3rem; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.rating-slider::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: linear-gradient(to right, var(--brand) var(--slider-progress), var(--line) var(--slider-progress)); }
+.rating-slider::-webkit-slider-thumb { appearance: none; inline-size: var(--thumb); block-size: var(--thumb); margin-block-start: calc((var(--track) - var(--thumb)) / 2); border: 3px solid var(--surface); border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 1px var(--line); }
+.rating-slider::-moz-range-track { block-size: var(--track); border-radius: 999px; background: var(--line); }
+.rating-slider::-moz-range-progress { block-size: var(--track); border-radius: 999px; background: var(--brand); }
+.rating-slider::-moz-range-thumb { box-sizing: border-box; inline-size: var(--thumb); block-size: var(--thumb); border: 3px solid var(--surface); border-radius: 50%; background: var(--brand); }
+.rating-slider.unset::-webkit-slider-thumb { background: var(--surface); border: 3px dashed var(--line); }
+.rating-slider.unset::-moz-range-thumb { background: var(--surface); border: 3px dashed var(--line); }
+.rating-slider:disabled { opacity: 0.4; cursor: default; }
+.scale-label { min-block-size: 3rem; min-inline-size: 3rem; padding: 0.25rem; border: 1px solid transparent; border-radius: 0.5rem; background: transparent; color: var(--ink); font-size: var(--text-sm); }
+.scale-label[aria-pressed="true"] { border: 3px solid var(--brand); font-weight: 700; }
+.scale-label:disabled { color: var(--ink-soft); cursor: default; }
+@media (forced-colors: active) { .rating-slider { appearance: auto; } .scale-label[aria-pressed="true"] { border-color: Highlight; } }
+
+/* 승차권 모양 */
+.ticket { border: 1px solid var(--line); border-block-start: 0.5rem solid var(--brand); border-radius: 0.75rem; background: var(--surface); }
+.ticket-cut { border-block-start: 2px dashed var(--line); }
+
+/* dialog 지침 */
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: rgb(0 0 0 / 0.55); overflow: hidden; overscroll-behavior: contain; }
+
+/* navigation-drawer 지침 구현 */
+@property --drawer-backdrop { syntax: '<number>'; inherits: true; initial-value: 0; }
+.drawer { --drawer-width: min(20em, 85dvw, 100dvw - 24px); inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; background: transparent; border: 0; overflow: visible; }
+.drawer::backdrop { background: #000; opacity: calc(var(--drawer-backdrop) / 2); }
+.drawer-scroller { position: relative; display: grid; grid-template-columns: var(--drawer-width) 100%; overflow-x: scroll; overscroll-behavior: none; scrollbar-width: none; scroll-snap-type: x mandatory; }
+@media (prefers-reduced-motion: no-preference) { .drawer-scroller { scroll-behavior: smooth; } }
+.drawer-scroller::after { content: ''; scroll-snap-align: end; scroll-initial-target: nearest; }
+.drawer-sheet { block-size: 100svh; overflow-y: auto; scroll-snap-align: start; scrollbar-width: none; background: var(--surface); color: var(--ink); padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+@supports (animation-timeline: scroll()) {
+  .drawer { timeline-scope: --drawer-fade; animation: fade-drawer linear both; animation-timeline: --drawer-fade; }
+  .drawer-scroller { scroll-timeline: --drawer-fade x; }
+  @keyframes fade-drawer { 0% { --drawer-backdrop: 1 } 100% { --drawer-backdrop: 0 } }
+}
+
+@media (forced-colors: active) {
+  :root { --brand: LinkText; --on-brand: Canvas; --line: CanvasText; --silver: Canvas; --danger: CanvasText; }
+  [data-slot="button"] { border: 1px solid ButtonText; }
+}
+/* 접속 코드: 칸을 나누지 않고 한 입력창의 글자 간격만 넓힌다 */
+.code-input { min-block-size: 3.5rem; inline-size: 100%; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); color: var(--ink); text-align: center; font-family: ui-monospace, monospace; font-size: calc(1.75rem * var(--ts, 1)); letter-spacing: 0.35em; }

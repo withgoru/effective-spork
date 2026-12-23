@@ -1,0 +1,1 @@
+{ "compilerOptions": { "moduleResolution": "bundler", "module": "esnext", "target": "es2022", "strict": true, "baseUrl": ".", "paths": { "$lib": ["src/lib"], "$lib/*": ["src/lib/*"] } }, "include": ["src"] }
