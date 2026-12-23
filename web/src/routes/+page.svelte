@@ -1,1 +1,173 @@
-<h1 class="p-4">열차 모니터링 시험판</h1>
+<script lang="ts">
+  import { liveQuery } from 'dexie';
+  import { onMount, tick } from 'svelte';
+  import { Button } from '../lib/ui/button';
+  import { survey, type Survey } from '../lib/survey/schema';
+  import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
+  import { status } from '../lib/storage/status.svelte';
+  import EvaluationForm from '../lib/screen/EvaluationForm.svelte';
+  import SaveWarning from '../lib/screen/SaveWarning.svelte';
+  import TestInfo from '../lib/screen/TestInfo.svelte';
+  import { save, unsavedAnswers } from '../lib/screen/writes';
+  import { when } from '../lib/screen/time';
+
+  type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[] };
+
+  let ready = $state(false);
+  let slow = $state(false);
+  let dbError = $state('');
+  let readError = $state('');
+  let busy = $state(false);
+  let form = $state.raw<Form | null>(null);
+  let drafts = $state.raw<Evaluation[]>([]);
+  let loads = $state(0);
+  let loadedAt = $state('');
+  let warning: SaveWarning;
+
+  const message = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+  const focusHeading = () => document.querySelector<HTMLElement>('main h1[tabindex]')?.focus();
+
+  /** 저장된 내용을 읽은 뒤에만 입력 화면을 보여준다. resume이면 마지막에 고친 문항으로 간다. */
+  async function open(evaluationId: string, { resume = false, questionId = '' } = {}) {
+    busy = true;
+    readError = '';
+    try {
+      const evaluation = await getEvaluation(evaluationId);
+      if (!evaluation) return;
+      const [rows, photos, definition] = await Promise.all([loadAnswers(evaluationId), listPhotos(evaluationId), getSurvey(evaluation.surveyId, evaluation.surveyVersion)]);
+      // 시작할 때의 문항 정의가 없으면 다른 정의로 대신 그리지 않는다
+      if (!definition) throw new Error('문항 정의가 없습니다');
+      const answers = { ...Object.fromEntries(rows.map((a) => [a.questionId, a.value])), ...unsavedAnswers(evaluationId) };
+      form = null;
+      await tick();
+      form = { evaluationId, survey: definition, answers, photos };
+      save(() => setOpen(evaluationId));
+      await tick();
+      const target = questionId || (resume ? evaluation.lastQuestion : '');
+      const question = target ? document.getElementById(`q-${target}`) : null;
+      if (question) {
+        question.focus({ preventScroll: true });
+        question.scrollIntoView({ block: 'start' });
+      } else {
+        window.scrollTo(0, 0);
+        focusHeading();
+      }
+    } catch (e) {
+      readError = message(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function start() {
+    busy = true;
+    const created = await save(() => createEvaluation(survey));
+    busy = false;
+    if (created.ok) await open(created.result);
+  }
+
+  async function home() {
+    form = null;
+    save(() => setOpen(null));
+    await tick();
+    window.scrollTo(0, 0);
+    focusHeading();
+  }
+
+  function discarded(evaluationId?: string, questionId?: string) {
+    // 열려 있는 평가의 입력을 버렸으면 저장된 내용으로 다시 그린다
+    if (form && form.evaluationId === evaluationId) open(form.evaluationId, { questionId });
+    else focusHeading();
+  }
+
+  // 저장 못 한 입력이 있거나 쓰는 중일 때만 닫기 전에 묻는다(지원하는 브라우저에서)
+  $effect(() => {
+    if (!status.error && !status.pending) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener('beforeunload', ask);
+    return () => removeEventListener('beforeunload', ask);
+  });
+
+  onMount(() => {
+    const timer = setTimeout(() => (slow = true), 8000);
+    let subscription: { unsubscribe(): void } | undefined;
+    (async () => {
+      try {
+        await db.open();
+        subscription = liveQuery(listDrafts).subscribe({ next: (list) => (drafts = list), error: (e) => (readError = message(e)) });
+        const counted = await save(countLoad);
+        if (counted.ok) {
+          loads = counted.result;
+          loadedAt = new Date().toLocaleTimeString('ko-KR');
+        }
+        const id = await getOpen();
+        if (id) {
+          ready = true;
+          await open(id, { resume: true });
+        }
+      } catch (e) {
+        dbError = message(e);
+      }
+      clearTimeout(timer);
+      ready = true;
+    })();
+    return () => {
+      clearTimeout(timer);
+      subscription?.unsubscribe();
+    };
+  });
+</script>
+
+<svelte:head><title>{form ? `${form.survey.title} | ` : ''}열차 모니터링 시험판</title></svelte:head>
+
+<header class="sticky top-0 z-[1] border-b-4 border-[var(--brand-sky)] bg-secondary pt-[env(safe-area-inset-top)]">
+  <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
+    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal">시험판</span></p>
+    {#if status.error}
+      <Button variant="outline" class="border-2 border-destructive text-destructive" onclick={() => warning.reveal()}>⚠ 저장 안 됨 · 보기</Button>
+    {:else if status.pending}
+      <p class="m-0 text-sm">저장 중…</p>
+    {:else if form && status.savedAt}
+      <p class="m-0 text-sm">✓ 저장됨 {status.savedAt}</p>
+    {/if}
+  </div>
+</header>
+
+<main class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
+  <SaveWarning bind:this={warning} {drafts} ondiscard={discarded} />
+  {#if readError}
+    <p class="m-0 rounded-xl border-4 border-destructive p-4 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. 앱을 닫았다가 다시 열어 주세요. ({readError})</p>
+  {/if}
+
+  {#if dbError}
+    <h1 class="m-0">저장 공간을 열 수 없습니다</h1>
+    <p class="m-0 rounded-xl border-4 border-destructive p-4 font-bold text-destructive" role="alert">지금은 입력할 수 없습니다. 비공개(시크릿) 창이라면 일반 창에서 열고, 아니면 앱을 닫았다가 다시 열어 주세요. ({dbError})</p>
+  {:else if !ready}
+    <p class="m-0" role="status">불러오는 중…</p>
+    {#if slow}<p class="m-0">오래 걸리면 이 앱이 열린 다른 창을 모두 닫고 다시 열어 주세요.</p>{/if}
+  {:else if form}
+    {#key form}
+      <EvaluationForm {...form} onhome={home} />
+    {/key}
+  {:else}
+    <h1 class="m-0" tabindex="-1">저장 시험</h1>
+    <p class="m-0">서버가 없는 시험판이라 <strong>아무것도 제출되지 않습니다</strong>. 내용은 이 기기에만 저장됩니다.</p>
+    <p class="m-0"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
+    <Button size="lg" disabled={busy} onclick={start}>새 평가 시작</Button>
+    {#if drafts.length}
+      <h2 class="m-0">작성 중인 평가</h2>
+      <ul class="m-0 flex list-none flex-col gap-3 p-0" role="list">
+        {#each drafts as draft (draft.id)}
+          <li>
+            <Button variant="outline" size="lg" class="w-full flex-col items-start gap-0 text-left" disabled={busy} onclick={() => open(draft.id, { resume: true })}>
+              <span>{when(draft.createdAt)}에 시작</span>
+              <span class="text-sm font-normal">이어서 작성 · 마지막 수정 {when(draft.updatedAt)}</span>
+            </Button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {/if}
+
+  <TestInfo {loads} {loadedAt} />
+</main>
