@@ -21,3 +21,5 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 ## 관리자 화면
 
 `admin.html` → `src/admin/`. 추가로 적용한 지침: navbar, responsive-table, sortable-table. 좁은 화면에서는 표를 가로로 밀어 봅니다(sortable-table 지침). responsive-table의 카드 전환은 쓰지 않았습니다.
+
+대시보드 차트는 라이브러리 없이 HTML·CSS로 그립니다. 등급 분포의 색은 색각 이상 구분 검사(dataviz validate_palette)로 확인했고, 차트마다 "표로 보기"가 있습니다. 평가 데이터는 고정 난수로 만든 가짜입니다.

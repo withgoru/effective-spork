@@ -4,10 +4,9 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import Icon from '$lib/components/app/Icon.svelte';
   import { stages } from '$lib/data.js';
-  import { evaluations, threads, ui, announce } from './data.svelte.js';
+  import { evaluations, threads, ui, announce, rating } from './data.svelte.js';
   const e = $derived(evaluations.find((x) => x.id === ui.selected));
   let note = $state(''), reason = $state(''), confirmDialog, rejectDialog;
-  const sample = (i, low) => (i < low ? '미흡' : '우수');
 
   function post(text, kind) { if (!threads[e.id]) threads[e.id] = []; threads[e.id].push({ kind, text }); }
   function addNote(event) {
@@ -41,14 +40,14 @@
 <div class="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
   <section class="panel" aria-labelledby="original">
     <h2 id="original" class="mt-0">평가자 원본 <span class="text-sm font-normal">(수정할 수 없음)</span></h2>
-    {#each stages as s, si}
+    {#each stages as s}
       <h3>{s.name}</h3>
       <dl class="m-0">
         {#each s.fields ?? [] as f}
           <div class="flex flex-wrap justify-between gap-2 border-b border-[var(--silver)] py-1"><dt>{f.label}</dt><dd class="m-0 font-bold">{f.long ? '(예시 인상착의)' : '미상'}</dd></div>
         {/each}
         {#each s.items as item, i}
-          <div class="flex flex-wrap justify-between gap-2 border-b border-[var(--silver)] py-1"><dt>{item}</dt><dd class="m-0 font-bold">{sample(i, si === 1 ? e.low : 0)}</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 border-b border-[var(--silver)] py-1"><dt>{item}</dt><dd class="m-0 font-bold">{rating(e.ratings[`${s.id}-${i}`])}</dd></div>
         {/each}
       </dl>
     {/each}

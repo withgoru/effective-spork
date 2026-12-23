@@ -1,19 +1,21 @@
 <script>
   import { Button } from '$lib/components/ui/button';
   import Heading from '$lib/components/app/Heading.svelte';
-  import { evaluations, statuses, routes, open, announce } from './data.svelte.js';
-  let filter = $state({ status: '', route: '' });
+  import { evaluations, evaluatorsOf, terms, ui, statuses, routes, open, announce } from './data.svelte.js';
+  let filter = $state({ term: ui.term, who: '', status: '', route: '' });
+  let term = $state(ui.term); // 평가자 목록은 고른 기수를 따른다
   let sort = $state({ key: 'date', dir: 'descending' });
   const columns = [['date', '탑승일'], ['who', '평가자'], ['train', '열차'], ['leg', '구간'], ['status', '상태'], ['arrived', '도착 시각']];
   const collator = new Intl.Collator('ko', { numeric: true });
-  const pick = (f) => evaluations.filter((e) => (!f.status || e.status === f.status) && (!f.route || e.route === f.route));
+  const pick = (f) => evaluations.filter((e) => e.term === f.term && (!f.who || e.who === f.who) && (!f.status || e.status === f.status) && (!f.route || e.route === f.route));
   const rows = $derived(pick(filter).sort((a, b) => (sort.dir === 'ascending' ? 1 : -1) * collator.compare(a[sort.key], b[sort.key])));
 
   // forms 지침: 선택을 바꾸는 것만으로 조회하지 않고, 버튼으로 조회
   function search(event) {
     event.preventDefault();
     const data = new FormData(event.target);
-    filter = { status: data.get('status'), route: data.get('route') };
+    filter = Object.fromEntries(data);
+    ui.term = filter.term;
     announce(`${pick(filter).length}건을 찾았습니다.`);
   }
   function sortBy(key, label) {
@@ -25,6 +27,10 @@
 <Heading>평가 목록</Heading>
 <search class="panel">
   <form class="fields items-end" onsubmit={search}>
+    <div class="field"><label for="f-term">기수</label>
+      <select class="control" id="f-term" name="term" bind:value={term}>{#each terms as t}<option>{t}</option>{/each}</select></div>
+    <div class="field"><label for="f-who">평가자</label>
+      <select class="control" id="f-who" name="who"><option value="">전체</option>{#each evaluatorsOf(term) as w}<option>{w}</option>{/each}</select></div>
     <div class="field"><label for="f-status">상태</label>
       <select class="control" id="f-status" name="status"><option value="">전체</option>{#each statuses as s}<option>{s}</option>{/each}</select></div>
     <div class="field"><label for="f-route">노선</label>
