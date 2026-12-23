@@ -37,6 +37,9 @@
 
 <Button size="lg" variant="outline" class="w-full" onclick={() => go('upload')}><Icon name="train" />새 평가 시작</Button>
 
+<Button size="lg" variant="outline" class="w-full" onclick={() => go('surveys')}><Icon name="multiple-pages" />설문</Button>
+<Button size="lg" variant="outline" class="w-full" onclick={() => go('inquiries')}><Icon name="chat-bubble" />문의하기</Button>
+
 <dialog bind:this={dialog} aria-labelledby="notice-title" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border border-border bg-card p-5 text-foreground">
   <h1 id="notice-title" class="mt-0">사진 첨부 기한 안내</h1>
   <p>승차권 사진은 평가일로부터 5일 안에 올려 주세요. (시안용 예시 문구)</p>

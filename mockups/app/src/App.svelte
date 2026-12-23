@@ -8,7 +8,9 @@
   import Check from './screens/Check.svelte';
   import Review from './screens/Review.svelte';
   import Notices from './screens/Notices.svelte';
-  const screens = { home: Home, upload: Upload, ticket: Ticket, check: Check, review: Review, notices: Notices };
+  import Surveys from './screens/Surveys.svelte';
+  import Inquiries from './screens/Inquiries.svelte';
+  const screens = { home: Home, upload: Upload, ticket: Ticket, check: Check, review: Review, notices: Notices, surveys: Surveys, inquiries: Inquiries };
   function read() {
     const h = location.hash.slice(1);
     if (h && !(h in screens)) return; // 건너뛰기 링크 등

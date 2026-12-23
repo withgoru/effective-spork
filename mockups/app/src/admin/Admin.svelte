@@ -9,8 +9,9 @@
   import Editor from './Editor.svelte';
   import Accounts from './Accounts.svelte';
   import Cohorts from './Cohorts.svelte';
+  import Inquiries from './Inquiries.svelte';
   import { ui, titles } from './data.svelte.js';
-  const screens = { dashboard: Dashboard, list: List, detail: Detail, export: Export, notices: Notices, surveys: Surveys, editor: Editor, accounts: Accounts, cohorts: Cohorts };
+  const screens = { dashboard: Dashboard, list: List, detail: Detail, export: Export, notices: Notices, surveys: Surveys, editor: Editor, accounts: Accounts, cohorts: Cohorts, inquiries: Inquiries };
   function read() {
     const h = location.hash.slice(1);
     if (h && !(h in screens)) return;

@@ -46,7 +46,7 @@
       <Button variant="outline" onclick={hide} autofocus><Icon name="xmark" />닫기</Button>
       <nav aria-label="주 메뉴">
         <ul class="m-0 flex list-none flex-col gap-2 p-0" role="list">
-          {#each [['home', 'home', '홈'], ['notices', 'megaphone', '공지사항'], ['check', 'clipboard-check', '작성 중인 평가']] as [id, icon, label]}
+          {#each [['home', 'home', '홈'], ['notices', 'megaphone', '공지사항'], ['check', 'clipboard-check', '작성 중인 평가'], ['surveys', 'multiple-pages', '설문'], ['inquiries', 'chat-bubble', '문의']] as [id, icon, label]}
             <li><Button variant="ghost" size="lg" class="w-full justify-start" aria-current={app.screen === id ? 'page' : undefined} onclick={() => nav(id)}><Icon name={icon} />{label}</Button></li>
           {/each}
         </ul>

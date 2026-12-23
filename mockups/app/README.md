@@ -29,3 +29,5 @@ accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-fac
 계정(`Accounts`)과 기수(`Cohorts`) 화면은 역할 구분 없이 모두 보여줍니다. 실제로는 계정 등록과 강제 보관은 운영자만 할 수 있습니다. 데이터는 가짜입니다.
 
 평가자 시안은 로그인 화면(`Login`)에서 시작합니다. 시안 코드는 123456이고, 단계·이메일·로그인 상태는 `localStorage`에 남습니다. 메일은 보내지 않습니다. 적용 지침: autofill-sign-in-form, sms-otp-form, forms.
+
+일반 설문 응답(`screens/Surveys`)과 문의(`screens/Inquiries`, `admin/Inquiries`, 공용 `Thread`)는 가짜 데이터입니다. 익명 설문 초안은 `localStorage`에만 남습니다.
