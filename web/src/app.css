@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* dark: 변형도 고른 테마를 따른다(dark-mode-toggle 지침) */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) & { @slot; }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) & { @slot; }
+}
+
 /* SUIT(OFL-1.1, static/licenses). 앱에 담아 오프라인에서도 쓴다. 받기 전에는 시스템 글꼴을 보여 준다. */
 @font-face {
   font-family: "SUIT Variable";
@@ -30,6 +38,15 @@
   --danger: light-dark(#b00020, #ffb4ab);
   accent-color: var(--brand);
 }
+/* 화면 설정에서 고른 테마. meta만 바꿔서는 위의 color-scheme을 이기지 못한다. */
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+/* '시스템' 옆에 지금 휴대폰의 설정을 말한다 */
+.system-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .system-light { display: none; }
+  .system-dark { display: inline; }
+}
 
 @theme inline {
   --color-background: var(--surface);
@@ -59,7 +76,7 @@
 }
 
 @layer base {
-  html { scroll-padding-block-end: 6rem; scroll-padding-block-start: 5rem; }
+  html { scroll-padding-block-end: 6rem; scroll-padding-block-start: calc(5rem * var(--ts)); }
   body {
     margin: 0;
     background: var(--page);
