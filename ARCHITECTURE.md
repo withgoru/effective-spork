@@ -190,10 +190,12 @@ FastAPI (Cloud Run, GCP 서울)
 - [확정] 웹 접근성을 중시하고, 작성 시 [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance)를 참고합니다.
 - 사이트 접속이 안 되는 환경에서는 공식 npm 패키지 `modern-web-guidance`로 같은 지침을 읽습니다.
 - [확정] 글자 크기 조절을 제공합니다.
+- [확정] 색은 코레일 CI의 파란색·은색 계열입니다. Blue `#005BAC`, Light Blue `#00B2E3`(장식 전용). 은색(PANTONE 877C)은 공식 HEX를 찾지 못해 근사값을 씁니다.
+- [확정] 디자인과 프론트엔드 개발은 Modern Web Guidance를 따릅니다. 저장소의 `.agents/skills/modern-web-guidance`에 설치했습니다.
 - [제안] WCAG 2.2 AA 기준, KWCAG 확인. 글자 크기 `보통 / 크게 / 아주 크게`, 기본 `크게`.
 - [제안] shadcn-svelte의 기본 크기를 키웁니다. 터치 영역 48px 이상, 본문 18px 이상.
 - [제안] Iconoir는 공식 Svelte 패키지가 없어 공식 SVG를 빌드 때 가져옵니다. 아이콘에는 글자를 함께 둡니다.
-- [제안] 색만으로 상태를 구분하지 않습니다. 첫 버전은 밝은 화면만.
+- [제안] 색만으로 상태를 구분하지 않습니다. 지침(dark-mode, color)에 따라 밝은·어두운 화면과 고대비 모드를 지원합니다.
 - [제안] 자동 접근성 검사와 실제 기기의 TalkBack·VoiceOver 확인.
 
 ## 13. 컴포넌트 구조 [제안]

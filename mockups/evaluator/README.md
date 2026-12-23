@@ -1,0 +1,19 @@
+# 평가자 화면 시안
+
+동작하지 않는 데이터(서버·OCR 없음, 새로고침하면 초기화)로 만든 화면 시안입니다. Svelte 5, shadcn-svelte, Iconoir.
+
+```bash
+npm install
+npm run build   # dist/index.html 한 파일
+```
+
+## 적용한 Modern Web Guidance
+
+accessibility, forms, dialog, navigation-drawer, respect-os-text-scale, form-factor-adaptation, color, dark-mode, typography, css
+
+## 지침과 다르거나 판단이 들어간 부분
+
+- 아이콘: icons 지침의 CSS 마스크 방식 대신 장식용 인라인 SVG(`aria-hidden`)를 썼습니다.
+- 평가 선택지 6개: forms 지침의 2~5개 radio 기준을 넘지만 한눈에 보이도록 radio를 씁니다.
+- `word-break: keep-all`(한글 줄바꿈)은 지침에 없는 선택입니다.
+- shadcn-svelte 버튼·입력의 고정 높이를 최소 높이 48px로 바꿨습니다.
