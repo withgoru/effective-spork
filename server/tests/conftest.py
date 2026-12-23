@@ -35,13 +35,19 @@ def engine():
     config.set_main_option("script_location", str(SERVER / "migrations"))
     command.upgrade(config, "head")
     yield engine
+    # 같은 DB를 web의 test:sync가 쓸 수 있게, 시험용 설문(trial v3)을 남기지 않는다
+    truncate(engine)
     engine.dispose()
+
+
+def truncate(engine):
+    with engine.begin() as c:
+        c.execute(text(f"TRUNCATE {', '.join(Base.metadata.tables)}"))
 
 
 @pytest.fixture
 def client(engine, tmp_path):
-    with engine.begin() as c:
-        c.execute(text(f"TRUNCATE {', '.join(Base.metadata.tables)}"))
+    truncate(engine)
     app = create_app(Settings(URL, tmp_path, "INSECURE-DEV-CLIENT"))
     with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
         client.files_dir = tmp_path
