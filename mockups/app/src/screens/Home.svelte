@@ -27,8 +27,8 @@
     <Badge variant="secondary" class="h-auto text-sm">{app.submitted ? '제출' : '작성 중'}</Badge>
   </Card.Header>
   <Card.Content>
-    <p class="m-0 text-lg font-bold">강릉 → 청량리</p>
-    <p class="m-0">12월 20일(일) KTX-이음 800 (예시)</p>
+    <p class="m-0 text-lg font-bold">서울 → 부산</p>
+    <p class="m-0">11월 14일(토) KTX 101 (예시)</p>
     <p class="m-0 mt-2"><label for="progress">항목 {total}개 중 {done}개 완료</label></p>
     <progress id="progress" class="w-full" max={total} value={done}></progress>
   </Card.Content>

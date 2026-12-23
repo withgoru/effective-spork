@@ -6,7 +6,7 @@ export const routes = ['강릉선', '경부선', '호남선', '전라선', '중�
 export const items = stages.flatMap((s) => s.items.map((label, i) => ({ key: `${s.id}-${i}`, stage: s.name, label })));
 export const rating = (v) => (v === 0 ? NA : scale[v - 1]);
 
-const legs = { 강릉선: ['KTX-이음 800', '강릉 → 청량리'], 경부선: ['KTX 100', '서울 → 부산'], 호남선: ['KTX-산천 500', '용산 → 목포'], 전라선: ['KTX 700', '용산 → 여수EXPO'], 중앙선: ['KTX-이음 700', '청량리 → 안동'] };
+const legs = { 강릉선: ['KTX-이음 901', '강릉 → 청량리'], 경부선: ['KTX 100', '서울 → 부산'], 호남선: ['KTX-산천 500', '용산 → 목포'], 전라선: ['KTX 700', '용산 → 여수EXPO'], 중앙선: ['KTX-이음 700', '청량리 → 안동'] };
 let seed = 7;
 const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 const pickFrom = (list) => list[Math.floor(rand() * list.length)];
