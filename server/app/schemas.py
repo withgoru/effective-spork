@@ -86,6 +86,22 @@ class AnswersIn(Strict):
     answers: Annotated[list[AnswerIn], Field(min_length=1, max_length=200)]
 
 
+class SubmittedAnswer(Strict):
+    """기기가 서버에 있다고 확인받은 답. localRev는 그 값을 보낸 쓰기다."""
+
+    stageId: Slug
+    questionId: Slug
+    serverRev: Annotated[int, Field(ge=1, le=2**31 - 1, strict=True)]
+    localRev: Annotated[int, Field(ge=1, le=2**31 - 1, strict=True)]
+
+
+class SubmissionIn(Strict):
+    deviceId: UUID
+    submittedAt: Millis
+    answers: Annotated[list[SubmittedAnswer], Field(max_length=1000)]
+    photos: Annotated[list[UUID], Field(max_length=50)]
+
+
 class Displaced(BaseModel):
     serverRev: int
     value: Any
@@ -152,3 +168,31 @@ class EvaluationFull(BaseModel):
 class EvaluationList(BaseModel):
     evaluations: list[EvaluationOut]
     deletedIds: list[UUID]
+
+
+class SubmissionOut(BaseModel):
+    id: UUID
+    receivedAt: int  # 서버 도착 시각(ms)
+    firstReceivedAt: int
+    latestReceivedAt: int
+
+
+class SnapshotAnswer(BaseModel):
+    stageId: str
+    questionId: str
+    value: Any
+    serverRev: int
+
+
+class SubmissionSnapshot(BaseModel):
+    id: UUID
+    receivedAt: int
+    submittedAt: int  # 기기 시각
+    answers: list[SnapshotAnswer]
+    photos: list[PhotoOut]
+
+
+class SubmissionList(BaseModel):
+    firstReceivedAt: int | None
+    latestReceivedAt: int | None
+    submissions: list[SubmissionSnapshot]

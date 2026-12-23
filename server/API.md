@@ -1,4 +1,4 @@
-# 동기화 API 계약 (0.1)
+# 동기화·제출 API 계약 (0.1)
 
 **개발 전용: 인증 없음.** 모든 요청은 하나의 고정된 소유자(`INSECURE-DEV-CLIENT`)로 처리하고, 응답에 `X-Insecure-Dev-Auth: 1`이 붙습니다. 4단계에서 로그인이 들어오면 `401`이 추가됩니다. 클라이언트는 아직 토큰이나 쿠키를 보내지 않습니다.
 
@@ -10,7 +10,7 @@
 
 ## 보내는 순서
 
-설문 정의 → 평가 → 답·사진. 사진은 답과 따로 보내고 실패한 것만 다시 보냅니다.
+설문 정의 → 평가 → 답·사진 → 제출. 사진은 답과 따로 보내고 실패한 것만 다시 보냅니다.
 
 ## 설문 정의
 
@@ -95,6 +95,25 @@
 `GET …/photos/{photoId}/content` — 파일.
 `DELETE …/photos/{photoId}` — `204`. 업로드 전에 지운 ID도 기록해서 늦은 업로드를 막습니다. 파일은 서버에서도 지웁니다. 다른 평가의 사진이면 `404 unknown_photo`.
 
+## 제출
+
+`PUT /api/evaluations/{id}/submissions/{submissionId}` — `submissionId`는 누를 때 기기가 만드는 UUID입니다. 그 평가의 답·사진을 모두 확인받은 뒤에 보냅니다.
+
+```json
+{"deviceId": "uuid", "submittedAt": 9,
+ "answers": [{"stageId": "end", "questionId": "opinion", "serverRev": 2, "localRev": 3}],
+ "photos": ["uuid"]}
+```
+
+- `answers`·`photos`는 제출에 넣을 것 전부입니다. 숨은 단계는 빼고 보냅니다. 서버도 승차권 답을 보고 숨은 단계를 뺍니다(종착역에서 내렸으면 version 2의 `stop-1` 포함).
+- 답마다 이 기기의 `localRev` 쓰기가 받은 `serverRev`가 **지금 서버의 값**이어야 합니다. 아니면 `409 revision_mismatch`이고 `detail.answers`에 해당 `{stageId, questionId}`가 옵니다. 서버에 없거나 지운 사진이 있으면 `409 missing_photo`. 거절되면 아무것도 남지 않습니다.
+- `201`이면 바뀌지 않는 제출본을 새로 남깁니다. 같은 ID와 같은 본문의 재전송은 그 뒤에 답이 바뀌었어도 `200`, 본문이 다르면 `409 submission_mismatch`. **재전송에는 처음 본문을 그대로 보내세요.**
+- 응답: `{"id", "receivedAt", "firstReceivedAt", "latestReceivedAt"}`(서버 도착 시각, ms). `submittedAt`(기기 시각)은 참고용입니다. 2xx를 받기 전에는 '제출 완료'가 아닙니다.
+- 필수 문항이 채워졌는지는 아직 서버에서 검사하지 않습니다.
+- 제출본에 든 사진의 파일은 사진을 지워도 남습니다.
+
+`GET /api/evaluations/{id}/submissions` — `{"firstReceivedAt", "latestReceivedAt", "submissions": [{"id", "receivedAt", "submittedAt", "answers": [{stageId, questionId, value, serverRev}], "photos": […]}]}`
+
 ## 오류
 
 `{"detail": {"code": "…"}}`. `422 invalid_request`에는 `fields: [{"loc", "type"}]`가 붙고, 보낸 값은 돌려주지 않습니다.
@@ -103,10 +122,10 @@
 |---|---|---|
 | 404 | `unknown_evaluation` | 평가를 먼저 `PUT` |
 | 410 | `evaluation_deleted`, `photo_deleted` | 그만 보냄. **미전송 내용은 휴대폰에서 지우지 말고 이용자에게 알림** |
-| 409 / 422 | `survey_immutable`, `survey_mismatch`, `local_rev_reused`, `photo_mismatch`, `too_many_photos`, `unknown_survey`, `invalid_request` 등 | 같은 요청의 재시도로 해결되지 않음. 내용은 휴대폰에 보존. 답 묶음은 나눠서 다시 보냄 |
+| 409 / 422 | `survey_immutable`, `survey_mismatch`, `local_rev_reused`, `photo_mismatch`, `too_many_photos`, `unknown_survey`, `revision_mismatch`, `missing_photo`, `submission_mismatch`, `invalid_request` 등 | 같은 요청의 재시도로 해결되지 않음. 내용은 휴대폰에 보존. 답 묶음은 나눠서 다시 보냄 |
 | 413 / 415 | `too_large`, `unsupported_type` | 위와 같음 |
 | 5xx, 연결 실패 | | 나중에 같은 요청 |
 
 ## 아직 없음
 
-로그인, 기수, 제출·확정·불인정, 기한 표시, 기수 종료 후 보류.
+로그인, 기수, 확정·불인정, 기한 표시, 기수 종료 후 보류.

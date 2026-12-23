@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .common import check_not_deleted, current_client, fail, live_evaluation, lock, session
 from .evaluations import photo_out
-from .models import Deletion, Photo
+from .models import Deletion, Photo, Submission
 from .schemas import Millis, PhotoOut
 
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
@@ -99,5 +99,7 @@ def delete_photo(evaluation_id: UUID, photo_id: UUID, request: Request, s: Sessi
         s.add(Deletion(id=photo_id, kind="photo", owner_id=client, evaluation_id=evaluation_id))
         s.commit()
     # 기록이 남은 뒤에 파일을 지운다. 실패하면 재전송 때 다시 지운다.
-    if photo:
+    # 제출본에 든 사진의 파일은 남긴다. 제출본은 바뀌지 않아야 한다.
+    if photo and not s.scalar(select(Submission.id).where(
+            Submission.evaluation_id == evaluation_id, Submission.photos.contains([{"id": str(photo_id)}])).limit(1)):
         request.app.state.files.delete(str(photo_id))

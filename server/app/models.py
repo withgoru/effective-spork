@@ -43,6 +43,23 @@ class Evaluation(Base):
     last_stage: Mapped[str | None]
     last_question: Mapped[str | None]
     received_at: Mapped[datetime] = received()
+    # 제출본이 처음·마지막으로 서버에 도착한 시각. 기한 판정은 뒤 단계에서 이 값으로 한다.
+    first_submitted_at: Mapped[datetime | None]
+    latest_submitted_at: Mapped[datetime | None]
+
+
+class Submission(Base):
+    """제출할 때마다 하나씩 남기는 제출본. 만든 뒤에는 고치지 않는다."""
+
+    __tablename__ = "submissions"
+    id: Mapped[UUID] = mapped_column(primary_key=True)  # 기기가 만든다
+    evaluation_id: Mapped[UUID] = mapped_column(ForeignKey("evaluations.id"), index=True)
+    device_id: Mapped[UUID]
+    device_submitted_at: Mapped[int] = mapped_column(BigInteger)  # 참고용
+    request: Mapped[dict]  # 받은 그대로. 같은 ID의 재전송인지 확인한다
+    answers: Mapped[list] = mapped_column(JSONB)
+    photos: Mapped[list] = mapped_column(JSONB)
+    received_at: Mapped[datetime] = received()
 
 
 class Deletion(Base):
