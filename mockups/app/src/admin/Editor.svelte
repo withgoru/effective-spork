@@ -6,22 +6,41 @@
   import QuestionCard from './QuestionCard.svelte';
   import QuestionView from './QuestionView.svelte';
   import Preview from './Preview.svelte';
+  import Tabs from './Tabs.svelte';
   import { flip, startDrag } from './reorder.js';
   import { surveys, editor, q, sec } from './surveys.svelte.js';
   import { announce, terms } from './data.svelte.js';
 
   const survey = $derived(surveys.find((s) => s.id === editor.id) ?? surveys[0]);
+  let picked = $state('');
+  const active = $derived((survey.sections.find((s) => s.uid === picked) ?? survey.sections.find((s) => !s.locked)).uid);
+  const general = $derived(survey.kind === '일반 설문');
+  function addTab() {
+    const tab = sec(`탭 ${survey.sections.length + 1}`);
+    survey.sections.push(tab);
+    picked = tab.uid;
+    changed();
+    focus(`name-${tab.uid}`);
+  }
+  function removeTab(uid) {
+    const i = survey.sections.findIndex((s) => s.uid === uid);
+    survey.sections.splice(i, 1);
+    picked = survey.sections[Math.max(0, i - 1)].uid;
+    changed();
+    announce('탭을 삭제했습니다.');
+    focus(`tab-${picked}`);
+  }
   let openId = $state(''), removed = $state(null), previewing = $state(false);
   let previewDialog, deployDialog;
   const changed = () => (editor.dirty = true);
   const focus = async (id) => { await tick(); document.getElementById(id)?.focus(); };
-  const nameOf = (x) => x.title.trim() || '제목 없는 질문';
+  const nameOf = (x) => x.title.trim() || (x.type === 'info' ? x.description.trim().slice(0, 20) || '텍스트 블록' : '제목 없는 질문');
 
   function select(question) { openId = question.uid; focus(`title-${question.uid}`); }
-  function add(section) {
+  function add(section, type = 'single') {
     // 선택한 문항이 이 섹션에 있으면 바로 아래에, 아니면 끝에 넣는다
     const at = section.questions.findIndex((x) => x.uid === openId);
-    const item = q('single', '');
+    const item = q(type, '');
     section.questions.splice(at === -1 ? section.questions.length : at + 1, 0, item);
     changed();
     select(item);
@@ -70,8 +89,9 @@
   }
   function save() { editor.dirty = false; announce('저장했습니다. (시안)'); }
   function askDeploy() {
-    const empty = survey.sections.flatMap((s) => s.questions).find((x) => !x.title.trim());
-    if (empty) { announce('제목이 없는 질문이 있어 배포할 수 없습니다.'); return select(empty); }
+    const isEmpty = (x) => !x.title.trim() && !(x.type === 'info' && x.description.trim());
+    const tab = survey.sections.find((s) => s.questions.some(isEmpty));
+    if (tab) { picked = tab.uid; announce('비어 있는 질문이나 텍스트 블록이 있어 배포할 수 없습니다.'); return select(tab.questions.find(isEmpty)); }
     deployDialog.showModal();
   }
   function deploy(event) {
@@ -118,13 +138,21 @@
     </div>
   </fieldset>
 
+  <div class="flex items-end gap-2">
+    <div class="min-w-0 grow"><Tabs tabs={survey.sections} {active} onselect={(uid) => (picked = uid)} label="평가 페이지" /></div>
+    {#if general && !survey.deployed}<Button variant="outline" onclick={addTab}><Icon name="plus" />탭 추가</Button>{/if}
+  </div>
+
+  <div>
   {#each survey.sections as section, si (survey.id + section.uid)}
-    <section aria-label={section.name || `섹션 ${si + 1}`} class="flex flex-col gap-3">
-      <div class="section-head">
-        {#if survey.kind === '일반 설문' && !survey.deployed}
-          <input class="control underline-input text-lg font-bold" aria-label="섹션 {si + 1} 제목" bind:value={section.name} oninput={changed} />
-        {:else}
-          <h2 class="m-0 text-lg">{section.name}</h2>
+    <div role="tabpanel" id="panel-{section.uid}" aria-labelledby="tab-{section.uid}" hidden={section.uid === active ? undefined : 'until-found'} onbeforematch={() => (picked = section.uid)}>
+    <div class="flex flex-col gap-3">
+      <h2 class="visually-hidden">{section.name || `탭 ${si + 1}`}</h2>
+      <div class="flex flex-wrap items-end gap-2">
+        <div class="field grow"><label for="name-{section.uid}">탭 이름</label>
+          <input class="control font-bold" id="name-{section.uid}" bind:value={section.name} oninput={changed} disabled={survey.deployed} placeholder="탭 {si + 1}" autocomplete="off" /></div>
+        {#if general && !survey.deployed && survey.sections.length > 1 && !section.questions.length}
+          <Button variant="outline" onclick={() => removeTab(section.uid)}><Icon name="trash" />이 탭 삭제</Button>
         {/if}
       </div>
       {#if section.locked}
@@ -160,14 +188,16 @@
             <Button variant="outline" id="undo" onclick={() => undo(section)}>되돌리기</Button></p>
         {/if}
         {#if !survey.deployed}
-          <button type="button" class="add" onclick={() => add(section)}><Icon name="plus" />질문 추가<span class="visually-hidden"> ({section.name})</span></button>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="add" onclick={() => add(section)}><Icon name="plus" />질문 추가<span class="visually-hidden"> ({section.name})</span></button>
+            <button type="button" class="add" onclick={() => add(section, 'info')}><Icon name="plus" />텍스트 추가<span class="visually-hidden"> ({section.name})</span></button>
+          </div>
         {/if}
       {/if}
-    </section>
+    </div>
+    </div>
   {/each}
-  {#if survey.kind === '일반 설문' && !survey.deployed}
-    <Button variant="outline" onclick={() => { survey.sections.push(sec(`섹션 ${survey.sections.length + 1}`)); changed(); }}><Icon name="plus" />섹션 추가</Button>
-  {/if}
+  </div>
 </div>
 
 <dialog bind:this={deployDialog} aria-labelledby="dp-title" class="panel m-auto w-[min(30rem,calc(100%-2rem))] text-foreground">

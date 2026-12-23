@@ -1,4 +1,4 @@
-export const types = { short: '단답형', long: '장문형', single: '객관식', multi: '체크박스', dropdown: '드롭다운', scale: '선형 배율', rating: '평가 (슬라이더)', group: '평가 묶음', number: '숫자', date: '날짜', time: '시간', photo: '파일 업로드 (사진)', info: '제목과 설명' };
+export const types = { short: '단답형', long: '장문형', single: '객관식', multi: '체크박스', dropdown: '드롭다운', scale: '선형 배율', rating: '평가 (슬라이더)', group: '평가 묶음', number: '숫자', date: '날짜', time: '시간', photo: '파일 업로드 (사진)', info: '텍스트 블록' };
 export const hasOptions = (t) => ['single', 'multi', 'dropdown'].includes(t);
 let next = 0;
 export const q = (type, title, extra = {}) => ({ uid: `q${next++}`, type, title, description: '', required: true, options: ['옵션 1'], other: false, items: [], min: 1, max: 5, minLabel: '', maxLabel: '', ...extra });
@@ -17,7 +17,7 @@ export const surveys = $state([
     sec('마무리', [q('photo', '승차권 사진 (최대 5장)'), q('long', '점검자 의견 (없으면 "의견 없음")')]),
   ] },
   { id: 'sat', title: '중간 만족도 조사', description: '', kind: '일반 설문', term: '제8기', version: 1, deployed: false, anonymous: true, sections: [
-    sec('문항', [q('single', '활동에 만족하시나요?', { options: ['만족', '보통', '불만족'] }), opinion('하고 싶은 말')]),
+    sec('문항', [q('info', '', { description: '활동에 대한 의견을 듣기 위한 설문입니다. 2분이면 됩니다.' }), q('single', '활동에 만족하시나요?', { options: ['만족', '보통', '불만족'] }), opinion('하고 싶은 말')]),
   ] },
 ]);
 export const editor = $state({ id: 'mon', dirty: false });

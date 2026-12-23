@@ -7,7 +7,7 @@
   import { types, hasOptions } from './surveys.svelte.js';
   let { question, index, total, onmove, oncopy, onremove, onchange } = $props();
   const id = $derived(question.uid);
-  const name = $derived(question.title.trim() || '제목 없는 질문');
+  const name = $derived(question.title.trim() || (question.type === 'info' ? question.description.trim().slice(0, 20) || '텍스트 블록' : '제목 없는 질문'));
   const mark = $derived(question.type === 'multi' ? 'square' : question.type === 'single' ? 'round' : '');
 
   async function addOption(at) {
@@ -45,7 +45,7 @@
   <div class="flex flex-wrap items-end gap-3">
     <div class="field grow basis-60">
       <label for="title-{id}" class="visually-hidden">질문</label>
-      <input class="control title-input" id="title-{id}" bind:value={question.title} placeholder={question.type === 'info' ? '제목' : '질문'} autocomplete="off" />
+      <input class="control title-input" id="title-{id}" bind:value={question.title} placeholder={question.type === 'info' ? '제목 (선택)' : '질문'} autocomplete="off" />
     </div>
     <div class="field basis-48">
       <label for="type-{id}" class="visually-hidden">질문 유형</label>
@@ -93,7 +93,7 @@
       <div class="field"><label for="maxl-{id}">끝 설명</label><input class="control" id="maxl-{id}" bind:value={question.maxLabel} /></div>
     </div>
   {:else if question.type === 'info'}
-    <div class="field"><label for="desc-{id}">설명</label><textarea class="control" id="desc-{id}" rows="2" bind:value={question.description}></textarea></div>
+    <div class="field"><label for="desc-{id}">내용</label><textarea class="control" id="desc-{id}" rows="4" bind:value={question.description}></textarea></div>
   {:else}
     <p class="example">{types[question.type]} 답변이 들어갈 자리</p>
   {/if}

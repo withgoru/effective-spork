@@ -77,3 +77,22 @@ table.plain th, table.plain td { white-space: normal; position: static; backgrou
 .add { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-block-size: 3rem; border: 2px dashed var(--line); border-radius: 0.75rem; background: transparent; color: var(--brand); font-weight: 700; cursor: pointer; }
 /* 편집 중에는 제목이 위 입력칸에 있으므로 겹쳐 보이지 않게(화면 낭독에는 남긴다) */
 .no-title legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 탭: 선택은 색만이 아니라 밑줄로도, 넘치면 가로 스크롤 */
+.tablist { display: flex; overflow-x: auto; border-block-end: 1px solid var(--line); scrollbar-width: none; }
+.tablist [role='tab'] { position: relative; flex: none; min-block-size: 3rem; min-inline-size: 3rem; padding-inline: 1rem; border: 0; background: transparent; color: var(--ink); font-weight: 700; cursor: pointer; }
+.tablist [role='tab']:focus-visible { outline-offset: -3px; }
+.tablist [aria-selected='true'] { color: var(--brand); }
+.tablist [aria-selected='true']::after { content: ''; position: absolute; inset: auto 0 0; border-block-end: 4px solid var(--brand); }
+[role='tabpanel']:not([hidden]) > div { padding-block-start: 0.75rem; }
+/* tabs 지침: 가려진 탭이 있는 쪽 가장자리를 흐리게 */
+@property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.tablist { scroll-padding-inline: 3rem; --fade-size: 3rem;
+  mask: linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat no-clip;
+  animation: reveal-fade-start linear both, hide-fade-end linear both;
+  animation-timeline: scroll(self inline);
+  animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%; }
+@keyframes reveal-fade-start { to { --fade-start: var(--fade-size); } }
+@keyframes hide-fade-end { from { --fade-end: var(--fade-size); } }

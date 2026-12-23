@@ -11,8 +11,8 @@
 {#snippet mark()}{#if question.required}<span class="text-sm font-normal text-muted-foreground"> (필수)</span>{/if}{/snippet}
 
 {#if question.type === 'info'}
-  <h3 class="m-0 text-lg">{title}</h3>
-  {#if question.description}<p class="m-0 whitespace-pre-line">{question.description}</p>{/if}
+  {#if question.title.trim()}<h3 class="m-0 text-lg">{question.title}</h3>{/if}
+  <p class="m-0 whitespace-pre-line">{question.description.trim() || (question.title.trim() ? '' : '내용 없는 텍스트 블록')}</p>
 {:else if question.type === 'rating'}
   <div class="bare"><RatingField {id} label={title} required={question.required} /></div>
 {:else if question.type === 'group'}
