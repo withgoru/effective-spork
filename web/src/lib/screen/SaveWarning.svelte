@@ -91,7 +91,7 @@
 
 <dialog bind:this={dialog} onclose={closed} aria-labelledby="discard-title" aria-describedby="discard-body"
   class="m-auto max-w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-4 text-foreground">
-  <h1 id="discard-title" class="mt-0 text-xl">저장 못 한 내용을 버릴까요?</h1>
+  <h2 id="discard-title" class="mt-0 text-xl">저장 못 한 내용을 버릴까요?</h2>
   <div id="discard-body">
     <p class="font-bold">{asking ? describe(asking) : ''}</p>
     <p>버리면 마지막으로 저장된 상태로 돌아가며, 되돌릴 수 없습니다.</p>
