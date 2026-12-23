@@ -51,18 +51,6 @@
 {/snippet}
 
 <div bind:this={root} {id} class="flex min-w-0 flex-col gap-5">
-  {#if preview}
-    <div class="ticket" role="group" aria-label="승차권 미리보기">
-      <p class="m-0 text-muted-foreground">{v.inspectedAt ? v.inspectedAt.replace('T', ' ') : '점검일시'} · {v.trainType || '열차 종류'} {v.trainNumber}</p>
-      <div class="my-2 flex flex-wrap items-center justify-between gap-2">
-        {@render station('출발', v.from)}
-        <Icon svg={arrowRight} />
-        {@render station('도착', v.to)}
-      </div>
-      <p class="m-0 text-sm text-muted-foreground">{v.route || '점검 노선'} · 점검자 {v.inspector || '미입력'}</p>
-    </div>
-  {/if}
-
   <ReceiptScan {id} ticket={v} onaccept={fill} />
 
   <div class="flex flex-col gap-1">
@@ -116,4 +104,17 @@
       </RadioGroup>
     </fieldset>
   {/each}
+
+  <!-- 입력칸 아래에 둔다. 위에 두면 첫 글자를 칠 때 치던 칸이 밀린다 -->
+  {#if preview}
+    <div class="ticket" role="group" aria-label="승차권 미리보기">
+      <p class="m-0 text-muted-foreground">{v.inspectedAt ? v.inspectedAt.replace('T', ' ') : '점검일시'} · {v.trainType || '열차 종류'} {v.trainNumber}</p>
+      <div class="my-2 flex flex-wrap items-center justify-between gap-2">
+        {@render station('출발', v.from)}
+        <Icon svg={arrowRight} />
+        {@render station('도착', v.to)}
+      </div>
+      <p class="m-0 text-sm text-muted-foreground">{v.route || '점검 노선'} · 점검자 {v.inspector || '미입력'}</p>
+    </div>
+  {/if}
 </div>

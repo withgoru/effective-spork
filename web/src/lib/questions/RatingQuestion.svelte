@@ -44,7 +44,8 @@
 <!-- 선을 하나만 긋고, 고른 값은 라벨 한 곳에서만 보여 준다. 화면 낭독기는 aria-valuetext로 읽는다. -->
 <fieldset class="rating">
   <legend id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{/if}</legend>
-  {#if !level && !v.notApplicable}<p class="rating-hint"><Icon svg={infoIcon} />{required ? '필수 · ' : ''}아직 고르지 않았습니다</p>{/if}
+  <!-- 고른 뒤에도 자리를 남긴다. 아래가 올라오면 두 번째 누름이 '점검불가'에 닿는다 -->
+  <p class={['rating-hint', { invisible: level || v.notApplicable }]}><Icon svg={infoIcon} />{required ? '필수 · ' : ''}아직 고르지 않았습니다</p>
   <input {id} class={['rating-slider', { unset: !level }]} type="range" min="1" max={scale.length} step="1"
     value={level || 3} disabled={v.notApplicable}
     style="--slider-progress: {level ? ((level - 1) / (scale.length - 1)) * 100 : 0}%"

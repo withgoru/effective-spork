@@ -128,7 +128,7 @@
 @media (forced-colors: active) { .rating-slider { appearance: auto; } .scale-label span { border-block-end-color: Canvas; } .scale-label[aria-pressed="true"] span { border-block-end-color: Highlight; } }
 
 /* 승차권 미리보기 */
-.ticket { border-block: 1px solid var(--silver); padding-block: 1rem; }
+.ticket { border-block-start: 1px solid var(--silver); padding-block-start: 1rem; }
 /* iOS Safari의 날짜 입력칸은 고유 너비 때문에 좁은 화면에서 삐져나온다 */
 input[type="datetime-local"] { min-inline-size: 0; appearance: none; }
 

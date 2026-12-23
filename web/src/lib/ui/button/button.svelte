@@ -10,7 +10,7 @@
 				default: "bg-primary text-primary-foreground hover:bg-primary/80",
 				outline: "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
 				// 목록의 한 줄: 상자 없이 아래 구분선만
-				row: "w-full justify-between rounded-none border-0 border-b border-[var(--silver)] px-0 text-left hover:bg-muted/50",
+				row: "w-full justify-between rounded-none border-0 border-b border-[var(--silver)] text-left hover:bg-muted/50",
 				secondary: "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
 				ghost: "hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground",
 				destructive: "border-destructive bg-background text-destructive hover:bg-destructive/10",
@@ -27,6 +27,8 @@
 				"icon-lg": "size-9",
 			},
 		},
+		// 크기의 좌우 여백보다 뒤에 붙어야 이긴다
+		compoundVariants: [{ variant: "row", class: "px-0" }],
 		defaultVariants: {
 			variant: "default",
 			size: "default",

@@ -725,3 +725,53 @@ test('검수에서 돌아오다 읽기에 실패하면 다시 불러올 수 있�
   await again.click();
   await page.locator('main [data-review]:focus').waitFor();
 }));
+
+/** main 위에서부터의 거리. 머리글의 저장 표시나 스크롤에는 흔들리지 않는다. */
+const offset = (locator) => locator.evaluate((e) => Math.round(e.getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().top));
+const sizes = [{ width: 390, text: '' }, { width: 320, text: 'xlarge' }];
+async function resize(page, { width, text }) {
+  await page.setViewportSize({ width, height: 700 });
+  await page.evaluate((text) => (document.documentElement.dataset.text = text), text);
+}
+
+test("평가를 고르거나 점검불가를 켜도 '점검불가' 자리는 그대로 (두 번 눌러도 안전)", () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '운행 중');
+  const question = page.locator('#q-during\\:during-inquiry');
+  const skip = question.getByRole('checkbox', { name: '점검불가' });
+  for (const size of sizes) {
+    await resize(page, size);
+    if (await skip.isChecked()) await skip.click();
+    const before = await offset(skip);
+    for (const label of ['매우우수', '매우미흡']) {
+      await question.getByRole('button', { name: label, exact: true }).click();
+      assert.equal(await offset(skip), before, `${size.width}px ${label}`);
+    }
+    await skip.click();
+    assert.equal(await offset(skip), before, `${size.width}px 점검불가`);
+  }
+}));
+
+for (const size of sizes) {
+  test(`승차권에 첫 글자를 쳐도 입력칸은 밀리지 않는다 (${size.width}px)`, () => inContext(async (context) => {
+    const page = await openApp(context);
+    // 스크롤 자리 맞춤(overflow-anchor)이 없는 브라우저처럼 본다
+    await page.addStyleTag({ content: '* { overflow-anchor: none !important }' });
+    await resize(page, size);
+    await start(page);
+    const input = page.locator('#ticket\\:ticket-inspector');
+    const before = await offset(input);
+    await input.pressSequentially('김');
+    await page.getByRole('group', { name: '승차권 미리보기' }).waitFor();
+    assert.equal(await offset(input), before);
+  }));
+}
+
+test('라디오는 고르기 전에도 화살표 키로 고른다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await page.getByRole('radio', { name: '예, 시발역에서 탔어요' }).focus();
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await page.getByRole('radio', { name: '아니요, 중간 역에서 탔어요' }).isChecked());
+}));
