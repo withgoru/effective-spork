@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { slot, stageFor, survey, type Survey } from './schema';
-import { expandStages, missingItems, newStopId, stopList, visibleStages } from './stages';
+import { missingItems, visibleStages } from './stages';
 import { emptyTicket, ticketComplete, type Ticket } from './ticket';
 
 /** version 1 초안과 함께 저장돼 있는 정의(발췌). when, repeatable이 없다. */
@@ -10,21 +10,27 @@ const v1: Survey = { id: 'trial', version: 1, title: 't', stages: [
 ] };
 
 const ticket: Ticket = { inspectedAt: '2026-12-23T09:00', inspector: '가', from: '서울', to: '부산', route: '경부선', trainType: 'KTX', trainNumber: '001', boardedAtOrigin: true, alightedAtTerminus: true };
-const ids = (t: Partial<Ticket> | undefined, stops?: string[]) => visibleStages(survey, t && { ...emptyTicket, ...t }, stops).map((s) => s.id);
+/** version 2의 도중 정차역 정의(발췌) */
+const v2: Survey = { id: 'trial', version: 2, title: 't', stages: [
+  { id: 'stop', name: '도중 정차역', when: 'intermediate', repeatable: true, questions: [
+    { id: 'stop-name', type: 'short', label: 'n', required: false }, { id: 'stop-alight', type: 'rating', label: 'r', required: true }
+  ] }
+] };
+const ids = (t: Partial<Ticket> | undefined) => visibleStages(survey, t && { ...emptyTicket, ...t }).map((s) => s.id);
 
 it('keeps question and stage ids unique, and the ids of version 1', () => {
   const questions = survey.stages.flatMap((s) => s.questions.map((q) => q.id));
   expect(new Set(questions).size).toBe(questions.length);
   expect(questions).toEqual(expect.arrayContaining(['before-uniform', 'before-ontime', 'before-greet', 'before-note', 'ticket-photo', 'opinion']));
-  expect(survey.version).toBe(2);
+  expect(survey.version).toBe(3);
 });
 
 describe('visibleStages', () => {
   it.each([
     [true, true, ['ticket', 'before', 'during', 'after', 'end']],
-    [true, false, ['ticket', 'before', 'during', 'stop-1', 'end']],
-    [false, true, ['ticket', 'during', 'stop-1', 'after', 'end']],
-    [false, false, ['ticket', 'during', 'stop-1', 'end']]
+    [true, false, ['ticket', 'before', 'during', 'stop', 'end']],
+    [false, true, ['ticket', 'during', 'after', 'end']],
+    [false, false, ['ticket', 'during', 'stop', 'end']]
   ])('boarded at origin %s, alighted at terminus %s', (boardedAtOrigin, alightedAtTerminus, expected) => {
     expect(ids({ boardedAtOrigin, alightedAtTerminus })).toEqual(expected);
   });
@@ -34,37 +40,42 @@ describe('visibleStages', () => {
     expect(ids({})).toEqual(['ticket', 'during', 'end']);
   });
 
-  it('shows added stops, numbered, on any journey', () => {
-    const stops = visibleStages(survey, ticket, ['stop-1', 'stop-x']).filter((s) => s.baseId === 'stop');
-    expect(stops.map((s) => [s.id, s.name])).toEqual([['stop-1', '도중 정차역 1'], ['stop-x', '도중 정차역 2']]);
+  it('has one stop stage without a station name, which the ticket already has', () => {
+    const stop = survey.stages.filter((s) => s.when === 'intermediate');
+    expect(stop.map((s) => [s.name, s.repeatable])).toEqual([['도중 하차역', undefined]]);
+    expect(stop[0].questions.map((q) => q.id)).not.toContain('stop-name');
   });
 
   it('shows every stage of a version 1 definition', () => {
     expect(visibleStages(v1, undefined).map((s) => s.id)).toEqual(['before', 'end']);
-    expect(expandStages(v1)).toMatchObject(v1.stages);
+    expect(visibleStages(v1, undefined)).toEqual(v1.stages);
   });
 });
 
-describe('stop instances', () => {
-  it('makes new ids and reads the stored list', () => {
-    expect(newStopId()).toMatch(/^stop-.{36}$/);
-    expect(newStopId()).not.toBe(newStopId());
-    expect(stopList({})).toEqual([]);
-    expect(stopList({ 'stops:list': ['stop-1', 'stop-x'] })).toEqual(['stop-1', 'stop-x']);
+describe('version 2 stop answers', () => {
+  const via = { ...ticket, alightedAtTerminus: false };
+  const saved = { 'stop-1:stop-name': '대전' };
+
+  it('are asked for under stop-1 after getting off before the terminus', () => {
+    expect(missingItems(v2, { 'ticket:ticket': via }, []).map((m) => `${m.stageId}:${m.questionId}`)).toEqual(['stop-1:stop-alight']);
+  });
+
+  it('stay visible but not required otherwise, and only if there are any', () => {
+    expect(visibleStages(v2, ticket)).toEqual([]);
+    expect(visibleStages(v2, ticket, saved).map((s) => [s.id, s.questions.some((q) => q.required)])).toEqual([['stop-1', false]]);
+    expect(missingItems(v2, { 'ticket:ticket': ticket, ...saved }, [])).toEqual([]);
   });
 
   it('keeps records in their instance', () => {
-    expect(stageFor(survey, 'stop-alight', 'stop-x')).toBe('stop-x');
-    expect(stageFor(survey, 'stop-alight')).toBe('stop-1');
-    expect(stageFor(survey, 'opinion', 'stop-x')).toBe('end');
+    expect(stageFor(v2, 'stop-alight')).toBe('stop-1');
+    expect(stageFor(survey, 'stop-alight')).toBe('stop');
   });
 });
 
 describe('missingItems', () => {
-  const full = (t: Ticket, stops: string[] = []) => {
+  const full = (t: Ticket) => {
     const answers: Record<string, unknown> = { 'ticket:ticket': t };
-    if (stops.length) answers['stops:list'] = stops;
-    for (const stage of visibleStages(survey, t, stops))
+    for (const stage of visibleStages(survey, t))
       for (const q of stage.questions)
         if (q.required && q.type !== 'ticket' && q.type !== 'photo') answers[slot(stage.id, q.id)] = q.type === 'rating' ? { score: 3, notApplicable: false, reason: '' } : '미상';
     return answers;
@@ -90,12 +101,12 @@ describe('missingItems', () => {
     expect(found(answers)).toEqual(['before:before-uniform:empty', 'before:before-ontime:reason', 'during:crew-name:empty']);
   });
 
-  it('checks each stop on its own and ignores hidden stages', () => {
+  it('checks the stop stage and ignores hidden stages', () => {
     const t = { ...ticket, alightedAtTerminus: false };
-    const answers = full(t, ['stop-1', 'stop-x']);
-    delete answers['stop-x:stop-door'];
+    const answers = full(t);
+    delete answers['stop:stop-door'];
     answers['after:after-door'] = { score: null, notApplicable: true, reason: '' };
-    expect(found(answers)).toEqual(['stop-x:stop-door:empty']);
+    expect(found(answers)).toEqual(['stop:stop-door:empty']);
   });
 
   it('works on a version 1 draft', () => {

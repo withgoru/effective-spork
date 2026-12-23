@@ -2,7 +2,7 @@
 export type Question = { id: string; type: 'rating' | 'short' | 'long' | 'photo' | 'ticket'; label: string; required: boolean; hint?: string };
 /** 단계를 보여주는 조건. 없으면 항상(version 1 정의에는 없다). */
 export type Condition = 'always' | 'boardedAtOrigin' | 'alightedAtTerminus' | 'intermediate';
-/** repeatable 단계는 평가마다 여러 인스턴스를 갖는다. 답과 사진의 stageId는 인스턴스 ID다. */
+/** repeatable은 version 2 정의에만 있다. 그 단계의 답과 사진의 stageId는 인스턴스 ID(stop-1)다. */
 export type Stage = { id: string; name: string; when?: Condition; repeatable?: boolean; questions: Question[] };
 export type Survey = { id: string; version: number; title: string; stages: Stage[] };
 
@@ -14,7 +14,7 @@ export function stageOf(survey: Survey, stageId: string): Stage | undefined {
   return survey.stages.find((s) => s.id === stageId) ?? survey.stages.find((s) => s.repeatable && stageId.startsWith(`${s.id}-`));
 }
 
-/** 반복 단계의 첫 인스턴스 ID. 목록을 저장하기 전에도 이 ID로 답한다. */
+/** version 2의 반복 단계에 답한 인스턴스 ID */
 export const firstInstance = (stageId: string) => `${stageId}-1`;
 
 /** 문항이 속한 구간(인스턴스). 구간을 함께 저장하기 전의 사진·위치 기록은 그 문항이 있는 첫 구간이다. */
@@ -35,7 +35,7 @@ const rating = (id: string, label: string): Question => ({ id, type: 'rating', l
 const note = (id: string, label: string): Question => ({ id, type: 'long', label, required: false });
 
 export const survey: Survey = {
-  id: 'trial', version: 2, title: '저장 시험용 평가',
+  id: 'trial', version: 3, title: '저장 시험용 평가',
   stages: [
     // 점검일시·점검자·구간·노선·열차는 승차권 값 하나로 답한다(ticket.ts)
     { id: 'ticket', name: '승차권 정보', when: 'always', questions: [
@@ -58,14 +58,13 @@ export const survey: Survey = {
       rating('during-special', '특실 직접 서비스(2회: 출발 후, 대전·익산 출발 후)'),
       note('during-note', '운행중 기타 의견')
     ] },
-    { id: 'stop', name: '도중 정차역', when: 'intermediate', repeatable: true, questions: [
-      { id: 'stop-name', type: 'short', label: '도중 정차역명', required: false },
+    { id: 'stop', name: '도중 하차역', when: 'intermediate', questions: [
       rating('stop-alight', '우선하차'),
       rating('stop-door', '승강문·발판 지적확인'),
       rating('stop-greet', '인사(15도) 및 안내'),
       rating('stop-signal', '수신호'),
       rating('stop-announce', '안내방송 적의시행(방송품질 포함)'),
-      note('stop-note', '도중 정차역 기타 의견')
+      note('stop-note', '도중 하차역 기타 의견')
     ] },
     { id: 'after', name: '도착 후', when: 'alightedAtTerminus', questions: [
       rating('after-alight', '우선하차'),
