@@ -6,7 +6,8 @@
   import Heading from '$lib/components/app/Heading.svelte';
   import BulkRegister from './BulkRegister.svelte';
   import { accounts, cohorts } from './members.svelte.js';
-  import { announce } from './data.svelte.js';
+  import { announce, ui } from './data.svelte.js';
+  const operator = $derived(ui.role === '운영자');
   const open = $derived(cohorts.filter((c) => c.status !== '종료'));
   let role = $state('평가자'), error = $state(''), target = $state(null), code = $state('');
   let codeDialog, outDialog, emailInput = $state(null);
@@ -31,7 +32,10 @@
 </script>
 
 <Heading>계정</Heading>
-<p class="m-0">계정 등록은 <strong>운영자</strong>만 할 수 있습니다. 직접 가입은 없습니다.</p>
+<p class="m-0">{#if !operator}보기 전용입니다. {/if}계정 등록과 접속 코드 발급은 <strong>운영자</strong>만 할 수 있습니다. 직접 가입은 없습니다.</p>
+
+{#if operator}
+<span class="op-tag">운영자 전용</span>
 
 <form class="rule flex flex-col gap-3" aria-label="새 계정 등록" onsubmit={register}>
   <h2 class="m-0 text-lg">새 계정 등록</h2>
@@ -48,6 +52,7 @@
 </form>
 
 <BulkRegister />
+{/if}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="a-caption">
@@ -59,8 +64,9 @@
         <tr>
           <th scope="row">{a.name}</th><td>{a.email}</td><td>{a.role}</td><td>{a.cohort}</td><td>{a.active ? '사용 중' : '비활성'}</td>
           <td><div class="flex gap-2">
-            <Button variant="outline" onclick={() => issue(a)}>접속 코드<span class="visually-hidden"> 발급: {a.name}</span></Button>
-            <Button variant="outline" onclick={() => askOut(a)}>로그아웃<span class="visually-hidden"> 시키기: {a.name}</span></Button>
+            {#if operator}<Button variant="outline" onclick={() => issue(a)}>접속 코드<span class="visually-hidden"> 발급: {a.name}</span></Button>{/if}
+            <!-- 관리자는 평가자의 세션만 끊는다(ARCHITECTURE §2 제안) -->
+            {#if operator || a.role === '평가자'}<Button variant="outline" onclick={() => askOut(a)}>로그아웃<span class="visually-hidden"> 시키기: {a.name}</span></Button>{:else}-{/if}
           </div></td>
         </tr>
       {/each}

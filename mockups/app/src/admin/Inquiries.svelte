@@ -9,14 +9,14 @@
   import Thread from '$lib/components/app/Thread.svelte';
   import { inquiries, add, waiting } from '$lib/inquiries.svelte.js';
   import { accounts } from './members.svelte.js';
-  import { announce } from './data.svelte.js';
+  import { announce, ui } from './data.svelte.js';
   let openId = $state(''), title = $state(''), body = $state(''), to = $state('평가자 1');
   const thread = $derived(inquiries.find((q) => q.id === openId));
   const sorted = $derived([...inquiries].sort((a, b) => waiting(b) - waiting(a)));
   async function show(id) { openId = id; window.scrollTo(0, 0); await tick(); document.querySelector(id ? '#thread-title' : 'main h1')?.focus(); }
   function create(event) {
     event.preventDefault();
-    const id = add(to, '관리자', title.trim(), body.trim());
+    const id = add(to, ui.role, title.trim(), body.trim());
     title = body = '';
     show(id);
     announce(`${to}에게 보냈습니다. (시안)`);
@@ -28,7 +28,7 @@
   <Button variant="ghost" class="self-start" onclick={() => show('')}><Icon name="arrow-left" />문의 목록</Button>
   <div class="flex max-w-2xl flex-col gap-4">
     <h2 id="thread-title" tabindex="-1" class="m-0 text-lg">{thread.who}: {thread.title}</h2>
-    <Thread {thread} role="관리자" onsent={() => announce('답장을 보냈습니다. (시안)')} />
+    <Thread {thread} role={ui.role} onsent={() => announce('답장을 보냈습니다. (시안)')} />
   </div>
 {:else}
   <ul class="rows" role="list">

@@ -10,4 +10,10 @@ export function setTheme(value) {
   try { value === 'system' ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, value); } catch { /* 저장이 막힌 환경 */ }
   apply();
 }
+// dark-mode-toggle 지침의 2단 전환: 지금 보이는 화면의 반대로. 시스템과 같아지면 저장을 지운다.
+export function toggleTheme() {
+  const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const next = (theme.value === 'system' ? system : theme.value) === 'dark' ? 'light' : 'dark';
+  setTheme(next === system ? 'system' : next);
+}
 addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) { theme.value = read(); apply(); } });

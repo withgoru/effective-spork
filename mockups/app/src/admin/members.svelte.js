@@ -4,6 +4,7 @@ export const cohorts = $state([
   { name: '제7기', start: '2026-04-01', end: '2026-06-30', status: '종료' },
 ]);
 export const accounts = $state([
+  { email: 'operator@example.com', name: '운영자 1', role: '운영자', cohort: '전체', active: true },
   { email: 'admin@example.com', name: '관리자 1', role: '관리자', cohort: '전체', active: true },
   ...Array.from({ length: 12 }, (_, i) => ({ email: `user${i + 1}@example.com`, name: `평가자 ${i + 1}`, role: '평가자', cohort: '제8기', active: true })),
 ]);

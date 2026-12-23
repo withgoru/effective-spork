@@ -34,7 +34,15 @@ function make(term, count, months) {
 export const evaluations = $state([...make('제8기', 46, [10, 11, 12]), ...make('제7기', 58, [4, 5, 6])]);
 export const evaluatorsOf = (term) => [...new Set(evaluations.filter((e) => e.term === term).map((e) => e.who))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
 export const threads = $state({});
-export const ui = $state({ screen: 'dashboard', selected: '제8기-0', term: '제8기', status: '' });
+// 시안 로그인 상태. 실제 역할은 계정에 정해져 있고, 여기서는 보는 사람이 고른다.
+const SESSION = 'ktx-mockup-admin';
+export const roles = { 관리자: '관리자 1', 운영자: '운영자 1' };
+const stored = () => { try { const role = localStorage.getItem(SESSION); return role in roles ? role : ''; } catch { return ''; } };
+export function setRole(role) {
+  ui.role = role;
+  try { role ? localStorage.setItem(SESSION, role) : localStorage.removeItem(SESSION); } catch { /* 저장이 막힌 환경 */ }
+}
+export const ui = $state({ role: stored(), screen: 'dashboard', selected: '제8기-0', term: '제8기', status: '' });
 export const titles = { dashboard: '대시보드', list: '평가 목록', detail: '평가 검토', export: '내보내기', notices: '공지', surveys: '설문', editor: '설문 편집', accounts: '계정', cohorts: '기수', inquiries: '문의', results: '설문 결과' };
 export function announce(message) { ui.status = ''; setTimeout(() => (ui.status = message), 100); }
 export function open(id) { ui.selected = id; location.hash = 'detail'; }

@@ -66,7 +66,8 @@
       {#if submitted}<li>확정·불인정하지 않은 평가 <strong>{submitted}건</strong></li>{/if}
       {#if writing.length}<li>작성 중인 평가가 있는 평가자: <strong>{writing.join(', ')}</strong> (내용은 볼 수 없습니다)</li>{/if}
     </ul>
-    <p>모두 정리하거나 운영자에게 강제 보관을 요청하세요.</p>
+    {#if ui.role === '운영자'}<p>모두 정리하거나 강제 보관하세요. <span class="op-tag">운영자 전용</span></p>
+    {:else}<p>모두 정리하거나 운영자에게 강제 보관을 요청하세요.</p>{/if}
     <p class="text-muted-foreground">한 번도 전송되지 않은 내용은 서버에서 알 수 없습니다.</p>
   {:else}
     <h1 id="end-title">{target?.name} 활동을 종료할까요?</h1>
@@ -76,7 +77,7 @@
     <Button type="submit" value="cancel" variant="outline" autofocus>닫기</Button>
     {#if submitted || writing.length}
       {#if submitted}<Button variant="outline" onclick={review}>평가 목록 보기</Button>{/if}
-      <Button type="submit" value="ok" variant="destructive">강제 보관 (운영자)</Button>
+      {#if ui.role === '운영자'}<Button type="submit" value="ok" variant="destructive">강제 보관 (운영자)</Button>{/if}
     {:else}
       <Button type="submit" value="ok" variant="destructive">종료</Button>
     {/if}
