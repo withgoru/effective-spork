@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { survey } from '../survey/schema';
+import { stageFor, survey } from '../survey/schema';
 import { addPhoto, countLoad, createEvaluation, db, getEvaluation, getOpen, getPhotoBlob, listDrafts, listPhotos, loadAnswers, removePhoto, saveAnswer, setOpen } from './db';
 
 const photo = () => new File([new Uint8Array([1, 2, 3])], 'ticket.jpg', { type: 'image/jpeg', lastModified: 1 });
@@ -67,7 +67,7 @@ describe('answers', () => {
 
 describe('photos', () => {
   it('stores the original and removes only the file on delete', async () => {
-    const photoId = await addPhoto(id, 'ticket-photo', photo());
+    const photoId = await addPhoto(id, 'end', 'ticket-photo', photo());
     expect(await listPhotos(id)).toMatchObject([{ id: photoId, name: 'ticket.jpg', size: 3 }]);
     const blob = (await getPhotoBlob(photoId))!;
     expect(blob.type).toBe('image/jpeg');
@@ -79,9 +79,29 @@ describe('photos', () => {
   });
 
   it('leaves nothing behind when the evaluation is unknown', async () => {
-    await expect(addPhoto('nope', 'ticket-photo', photo())).rejects.toThrow();
+    await expect(addPhoto('nope', 'end', 'ticket-photo', photo())).rejects.toThrow();
     expect([await db.photos.count(), await db.files.count()]).toEqual([0, 0]);
   });
+});
+
+it('keeps answers and photos of a repeated stage apart', async () => {
+  for (const stage of ['stop-1', 'stop-2']) {
+    await saveAnswer(id, stage, 'note', stage);
+    await addPhoto(id, stage, 'shot', photo());
+  }
+  expect((await loadAnswers(id)).map((a) => [a.stageId, a.value])).toEqual([['stop-1', 'stop-1'], ['stop-2', 'stop-2']]);
+  expect((await listPhotos(id)).map((p) => p.stageId).sort()).toEqual(['stop-1', 'stop-2']);
+  expect(await getEvaluation(id)).toMatchObject({ lastStage: 'stop-2', lastQuestion: 'shot' });
+});
+
+it('places records saved without a stage in the first stage that has the question', () => {
+  const stop = (n: number) => ({ id: `stop-${n}`, name: `${n}`, questions: [{ id: 'note', type: 'long' as const, label: 'n', required: false }] });
+  const repeated = { ...survey, stages: [...survey.stages, stop(1), stop(2)] };
+  expect(stageFor(survey, 'ticket-photo')).toBe('end');
+  expect(stageFor(repeated, 'note')).toBe('stop-1');
+  expect(stageFor(repeated, 'note', 'stop-2')).toBe('stop-2');
+  // 구간과 문항이 어긋난 기록(옛 버전이 lastQuestion만 고친 경우)
+  expect(stageFor(repeated, 'ticket-photo', 'stop-2')).toBe('end');
 });
 
 it('lists drafts newest first without deleted ones', async () => {

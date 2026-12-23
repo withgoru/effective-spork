@@ -9,9 +9,9 @@ import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Survey } from '../survey/schema';
 import { keyed } from './keys';
 
-export type Evaluation = { id: string; surveyId: string; surveyVersion: number; createdAt: number; updatedAt: number; lastQuestion?: string; deleted: 0 | 1 };
+export type Evaluation = { id: string; surveyId: string; surveyVersion: number; createdAt: number; updatedAt: number; lastStage?: string; lastQuestion?: string; deleted: 0 | 1 };
 export type Answer = { evaluationId: string; stageId: string; questionId: string; value: unknown; localRev: number; ackedRev: number; baseServerRev: number; updatedAt: number };
-export type Photo = { id: string; evaluationId: string; questionId: string; name: string; type: string; size: number; addedAt: number; deleted: 0 | 1 };
+export type Photo = { id: string; evaluationId: string; stageId?: string; questionId: string; name: string; type: string; size: number; addedAt: number; deleted: 0 | 1 };
 
 // strict: 디스크에 내려간 뒤에 완료를 알리도록 요청한다. Chrome의 기본값(relaxed)은 그 전에 알린다.
 export const db = new Dexie('ktx-monitoring', { chromeTransactionDurability: 'strict' }) as Dexie & {
@@ -34,10 +34,10 @@ db.version(1).stores({
 });
 
 /** 평가의 수정 시각을 갱신한다. 없거나 지운 평가면 던져서 트랜잭션 전체를 취소한다. */
-async function touch(evaluationId: string, now: number, lastQuestion: string): Promise<void> {
+async function touch(evaluationId: string, now: number, lastStage: string, lastQuestion: string): Promise<void> {
   const evaluation = await db.evaluations.get(evaluationId);
   if (!evaluation || evaluation.deleted) throw new Dexie.NotFoundError(`evaluation ${evaluationId}`);
-  await db.evaluations.put({ ...evaluation, updatedAt: now, lastQuestion });
+  await db.evaluations.put({ ...evaluation, updatedAt: now, lastStage, lastQuestion });
 }
 
 /**
@@ -63,26 +63,26 @@ export function saveAnswer(evaluationId: string, stageId: string, questionId: st
       const old = await db.answers.get([evaluationId, stageId, questionId]);
       const now = Date.now();
       await db.answers.put({ evaluationId, stageId, questionId, value: copy, localRev: (old?.localRev ?? 0) + 1, ackedRev: old?.ackedRev ?? 0, baseServerRev: old?.baseServerRev ?? 0, updatedAt: now });
-      await touch(evaluationId, now, questionId);
+      await touch(evaluationId, now, stageId, questionId);
     });
   };
   return keyed(`answer:${JSON.stringify([evaluationId, stageId, questionId])}`, write());
 }
 
 /** 고른 즉시 원본을 저장한다. 파일 읽기는 트랜잭션 밖에서 끝낸다. 새 사진의 ID를 돌려준다. */
-export function addPhoto(evaluationId: string, questionId: string, file: File): Promise<string> {
+export function addPhoto(evaluationId: string, stageId: string, questionId: string, file: File): Promise<string> {
   const write = async () => {
     const data = await file.arrayBuffer();
     const id = crypto.randomUUID(), now = Date.now();
     await db.transaction('rw', db.photos, db.files, db.evaluations, async () => {
       await db.files.add({ id, data });
-      await db.photos.add({ id, evaluationId, questionId, name: file.name, type: file.type, size: file.size, addedAt: now, deleted: 0 });
-      await touch(evaluationId, now, questionId);
+      await db.photos.add({ id, evaluationId, stageId, questionId, name: file.name, type: file.type, size: file.size, addedAt: now, deleted: 0 });
+      await touch(evaluationId, now, stageId, questionId);
     });
     return id;
   };
   // 같은 파일을 다시 골라 저장에 성공했을 때만 이전 실패가 풀린다
-  return keyed(`photo:${JSON.stringify([evaluationId, questionId, file.name, file.size, file.lastModified])}`, write());
+  return keyed(`photo:${JSON.stringify([evaluationId, stageId, questionId, file.name, file.size, file.lastModified])}`, write());
 }
 
 /** 삭제 표시는 남기고 파일만 지운다 */

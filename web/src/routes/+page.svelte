@@ -2,7 +2,7 @@
   import { liveQuery } from 'dexie';
   import { onMount, tick } from 'svelte';
   import { Button } from '../lib/ui/button';
-  import { survey, type Survey } from '../lib/survey/schema';
+  import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
   import { status } from '../lib/storage/status.svelte';
   import EvaluationForm from '../lib/screen/EvaluationForm.svelte';
@@ -28,7 +28,7 @@
   const focusHeading = () => document.querySelector<HTMLElement>('main h1[tabindex]')?.focus();
 
   /** 저장된 내용을 읽은 뒤에만 입력 화면을 보여준다. resume이면 마지막에 고친 문항으로 간다. */
-  async function open(evaluationId: string, { resume = false, questionId = '' } = {}) {
+  async function open(evaluationId: string, { resume = false, question: asked = '' } = {}) {
     busy = true;
     readError = '';
     try {
@@ -37,13 +37,14 @@
       const [rows, photos, definition] = await Promise.all([loadAnswers(evaluationId), listPhotos(evaluationId), getSurvey(evaluation.surveyId, evaluation.surveyVersion)]);
       // 시작할 때의 문항 정의가 없으면 다른 정의로 대신 그리지 않는다
       if (!definition) throw new Error('문항 정의가 없습니다');
-      const answers = { ...Object.fromEntries(rows.map((a) => [a.questionId, a.value])), ...unsavedAnswers(evaluationId) };
+      const answers = { ...Object.fromEntries(rows.map((a) => [slot(a.stageId, a.questionId), a.value])), ...unsavedAnswers(evaluationId) };
       form = null;
       await tick();
       form = { evaluationId, survey: definition, answers, photos };
       save(() => setOpen(evaluationId));
       await tick();
-      const target = questionId || (resume ? evaluation.lastQuestion : '');
+      const last = resume ? evaluation.lastQuestion : undefined;
+      const target = asked || (last ? slot(stageFor(definition, last, evaluation.lastStage), last) : '');
       const question = target ? document.getElementById(`q-${target}`) : null;
       if (question) {
         question.focus({ preventScroll: true });
@@ -74,9 +75,9 @@
     focusHeading();
   }
 
-  function discarded(evaluationId?: string, questionId?: string) {
+  function discarded(evaluationId?: string, stageId?: string, questionId?: string) {
     // 열려 있는 평가의 입력을 버렸으면 저장된 내용으로 다시 그린다
-    if (form && form.evaluationId === evaluationId) open(form.evaluationId, { questionId });
+    if (form && form.evaluationId === evaluationId) open(form.evaluationId, { question: stageId && questionId ? slot(stageId, questionId) : '' });
     else focusHeading();
   }
 
