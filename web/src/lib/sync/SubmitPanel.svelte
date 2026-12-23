@@ -5,8 +5,8 @@
   import { stageOf, type Survey } from '../survey/schema';
   import { when } from '../screen/time';
   import { run } from './scheduler';
-  import { link, sync } from './state.svelte';
-  import { requestSubmit, type SubmitStatus } from './submit';
+  import { link, submissionOf } from './state.svelte';
+  import { requestSubmit } from './submit';
 
   type Props = {
     evaluationId: string;
@@ -22,7 +22,7 @@
   let heading: HTMLHeadingElement;
   let busy = $state(false);
   let error = $state('');
-  const current = $derived<SubmitStatus>(sync.value?.submissions.get(evaluationId) ?? { state: 'none' });
+  const current = $derived(submissionOf(evaluationId));
   const mismatch = $derived(current.state === 'failed' && current.code === 'revision_mismatch');
 
   const reasons: Record<string, string> = {
@@ -39,6 +39,7 @@
       : link.error ? '제출 대기 · 휴대폰에 저장했습니다. 서버에 연결하지 못해 잠시 뒤 다시 보냅니다.'
       : '제출 대기 · 보내는 중입니다.'
     : current.state === 'done' ? `✓ 제출 완료 · ${when(current.receivedAt!)}에 서버가 받았습니다.`
+    : current.unsaved ? '제출 후 수정됨 · 고친 내용을 휴대폰에 저장하지 못했고, 제출되지도 않았습니다. 저장 경고를 확인해 주세요.'
     : current.state === 'changed' ? '제출 후 수정됨 · 고친 내용은 아직 제출하지 않았습니다.'
     : current.state === 'failed' ? `⚠ 제출하지 못했습니다. ${reasons[current.code!] ?? `서버가 받지 않았습니다. (${current.code})`}`
     : '아직 제출하지 않았습니다.'

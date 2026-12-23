@@ -99,16 +99,16 @@ test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { ti
     assert.equal((await api(`/evaluations/${found.id}`)).photos[0]?.sha256, createHash('sha256').update(photo).digest('hex'));
     return found.id;
   });
-  await mark('✓ 전송 완료');
+  await mark('서버에 보관됨 · 제출 전');
 
   await context.setOffline(true);
   await opinion.fill('오프라인에서 고침');
-  await mark('✓ 휴대폰에 저장됨');
+  await mark('휴대폰에 저장됨 · 제출 전');
   await page.getByText('인터넷이 연결되면 보냅니다').first().waitFor();
   assert.equal(await value(id), '처음 의견');
   await context.setOffline(false);
   await until(async () => assert.equal(await value(id), '오프라인에서 고침'));
-  await mark('✓ 전송 완료');
+  await mark('서버에 보관됨 · 제출 전');
 
   // 다른 기기가 먼저 고친 뒤에 이 휴대폰에서 고친다
   await api(`/evaluations/${id}/answers`, {
@@ -196,15 +196,26 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
     assert.ok(found);
     return found.id;
   });
-  await page.locator('header').getByText('✓ 전송 완료').waitFor();
+  const head = (text) => page.locator('header').getByText(text, { exact: true }).waitFor();
+  await head('서버에 보관됨 · 제출 전');
 
   await context.setOffline(true);
   await panel.getByRole('button', { name: '제출', exact: true }).click();
   await panel.getByText('제출 대기 · 휴대폰에 저장했습니다. 인터넷이 연결되면 보냅니다.').waitFor();
   assert.equal(await panel.getByText('✓ 제출 완료').count(), 0);
   assert.equal((await api(`/evaluations/${id}/submissions`)).submissions.length, 0);
+  await head('휴대폰에 저장됨 · 제출 대기');
+  // 보내기 전에 고치면 제출은 취소되고, 머리글도 제출된 것처럼 보이지 않는다
+  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
+  await page.locator('#end\\:opinion').fill('보내기 전에 고침');
+  await page.locator('header').getByText('⚠ 휴대폰에 저장됨 · 제출하지 못함').waitFor();
   await context.setOffline(false);
+  await head('⚠ 서버에 보관됨 · 제출하지 못함');
+  assert.equal((await api(`/evaluations/${id}/submissions`)).submissions.length, 0);
+  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await panel.getByRole('button', { name: '다시 제출' }).click();
   await panel.getByText('✓ 제출 완료').waitFor();
+  await head('✓ 제출 완료');
   const first = await api(`/evaluations/${id}/submissions`);
   assert.equal(first.submissions.length, 1);
   assert.equal(first.submissions[0].answers.length, 14);
@@ -234,6 +245,24 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   assert.equal(second.submissions.length, 2);
   assert.equal(second.firstReceivedAt, first.firstReceivedAt);
   assert.equal(second.latestReceivedAt, second.submissions[1].receivedAt);
+
+  // 제출한 뒤에 고친 것이 저장에 실패하면, 저장된 내용이 제출본과 같아도 '제출 완료'가 아니다
+  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
+  await head('✓ 제출 완료');
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'answers') throw new DOMException('test', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+  await page.locator('#end\\:opinion').fill('저장되지 않는 수정');
+  await page.getByRole('button', { name: '검수하기 →' }).click();
+  await panel.getByText('고친 내용을 휴대폰에 저장하지 못했고').waitFor();
+  assert.equal(await panel.getByText('✓ 제출 완료').count(), 0);
+  await page.getByRole('button', { name: '← 입력 화면으로' }).click();
+  await page.getByRole('button', { name: '← 처음으로' }).click();
+  await page.getByRole('button', { name: /이어서 작성.*제출 후 수정됨/ }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });
