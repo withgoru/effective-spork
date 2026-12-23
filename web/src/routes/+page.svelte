@@ -6,7 +6,6 @@
   import { Button } from '../lib/ui/button';
   import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
-  import { STOPS } from '../lib/survey/stages';
   import { status } from '../lib/storage/status.svelte';
   import EvaluationForm from '../lib/screen/EvaluationForm.svelte';
   import SaveWarning from '../lib/screen/SaveWarning.svelte';
@@ -41,10 +40,9 @@
       // 시작할 때의 문항 정의가 없으면 다른 정의로 대신 그리지 않는다
       if (!definition) throw new Error('문항 정의가 없습니다');
       const answers = { ...Object.fromEntries(rows.map((a) => [slot(a.stageId, a.questionId), a.value])), ...unsavedAnswers(evaluationId) };
-      // 돌아갈 문항: 부른 곳이 정한 문항, 없으면 마지막에 고친 문항. 정차역 목록은 화면의 문항이 아니다.
+      // 돌아갈 문항: 부른 곳이 정한 문항, 없으면 마지막에 고친 문항
       const { lastQuestion, lastStage } = evaluation;
-      const last = (resume || asked) && lastQuestion ? slot(stageFor(definition, lastQuestion, lastStage), lastQuestion) : '';
-      const target = asked && !asked.startsWith(`${STOPS.stageId}:`) ? asked : last;
+      const target = asked || (resume && lastQuestion ? slot(stageFor(definition, lastQuestion, lastStage), lastQuestion) : '');
       form = null;
       await tick();
       form = { evaluationId, survey: definition, answers, photos, initialStage: target.split(':')[0] };

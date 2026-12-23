@@ -9,9 +9,8 @@
   import TicketQuestion from '../questions/TicketQuestion.svelte';
   import PhotoQuestion from '../questions/PhotoQuestion.svelte';
   import StageNav from './StageNav.svelte';
-  import StopControls from './StopControls.svelte';
-  import { slot, stageFor, stageOf, type Rating, type Survey } from '../survey/schema';
-  import { addStop, missingItems, removeStop, STOPS, stopList, visibleStages } from '../survey/stages';
+  import { slot, stageFor, type Rating, type Survey } from '../survey/schema';
+  import { missingItems, visibleStages } from '../survey/stages';
   import type { Ticket } from '../survey/ticket';
   import { addPhoto, getPhotoBlob, listPhotos, removePhoto, saveAnswer, type Photo } from '../storage/db';
   import { save } from './writes';
@@ -35,7 +34,7 @@
   let photoError = $state('');
   let adding = $state(0);
   const ticket = $derived(values[slot('ticket', 'ticket')] as Ticket | undefined);
-  const stages = $derived(visibleStages(survey, ticket, stopList(values)));
+  const stages = $derived(visibleStages(survey, ticket, values));
   // 숨은 단계를 그대로 들고 있으면, 승차권 답을 고치는 순간 화면이 그 단계로 튄다
   let current = $state(untrack(() => (stages.find((s) => s.id === props.initialStage) ?? stages[0]).id));
   const index = $derived(Math.max(0, stages.findIndex((s) => s.id === current)));
@@ -49,8 +48,8 @@
       return { id: s.id, name: s.name, total, done: total - left };
     })
   );
-  const stops = $derived(stages.filter((s) => s.repeatable));
-  const repeatable = $derived(survey.stages.some((s) => s.repeatable));
+  // 도중 하차역 제목에는 승차권의 하차역을 붙인다
+  const station = $derived(stage.when === 'intermediate' && ticket?.alightedAtTerminus === false ? ticket.to?.trim() : '');
   let title = $state<HTMLHeadingElement>();
 
   onMount(() => {
@@ -61,33 +60,16 @@
     return () => subscription.unsubscribe();
   });
 
-  function change(stageId: string, questionId: string, value: unknown, at?: { stageId: string; questionId: string }) {
+  function change(stageId: string, questionId: string, value: unknown) {
     values[slot(stageId, questionId)] = value;
     // 입력마다 바로 쓴다. 지연 저장이나 앱 종료 이벤트에 기대지 않는다.
-    save(() => saveAnswer(evaluationId, stageId, questionId, value, at), value);
+    save(() => saveAnswer(evaluationId, stageId, questionId, value), value);
   }
   async function move(id: string) {
     current = id;
     await tick();
     title?.focus({ preventScroll: true });
     title?.scrollIntoView({ block: 'start' });
-  }
-  /** 정차역 목록을 저장하고 그 정차역으로 간다. 이어서 작성할 때도 그곳이 열린다. */
-  function saveStops(ids: string[], next: string) {
-    const questionId = (stageOf(survey, next) ?? stage).questions[0].id;
-    change(STOPS.stageId, STOPS.questionId, ids, { stageId: next, questionId });
-    move(next);
-  }
-  function onAddStop() {
-    const next = addStop(survey, ticket, stopList(values));
-    saveStops(next.stops, next.id);
-  }
-  function onRemoveStop() {
-    const at = stops.findIndex((s) => s.id === stage.id);
-    const ids = removeStop(survey, ticket, stopList(values), stage.id);
-    const shown = visibleStages(survey, ticket, ids).filter((s) => s.repeatable);
-    // 보일 정차역이 없으면 그 앞 단계로
-    saveStops(ids, shown[Math.max(0, at - 1)]?.id ?? stages[Math.max(0, index - 1)].id);
   }
   async function add(stageId: string, questionId: string, file: File) {
     adding++;
@@ -110,11 +92,10 @@
 
 <!-- 사진을 저장하는 동안에는 단계를 옮기지 않는다. 사진 입력칸이 사라지면 5장 제한이 흐트러진다. -->
 <StageNav {items} current={stage.id} disabled={adding > 0} onmove={move} />
-{#if repeatable && !stops.length}<StopControls disabled={adding > 0} onadd={onAddStop} />{/if}
 
-<h2 bind:this={title} class="m-0 scroll-mt-4" tabindex="-1">{stage.name}</h2>
+<h2 bind:this={title} class="m-0 scroll-mt-4" tabindex="-1">{stage.name}{station ? `(${station})` : ''}</h2>
 
-<!-- 단계마다 새로 만든다. 같은 문항 ID의 입력칸을 정차역끼리 재사용하면 안 된다. -->
+<!-- 단계마다 새로 만든다. 단계 사이에 입력칸을 재사용하면 안 된다. -->
 {#key stage.id}
   {#each stage.questions as q (q.id)}
     {const key = $derived(slot(stage.id, q.id))}
@@ -133,9 +114,6 @@
       {/if}
     </div>
   {/each}
-  {#if stage.repeatable}
-    <StopControls name={stage.name} disabled={adding > 0} onadd={onAddStop} onremove={onRemoveStop} />
-  {/if}
 {/key}
 
 <div class="ticket-cut flex flex-col gap-2 pt-4">
