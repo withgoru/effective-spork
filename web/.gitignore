@@ -2,3 +2,5 @@ node_modules
 .svelte-kit
 build
 test-results
+# 빌드할 때 node_modules에서 복사하는 OCR 파일(vite.config.js)
+static/ocr

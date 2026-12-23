@@ -1,13 +1,26 @@
 <script lang="ts">
   // 값을 받고 변경만 알린다. 저장 방식은 모른다.
+  import { tick } from 'svelte';
+  import ReceiptScan from './ReceiptScan.svelte';
+  import type { Field } from '../ocr/proposal';
   import { emptyTicket, routes, trainTypes, type Ticket } from '../survey/ticket';
   import { savedText } from './text';
   let { id, value, onchange }: { id: string; value?: Ticket; onchange: (v: Ticket) => void } = $props();
-  const v = $derived(value ?? emptyTicket);
+  // 항목이 늘기 전에 저장한 값에도 빈칸이 채워지게 합친다
+  const v = $derived({ ...emptyTicket, ...value });
   // 열차번호 칸을 벗어날 때만 알린다. 치는 중인 칸은 고쳐 쓰지 않는다.
   let numberError = $state(false);
 
   const set = <K extends keyof Ticket>(key: K, next: Ticket[K]) => onchange({ ...v, [key]: next });
+
+  let root: HTMLDivElement;
+  async function fill(next: Ticket, changed: Field[]) {
+    onchange(next);
+    if (changed.includes('trainNumber')) numberError = false;
+    await tick();
+    // 한 번이라도 손댄 칸은 defaultValue로 바뀌지 않으므로 값을 직접 넣는다
+    for (const key of changed) root.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${key}"]`)!.value = next[key];
+  }
 
   const texts = [
     { key: 'inspector', label: '점검자', autocomplete: 'name' },
@@ -30,7 +43,7 @@
   <p class="m-0 min-w-0"><span class="block text-sm text-muted-foreground">{name}</span><span class={['text-2xl font-bold', { 'text-muted-foreground': !text }]}>{text || '—'}</span></p>
 {/snippet}
 
-<div {id} class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4">
+<div bind:this={root} {id} class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4">
   <div class="ticket p-4" role="group" aria-label="승차권 미리보기">
     <p class="m-0 text-muted-foreground">{v.inspectedAt ? v.inspectedAt.replace('T', ' ') : '점검일시'} · {v.trainType || '열차 종류'} {v.trainNumber}</p>
     <div class="my-3 flex flex-wrap items-center justify-between gap-2">
@@ -40,6 +53,8 @@
     </div>
     <p class="ticket-cut m-0 pt-3 text-sm text-muted-foreground">{v.route || '점검 노선'} · 점검자 {v.inspector || '—'}</p>
   </div>
+
+  <ReceiptScan {id} ticket={v} onaccept={fill} />
 
   <div class="flex flex-col gap-1">
     <label class="font-bold" for="{id}-inspectedAt">점검일시 {@render required()}</label>
