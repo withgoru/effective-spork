@@ -5,7 +5,7 @@
   import Icon from '../ui/icon/icon.svelte';
   import checkIcon from 'iconoir/icons/regular/check.svg?raw';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
-  import { stageOf, type Survey } from '../survey/schema';
+  import { findQuestion, type Survey } from '../survey/schema';
   import { when } from '../screen/time';
   import { run } from './scheduler';
   import { link, submissionOf, sync } from './state.svelte';
@@ -37,7 +37,8 @@
     missing_photo: '서버에 없는 사진이 있어 제출하지 못했습니다. 다른 기기에서 지웠을 수 있습니다. 그 사진을 지우고 다시 넣은 뒤 제출해 주세요.',
     server_lost: '서버에 이전 제출이 남아 있지 않습니다. 다시 제출해 주세요.',
     evaluation_deleted: '서버에서 삭제된 평가라 제출할 수 없습니다. 내용은 휴대폰에 남아 있습니다.',
-    missing_required: '빠진 필수 항목이 있습니다. 아래 문항을 채운 뒤 다시 제출해 주세요.',
+    missing_required: '빠졌거나 잘못 적은 항목이 있습니다. 아래 문항을 고친 뒤 다시 제출해 주세요.',
+    definition_too_large: '설문이 너무 커서 서버가 받지 않았습니다. 관리자에게 알려 주세요. 내용은 휴대폰에 남아 있습니다.',
     evaluation_reviewed: '확정·불인정이 끝난 평가라 새로 제출할 수 없습니다. 고친 내용은 휴대폰에 남아 있습니다.',
     account_inactive_new_content: '계정이 비활성화된 뒤에 쓴 내용이라 받지 않았습니다. 운영자에게 알려 주세요. 내용은 휴대폰에 남아 있습니다.'
   };
@@ -56,9 +57,8 @@
   );
   const icon = $derived(current.state === 'done' ? checkIcon : current.state === 'failed' && !current.unsaved ? warningIcon : '');
   const label = (s: { stageId: string; questionId: string }) => {
-    const stage = stageOf(survey, s.stageId);
-    const question = stage?.questions.find((q) => q.id === s.questionId);
-    return question ? `${stage!.name} · ${question.label}` : s.questionId;
+    const found = findQuestion(survey, s.stageId, s.questionId);
+    return found ? `${found.stage.name} · ${found.question.label}` : s.questionId;
   };
   const offered = $derived(complete && !review && current.state !== 'queued' && current.state !== 'done' && current.code !== 'evaluation_deleted');
 
@@ -95,7 +95,7 @@
   {#if review}<p class="rule m-0 font-bold">{reviewText(review)}</p>{/if}
   {#if error}<p class="m-0 font-bold text-destructive" role="alert">{error}</p>{/if}
   {#if !complete}
-    <p class="m-0">위의 빠진 필수 항목을 채우면 제출할 수 있습니다.</p>
+    <p class="m-0">위의 항목을 고치면 제출할 수 있습니다.</p>
   {:else if offered}
     {#if unsaved}<p class="m-0" id="{uid}-unsaved">저장이 끝나야 제출할 수 있습니다.</p>{/if}
     <Button size="lg" class="h-auto min-h-12 py-2 whitespace-normal" aria-disabled={busy || unsaved} aria-describedby={unsaved ? `${uid}-unsaved` : undefined} onclick={submit}>

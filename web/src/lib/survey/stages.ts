@@ -1,6 +1,7 @@
 /** 저장 방식과 화면을 모르는 순수 함수. 답은 slot(stageId, questionId) → 값이다. */
-import { firstInstance, slot, stageFor, type Rating, type Stage, type Survey } from './schema';
+import { answerable, firstInstance, slot, stageFor, type Rating, type Stage, type Survey } from './schema';
 import { ticketComplete, type Ticket } from './ticket';
+import { invalidNote, isEmpty, wellFormed } from './values';
 
 /**
  * 구간에 맞는 단계. 승차권에 답하기 전(undefined·null)에는 조건부 단계를 숨긴다. 숨은 단계의 답은 지우지 않는다.
@@ -31,32 +32,33 @@ export type Missing = {
   questionId: string;
   stageName: string;
   label: string;
-  /** reason: 점검불가를 골랐는데 사유가 없다 */
-  problem: 'empty' | 'reason';
+  /** reason: 점검불가를 골랐는데 사유가 없다. invalid: 답의 모양이 틀렸다(필수가 아니어도) */
+  problem: 'empty' | 'reason' | 'invalid';
+  /** invalid일 때 고치는 법 */
+  note?: string;
 };
 
 /**
- * 보이는 단계에서 빠진 항목을 화면 순서대로. 필수 문항이 비었거나, 점검불가에 사유가 없는 것.
+ * 보이는 단계에서 고쳐야 할 항목을 화면 순서대로. 필수 문항이 비었거나, 점검불가에 사유가 없거나, 적은 값의 모양이 틀린 것.
+ * 서버의 제출 검사(server/app/validation.py)와 같아야 한다.
  * photos는 지우지 않은 사진(listPhotos의 결과)이다.
  */
 export function missingItems(survey: Survey, answers: Record<string, unknown>, photos: readonly { stageId?: string; questionId: string }[]): Missing[] {
   const ticket = answers[slot('ticket', 'ticket')] as Ticket | undefined;
   return visibleStages(survey, ticket, answers).flatMap((stage) =>
-    stage.questions.flatMap((q) => {
+    answerable(stage.questions).flatMap((q) => {
       const value = answers[slot(stage.id, q.id)];
       let problem: Missing['problem'] | undefined;
-      if (q.type === 'rating') {
-        const r = value as Rating | undefined;
-        if (r?.notApplicable) problem = r.reason.trim() ? undefined : 'reason';
-        else if (q.required && r?.score == null) problem = 'empty';
-      } else if (q.required) {
-        const filled =
-          q.type === 'photo' ? photos.some((p) => p.questionId === q.id && stageFor(survey, q.id, p.stageId) === stage.id)
-          : q.type === 'ticket' ? ticketComplete(value as Ticket | undefined)
-          : typeof value === 'string' && !!value.trim();
-        if (!filled) problem = 'empty';
-      }
-      return problem ? [{ stageId: stage.id, questionId: q.id, stageName: stage.name, label: q.label, problem }] : [];
+      if (q.type === 'photo') {
+        if (q.required && !photos.some((p) => p.questionId === q.id && stageFor(survey, q.id, p.stageId) === stage.id)) problem = 'empty';
+      } else if (q.type === 'ticket') {
+        if (q.required && !ticketComplete(value as Ticket | undefined)) problem = 'empty';
+      } else if (q.type === 'rating' && (value as Rating | null | undefined)?.notApplicable === true) {
+        if (!(value as Rating).reason?.trim()) problem = 'reason';
+      } else if (isEmpty(q.type, value)) {
+        if (q.required) problem = 'empty';
+      } else if (!wellFormed(q, value)) problem = 'invalid';
+      return problem ? [{ stageId: stage.id, questionId: q.id, stageName: stage.name, label: q.label, problem, ...(problem === 'invalid' && { note: invalidNote(q, value) }) }] : [];
     })
   );
 }

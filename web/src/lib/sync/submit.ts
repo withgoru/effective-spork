@@ -4,7 +4,7 @@
  */
 import { db, type Answer, type Photo } from '../storage/db';
 import { canonical } from '../survey/canonical';
-import { slot, stageFor, type Survey } from '../survey/schema';
+import { answerable, slot, stageFor, type Survey } from '../survey/schema';
 import { visibleStages } from '../survey/stages';
 import type { Ticket } from '../survey/ticket';
 
@@ -36,7 +36,7 @@ export { canonical };
 export function contentOf(survey: Survey, answers: readonly Answer[], photos: readonly Photo[]): Content {
   const ticket = answers.find((a) => a.stageId === 'ticket' && a.questionId === 'ticket')?.value as Ticket | undefined;
   // 저장한 답을 넘기지 않으면, 종착역에서 내린 평가의 version 2 도중 하차역(stop-1)은 빠진다
-  const stages = new Map(visibleStages(survey, ticket).map((s) => [s.id, new Set(s.questions.map((q) => q.id))]));
+  const stages = new Map(visibleStages(survey, ticket).map((s) => [s.id, new Set(answerable(s.questions).map((q) => q.id))]));
   return {
     answers: answers
       .filter((a) => stages.get(a.stageId)?.has(a.questionId))

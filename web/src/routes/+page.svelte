@@ -28,6 +28,9 @@
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   const accountBar = __SYNC__ ? import('../lib/account/AccountBar.svelte') : undefined;
   const important = __SYNC__ ? import('../lib/talk/Important.svelte') : undefined;
+  const assigned = __SYNC__ ? import('../lib/survey/assigned') : undefined;
+  /** 기수에 지정된 설문. 없으면 앱에 담긴 설문을 쓴다 */
+  let choices = $state.raw<{ survey: Survey; cohortName: string }[]>([]);
   let syncPanel = $state<{ reveal(): void }>();
   const submitLabels = { none: '제출 전', queued: '제출 대기', done: '제출 완료', changed: '제출 후 수정됨', failed: '제출하지 못함' };
   // 아주 좁은 화면에서는 아이콘을 빼서 경고 버튼이 두 줄을 넘지 않게 한다
@@ -111,9 +114,22 @@
     }
   }
 
-  async function start() {
+  async function start(chosen?: Survey) {
     busy = true;
-    const created = await save(() => createEvaluation(survey));
+    if (assigned && !chosen) {
+      // 로그인한 직후에는 지정된 설문을 아직 모른다. 확인해 본 뒤에 시작한다(안 되면 앱에 담긴 것).
+      const module = await assigned;
+      let list = await module.assignedSurveys().catch(() => undefined);
+      if (!list) {
+        await module.refreshAssigned();
+        list = await module.assignedSurveys().catch(() => undefined);
+      }
+      // 여러 개면 화면에서 고르게 한다
+      if (list && list.length > 1) return void ((choices = list), (busy = false));
+      chosen = list?.[0]?.survey;
+    }
+    const definition = chosen ?? survey;
+    const created = await save(() => createEvaluation(definition));
     busy = false;
     if (created.ok) await open(created.result);
   }
@@ -184,10 +200,23 @@
   onMount(() => {
     const timer = setTimeout(() => (slow = true), 8000);
     let subscription: { unsubscribe(): void } | undefined;
+    let cohorts: { unsubscribe(): void } | undefined;
+    let gone = false;
+    // 지정은 열 때, 돌아올 때, 연결될 때 다시 확인한다
+    const refresh = () => void (document.visibilityState === 'visible' && assigned?.then((m) => m.refreshAssigned()));
+    if (__SYNC__) {
+      addEventListener('online', refresh);
+      document.addEventListener('visibilitychange', refresh);
+    }
     (async () => {
       try {
         await db.open();
         compressPending().catch(() => {});
+        assigned?.then((m) => {
+          if (gone) return;
+          cohorts = liveQuery(m.assignedSurveys).subscribe({ next: (list) => (choices = list ?? []), error: () => {} });
+          void m.refreshAssigned();
+        });
         subscription = liveQuery(listDrafts).subscribe({ next: (list) => (drafts = list), error: (e) => (readError = message(e)) });
         const counted = await save(countLoad);
         if (counted.ok) {
@@ -209,6 +238,10 @@
     return () => {
       clearTimeout(timer);
       subscription?.unsubscribe();
+      cohorts?.unsubscribe();
+      gone = true;
+      removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
   });
 </script>
@@ -286,7 +319,15 @@
         {#if module}<module.default />{/if}
       {/await}
     {/if}
-    <Button size="lg" disabled={busy} onclick={start}>새 평가 시작</Button>
+    {#if choices.length > 1}
+      <h2 class="m-0">새 평가 시작</h2>
+      {#each choices as c (`${c.survey.id}:${c.survey.version}`)}
+        <Button size="lg" class="h-auto py-2" disabled={busy} onclick={() => start(c.survey)}>{c.survey.title} 시작 ({c.cohortName})</Button>
+      {/each}
+    {:else}
+      {#if choices.length}<p class="m-0">이번 설문: <strong>{choices[0].survey.title}</strong></p>{/if}
+      <Button size="lg" disabled={busy} onclick={() => start()}>새 평가 시작</Button>
+    {/if}
     {#if drafts.length}
       <h2 class="m-0">{__SYNC__ ? '내 평가' : '작성 중인 평가'}</h2>
       <ul class="m-0 flex list-none flex-col border-t border-[var(--silver)] p-0" role="list">

@@ -7,7 +7,7 @@
   import { Label } from '../ui/label';
   import { Textarea } from '../ui/textarea';
   import Icon from '../ui/icon/icon.svelte';
-  let { id, label, required, value, onchange }: { id: string; label: string; required: boolean; value?: Rating; onchange: (v: Rating) => void } = $props();
+  let { id, label, hint, required, value, onchange }: { id: string; label: string; hint?: string; required: boolean; value?: Rating; onchange: (v: Rating) => void } = $props();
   const v = $derived(value ?? { score: null, notApplicable: false, reason: '' });
 
   // slider 지침: 네이티브 range를 쓴다. 다만 손가락은 화면을 넘기다 슬라이더를 스칠 수 있어,
@@ -43,7 +43,8 @@
 
 <!-- 선을 하나만 긋고, 고른 값은 라벨 한 곳에서만 보여 준다. 화면 낭독기는 aria-valuetext로 읽는다. -->
 <fieldset class="rating">
-  <legend id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{/if}</legend>
+  <legend id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{:else}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</legend>
+  {#if hint}<p class="m-0 text-sm text-muted-foreground">{hint}</p>{/if}
   <!-- 고른 뒤에도 자리를 남긴다. 아래가 올라오면 두 번째 누름이 '점검불가'에 닿는다 -->
   <p class={['rating-hint', { invisible: level || v.notApplicable }]}><Icon svg={infoIcon} />{required ? '필수 · ' : ''}아직 고르지 않았습니다</p>
   <input {id} class={['rating-slider', { unset: !level }]} type="range" min="1" max={scale.length} step="1"

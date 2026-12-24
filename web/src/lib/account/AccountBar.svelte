@@ -2,6 +2,7 @@
   // 누구로 로그인했는지와 로그아웃을 머리글 아래에 둔다. 다시 로그인이 필요하면 여기에서 알린다.
   import { onMount, tick } from 'svelte';
   import { Button } from '../ui/button';
+  import { draftCount } from './drafts';
   import { logOut, takeNotice, unsent } from './session';
   import { session } from './state.svelte';
   import Menu from '../talk/Menu.svelte';
@@ -11,18 +12,18 @@
   const roles = { evaluator: '평가자', admin: '관리자', operator: '운영자' };
   const account = $derived(session.account?.userId ? session.account : undefined);
   let dialog = $state<HTMLDialogElement>();
-  let warn = $state<{ queued: number; other: number; texts: number; unsaved: boolean; unknown?: boolean }>({ queued: 0, other: 0, texts: 0, unsaved: false });
+  let warn = $state<{ queued: number; other: number; texts: number; drafts: number; unsaved: boolean; unknown?: boolean }>({ queued: 0, other: 0, texts: 0, drafts: 0, unsaved: false });
 
   /** 로그인하면서 원격 로그아웃 지시를 따랐다 */
   let wiped = $state(false);
   onMount(() => void (wiped = takeNotice() === 'remote'));
 
   /** 지워지면 되돌릴 수 없는 것이 있다. 없어도 로그아웃은 항상 확인한다. */
-  const losing = $derived(!!(warn.queued || warn.other || warn.texts || warn.unsaved || warn.unknown));
+  const losing = $derived(!!(warn.queued || warn.other || warn.texts || warn.drafts || warn.unsaved || warn.unknown));
 
   async function ask() {
     // 읽지 못하면 없다고 하지 않고 묻는다
-    warn = await unsent().catch(() => ({ queued: 0, other: 0, texts: 0, unsaved: false, unknown: true }));
+    warn = await unsent().catch(() => ({ queued: 0, other: 0, texts: 0, drafts: draftCount(account?.userId), unsaved: false, unknown: true }));
     await tick();
     dialog?.showModal();
   }
@@ -55,6 +56,7 @@
       {#if warn.queued}<p><strong>제출 대기 {warn.queued}건</strong>은 아직 서버에 없습니다. 삭제하면 제출되지 않습니다.</p>{/if}
       {#if warn.other}<p>작성 중이거나 보내지 않은 내용이 있는 평가가 <strong>{warn.other}건</strong> 있습니다.</p>{/if}
       {#if warn.texts}<p>아직 보내지 않은 문의·답장·공지 글이 <strong>{warn.texts}건</strong> 있습니다.</p>{/if}
+      {#if warn.drafts}<p>저장하지 않은 설문 수정이 <strong>{warn.drafts}건</strong> 있습니다.</p>{/if}
       {#if warn.unsaved}<p>아직 휴대폰에도 저장하지 못한 입력이 있습니다.</p>{/if}
       {#if warn.unknown}<p>보내지 않은 내용이 있는지 확인하지 못했습니다.</p>{/if}
       {#if losing}
