@@ -63,7 +63,10 @@
       {#if staff}<Fresh fetch={fetchEvaluators} />{/if}
       {#key reload}
         <Compose name="new" titled people={staff ? (people.value ?? []) : undefined}
-          onsend={({ title, body, evaluatorId }, ids) => ask('new', title, body, staff ? { id: evaluatorId, name: people.value?.find((p) => p.id === evaluatorId)?.name ?? '평가자' } : undefined, ids).done}
+          onsend={({ title, body, evaluatorId }, ids) => {
+            const to = staff ? { id: evaluatorId, name: people.value?.find((p) => p.id === evaluatorId)?.name ?? '평가자' } : undefined;
+            return () => ask('new', title, body, to, ids).done;
+          }}
           onsent={(ids) => void go(`inquiries/${ids.id}`, true)} />
       {/key}
     {:else}
@@ -84,7 +87,10 @@
           {/each}
         </ol>
         {#key `${id} ${reload}`}
-          <Compose name="reply:{id}" label="답장" rows={3} onsend={({ body }, ids) => reply(`reply:${id}`, id, body, ids)} />
+          <Compose name="reply:{id}" label="답장" rows={3} onsend={({ body }, ids) => {
+            const inquiryId = id;
+            return () => reply(`reply:${inquiryId}`, inquiryId, body, ids);
+          }} />
         {/key}
       {:else}
         <h1 class="m-0" tabindex="-1" {@attach startHere}>문의</h1>

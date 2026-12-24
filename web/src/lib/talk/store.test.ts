@@ -84,6 +84,15 @@ describe('sending', () => {
     expect((await unsent()).texts).toBe(0);
   });
 
+  it('sends the new thread first when its reply has the same time', async () => {
+    // 저장소의 순서로는 답장(send:a)이 새 문의(send:z)보다 앞이다
+    await ask('new', '제목', '첫 글', undefined, { id: 'z', messageId: 'm', createdAt: 1 }).done;
+    await reply('reply:z', 'z', '이어서', { id: 'x', messageId: 'a', createdAt: 1 });
+    answer = accepted;
+    await flush();
+    expect(calls.map((c) => c.url)).toEqual(['/api/inquiries/z', '/api/inquiries/z/messages/a']);
+  });
+
   it('gives rejected text back to the box, with the replies that had nowhere to go', async () => {
     const { inquiryId, done } = ask('new', '제목', '첫 글');
     await done;

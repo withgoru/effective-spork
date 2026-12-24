@@ -302,3 +302,37 @@ test('저장해 둔 글을 읽지 못하면 칸을 잠그고, 덮지 않는다',
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('저장에 실패한 답장은 화면을 옮겨 다시 저장해도 쓰던 문의로 간다', { timeout: 120_000 }, async () => {
+  const e = await addUser('talk-e');
+  const titles = [`갑의 문의 ${run}`, `을의 문의 ${run}`];
+  await operator.goto(`${APP}#list`);
+  await staffGo(operator, '문의');
+  for (const title of titles) {
+    await operator.getByRole('link', { name: '평가자에게 새로 묻기' }).click();
+    await operator.getByLabel('받는 사람 (필수)').selectOption({ label: e.name });
+    await operator.getByLabel('제목 (필수)').fill(title);
+    await operator.getByLabel('내용 (필수)').fill('묻습니다');
+    await operator.getByRole('button', { name: '보내기' }).click();
+    await until(async () => assert.equal(count('inquiries', 'title', title), 1));
+    await operator.getByRole('link', { name: '문의 목록' }).click();
+  }
+  const open = async (title) => {
+    await operator.getByRole('link', { name: new RegExp(title) }).click();
+    await operator.getByRole('heading', { level: 1, name: title }).waitFor();
+  };
+  await open(titles[0]);
+  const text = `갑에게만 ${run}`;
+  await operator.getByLabel('답장 (필수)').fill(text);
+  await breakOutbox(operator, ['add', 'put'], 'send:');
+  await operator.getByRole('button', { name: '보내기' }).click();
+  const retry = operator.getByRole('button', { name: /^다시 저장/ });
+  await retry.waitFor();
+  await operator.getByRole('link', { name: '문의 목록' }).click();
+  await open(titles[1]);
+  await mend(operator);
+  await retry.click();
+  await until(async () => assert.equal(count('inquiry_messages', 'body', text), 1));
+  assert.equal(sql(`select q.title from inquiry_messages m join inquiries q on q.id = m.inquiry_id where m.body = '${text}'`), titles[0]);
+  assert.deepEqual(errors, []);
+});

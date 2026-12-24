@@ -140,7 +140,9 @@ async function upsert(key: string, item: { id: string }): Promise<void> {
  * 거절된 것은 code를 적어 두고 retry일 때만 다시 보낸다.
  */
 export async function flush(retry = false): Promise<void> {
-  const items = (await db.outbox.toArray()).filter((o) => o.kind !== 'draft').sort((a, b) => a.createdAt - b.createdAt);
+  // 같은 시각이면 새 문의가 먼저다. 저장소의 순서(무작위 ID)로는 답장이 앞설 수 있다
+  const opens = (o: Outgoing) => Number(o.kind === 'inquiry');
+  const items = (await db.outbox.toArray()).filter((o) => o.kind !== 'draft').sort((a, b) => a.createdAt - b.createdAt || opens(b) - opens(a));
   // 서버가 아직 받지 않은 새 문의에는 답장을 보낼 수 없다
   const unopened = new Set(items.filter((o) => o.kind === 'inquiry').map((o) => o.inquiryId));
   for (const item of items) {

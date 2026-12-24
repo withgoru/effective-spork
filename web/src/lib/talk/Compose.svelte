@@ -36,8 +36,11 @@
     send?: string;
     /** 보내기 전에 묻는다. false면 그만둔다 */
     confirm?: () => Promise<boolean>;
-    /** 보낼 것으로 옮기는 쓰기를 시작해 그 Promise(storage/keys.ts의 keyed)를 돌려준다 */
-    onsend: (draft: Required<Draft>, ids: Ids) => Promise<unknown>;
+    /**
+     * 누를 때 부른다. 보낼 것으로 옮기는 쓰기를 돌려주며, 그 쓰기의 Promise는 storage/keys.ts의 keyed다.
+     * 다시 저장은 화면을 옮긴 뒤에도 하므로, 받는 곳처럼 화면에 따라 바뀌는 값은 여기에서 잡아 둔다.
+     */
+    onsend: (draft: Required<Draft>, ids: Ids) => () => Promise<unknown>;
     onsent?: (ids: Ids) => void;
   };
   let { name, label = '내용', titled = false, importantLabel, people, max = 4000, rows = 5, send = '보내기', confirm, onsend, onsent }: Props = $props();
@@ -108,8 +111,9 @@
    */
   async function queue(box: string, written: Required<Draft>, ids: Ids, onsend: Props['onsend']) {
     unqueued.set(box, ids);
+    const send = onsend(written, ids);
     const write = () => {
-      const writing = onsend(written, ids);
+      const writing = send();
       writing.then(() => {
         unqueued.delete(box);
         boxes.get(box)?.(ids, JSON.stringify(written));

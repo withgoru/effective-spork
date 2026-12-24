@@ -43,7 +43,7 @@
   <p class="mt-0 text-muted-foreground">모든 계정에 보입니다. 보낸 뒤에는 고치거나 지울 수 없습니다.</p>
   {#key reload}
     <Compose name="notice" titled max={10000} {confirm} importantLabel="중요 공지 (평가자 화면에 창으로 뜨고, 확인할 때까지 남음)"
-      onsend={({ title, body, important }, ids) => announce('notice', title, body, important, ids)} />
+      onsend={({ title, body, important }, ids) => () => announce('notice', title, body, important, ids)} />
   {/key}
 </section>
 
