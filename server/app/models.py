@@ -1,7 +1,7 @@
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, MetaData, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, MetaData, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -118,3 +118,82 @@ class Photo(Base):
     sha256: Mapped[str]
     added_at: Mapped[int] = mapped_column(BigInteger)
     received_at: Mapped[datetime] = received()
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(unique=True)  # 소문자로 저장한다
+    name: Mapped[str]
+    role: Mapped[str]  # evaluator | admin | operator. operator는 app.cli로만 만든다
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+    deactivated_at: Mapped[datetime | None]
+    totp_version: Mapped[int] = mapped_column(server_default=text("0"))  # 0이면 미등록
+    totp_step: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))  # 마지막으로 쓴 구간
+    created_at: Mapped[datetime] = received()
+
+
+class LoginSession(Base):
+    """행은 지우지 않는다. 원격 로그아웃한 기기가 언제 다시 와도 알아봐야 한다."""
+
+    __tablename__ = "login_sessions"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    device_id: Mapped[UUID] = mapped_column(index=True)
+    user_agent: Mapped[str]
+    created_at: Mapped[datetime] = received()
+    last_used_at: Mapped[datetime] = received()
+    revoked_at: Mapped[datetime | None]
+    revoked_reason: Mapped[str | None]  # logout | remote | replaced | role_changed
+    wiped_at: Mapped[datetime | None]  # 원격 로그아웃한 기기가 삭제를 알려 온 시각
+
+
+class LoginCode(Base):
+    """등록되지 않은 이메일의 요청도 같은 모양으로 남긴다(user_id 없음)."""
+
+    __tablename__ = "login_codes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email_key: Mapped[str] = mapped_column(index=True)
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    ip: Mapped[str] = mapped_column(index=True)
+    kind: Mapped[str]  # email | operator
+    code_hash: Mapped[str]
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    created_at: Mapped[datetime] = received()
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+
+
+class LoginFailure(Base):
+    __tablename__ = "login_failures"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email_key: Mapped[str] = mapped_column(index=True)
+    ip: Mapped[str] = mapped_column(index=True)
+    at: Mapped[datetime] = received()
+
+
+class Cohort(Base):
+    __tablename__ = "cohorts"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    name: Mapped[str]
+    status: Mapped[str]  # preparing | running | ended
+    ended_at: Mapped[datetime | None]
+    forced: Mapped[bool] = mapped_column(server_default=text("false"))
+    created_at: Mapped[datetime] = received()
+
+
+class CohortMember(Base):
+    __tablename__ = "cohort_members"
+    cohort_id: Mapped[UUID] = mapped_column(ForeignKey("cohorts.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+
+
+class Audit(Base):
+    __tablename__ = "audit_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[str]  # 사용자 ID 또는 "cli"
+    action: Mapped[str]
+    target: Mapped[str]
+    detail: Mapped[dict]
+    at: Mapped[datetime] = received()
