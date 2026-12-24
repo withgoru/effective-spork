@@ -15,6 +15,19 @@ export type Answer = { evaluationId: string; stageId: string; questionId: string
 export type Photo = { id: string; evaluationId: string; stageId?: string; questionId: string; name: string; type: string; size: number; addedAt: number; deleted: 0 | 1; /** 아직 압축하지 않은 원본(compress.ts) */ raw?: 1; /** files의 data가 압축본(위치정보 없음)이다. 이 표시가 없는 사진은 올리기 전에 압축한다 */ clean?: 1 };
 /** data가 보여주고 보내는 바이트. original은 서버가 받았다고 확인할 때까지 두는 원본 */
 export type StoredFile = { id: string; data: ArrayBuffer; original?: ArrayBuffer };
+/**
+ * 아직 서버에 없는 공지·문의(talk/store.ts). draft는 쓰는 중인 글, 나머지는 보내기를 누른 것이며
+ * ID는 누를 때 만들어 다시 보낼 때도 같은 것을 쓴다. read는 "확인했습니다".
+ */
+export type Outgoing = {
+  key: string; kind: 'draft' | 'inquiry' | 'message' | 'notice' | 'read';
+  title?: string; body?: string; important?: boolean; inquiryId?: string; messageId?: string; noticeId?: string;
+  /** 관리자가 새로 묻는 평가자 */
+  evaluatorId?: string; evaluatorName?: string;
+  createdAt: number;
+  /** 다시 보내도 소용없는 거절의 code. 글은 그대로 둔다 */
+  error?: string;
+};
 
 /**
  * 로그인한 계정의 저장소를 연다. 계정이 바뀌면 화면을 처음부터 다시 연다(account/session.ts).
@@ -30,6 +43,8 @@ export const db = new Dexie(dbName(ownerId), { chromeTransactionDurability: 'str
   photos: EntityTable<Photo, 'id'>;
   files: Table<StoredFile, string>;
   meta: Table<{ key: string; value: unknown }, string>;
+  /** 서버를 쓰는 빌드에만 있다 */
+  outbox: Table<Outgoing, string>;
 };
 
 // 구조를 바꿀 때는 이 줄을 고치지 말고 version(2)를 추가한다
@@ -41,6 +56,8 @@ db.version(1).stores({
   files: 'id',
   meta: 'key'
 });
+// 서버가 없는 빌드의 저장소는 그대로 둔다
+if (typeof __SYNC__ === 'undefined' || __SYNC__) db.version(2).stores({ outbox: 'key' });
 
 /** 평가의 수정 시각을 갱신한다. 없거나 지운 평가면 던져서 트랜잭션 전체를 취소한다. */
 async function touch(evaluationId: string, now: number, lastStage: string, lastQuestion: string): Promise<void> {
