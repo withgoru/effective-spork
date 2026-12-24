@@ -27,6 +27,7 @@
   // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   const accountBar = __SYNC__ ? import('../lib/account/AccountBar.svelte') : undefined;
+  const important = __SYNC__ ? import('../lib/talk/Important.svelte') : undefined;
   let syncPanel = $state<{ reveal(): void }>();
   const submitLabels = { none: '제출 전', queued: '제출 대기', done: '제출 완료', changed: '제출 후 수정됨', failed: '제출하지 못함' };
   // 아주 좁은 화면에서는 아이콘을 빼서 경고 버튼이 두 줄을 넘지 않게 한다
@@ -280,6 +281,11 @@
       <p class="m-0">서버가 없는 시험판이라 <strong>아무것도 제출되지 않습니다</strong>. 내용은 이 기기에만 저장됩니다.</p>
     {/if}
     <p class="m-0 text-muted-foreground"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
+    {#if __SYNC__}
+      {#await important then module}
+        {#if module}<module.default />{/if}
+      {/await}
+    {/if}
     <Button size="lg" disabled={busy} onclick={start}>새 평가 시작</Button>
     {#if drafts.length}
       <h2 class="m-0">{__SYNC__ ? '내 평가' : '작성 중인 평가'}</h2>

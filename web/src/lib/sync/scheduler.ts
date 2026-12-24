@@ -3,7 +3,9 @@
  * 입력한 뒤를 빼고는 보내기 전에 서버와 비교한다(pull.ts).
  */
 import { liveQuery } from 'dexie';
+import { db, ownerId } from '../storage/db';
 import { checkSession } from '../account/session';
+import { fetchInquiries, fetchNotices, flush } from '../talk/store';
 import { pullOnce } from './pull';
 import { link, sync } from './state.svelte';
 import { Forbidden, inspect, syncOnce, takeDoubt, Transient, unblock, Unauthenticated } from './sync';
@@ -43,6 +45,11 @@ export function run(manual = false): Promise<void> {
     if (who === 'server') throw new Transient('session');
     if (manual) await unblock();
     let failed: unknown;
+    // 공지·문의의 글은 작아서 먼저 보낸다. 실패해도 평가는 보낸다.
+    const talk = () => flush(manual).catch((e) => void (failed ??= e));
+    // 열 때·돌아올 때·연결될 때는 새 공지와 답변도 받는다. 못 받아도 화면에서 다시 받는다.
+    const fresh = stale;
+    if (await db.outbox.count()) await talk();
     const push = (submit: boolean) => syncOnce({ submit }).catch((e) => void (failed ??= e));
     if (stale) {
       stale = false;
@@ -55,6 +62,8 @@ export function run(manual = false): Promise<void> {
       );
     }
     await push(true);
+    // 로그인 없는 개발 서버에는 공지·문의가 없다
+    if (fresh && ownerId) await Promise.all([fetchNotices(), fetchInquiries()]).catch(() => {});
     if (takeDoubt()) stale = again = true;
     if (failed) throw failed;
   })
