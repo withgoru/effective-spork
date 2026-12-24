@@ -18,8 +18,64 @@
 
 ## 설문 정의
 
-`PUT /api/surveys/{id}/versions/{version}` — 로그인 모드에서 **새 정의는 관리자·운영자만** 저장합니다(평가자는 `403 forbidden`). 이미 있는 것과 같은 정의를 다시 보내면 누구나 `200`이므로 앱의 전송 순서는 그대로입니다. 평가자가 쓰기 전에 관리자가 먼저 등록해야 합니다. 본문은 `schema.ts`의 `Survey`. `201` 새로 저장, `200` 같은 내용. 내용이 다르면 `409 survey_immutable`(버전을 올려야 합니다). 최대 512KB.
+`PUT /api/surveys/{id}/versions/{version}` — 편집기 이전부터 있는 등록 방법입니다. [편집기의 설문](#설문-편집배포-관리자운영자)에는 같은 배포본의 재전송만 됩니다(다른 내용은 `409 survey_immutable`, 없는 버전은 `409 survey_managed`). 로그인 모드에서 **새 정의는 관리자·운영자만** 저장합니다(평가자는 `403 forbidden`). 이미 있는 것과 같은 정의를 다시 보내면 누구나 `200`이므로 앱의 전송 순서는 그대로입니다. 평가자가 쓰기 전에 관리자가 먼저 등록해야 합니다. 본문은 `schema.ts`의 `Survey`(문항 유형은 `rating`·`short`·`long`·`photo`·`ticket`). `201` 새로 저장, `200` 같은 내용. 내용이 다르면 `409 survey_immutable`(버전을 올려야 합니다). 최대 512KB.
 `GET` 같은 경로 — 정의 또는 `404 unknown_survey`.
+
+## 설문 편집·배포 (관리자·운영자)
+
+개발 모드에는 없습니다. 설문마다 **임시 저장본**(`draft`) 하나와 **배포본**(버전 1, 2, …) 여러 개가 있습니다. 배포본은 고치거나 지울 수 없고, 평가는 처음 만든 `surveyId`·`surveyVersion`을 끝까지 씁니다(검사·제출·내보내기 모두 그 정의). 서버를 만들 때 앱 내장 설문(`trial` v3)과 같은 문항 ID의 설문 `monitoring` 버전 1이 들어 있습니다. 기존 `trial` 정의와 평가는 그대로이며 이 목록에 나오지 않습니다.
+
+| 요청 | 내용 |
+|---|---|
+| `GET /api/surveys` | `{"surveys": [{id, title, rev, publishedRev, latestVersion, updatedAt}]}`. `rev != publishedRev`면 배포하지 않은 수정이 있습니다. `title`은 임시 저장본의 것 |
+| `POST /api/surveys` `{"title"?, "copyFrom"?: {"id", "version"}}` | `201`. 빈 양식, 또는 배포본의 복사(문항 ID 유지). ID는 서버가 만듭니다. 재전송하면 하나 더 생깁니다. `404 unknown_survey` |
+| `GET /api/surveys/{id}` | 위 목록 항목 + `draft`, `versions: [{version, publishedAt}]` |
+| `PUT /api/surveys/{id}/draft` `{"baseRev", "draft"}` | 전체를 바꿉니다. 내용이 같으면 그대로 `200`(재전송). `baseRev`가 지금 `rev`가 아니면 `409 draft_outdated`(`detail.rev`). `422 invalid_definition`(`fields`), `422 fixed_structure`. 500KB 이하 |
+| `POST /api/surveys/{id}/publish` `{"rev"}` | 그 `rev`의 임시 저장본을 새 버전으로 배포합니다. `201` 새 버전, `200` 재전송이거나 마지막 배포본과 같음. 응답은 상세(`latestVersion`). `409 draft_outdated`, `422 not_publishable`(`errors: [{code, stageId, questionId}]`) |
+| `PUT /api/cohorts/{id}/survey` `{"surveyId", "version"}` | 기수에서 새 평가에 쓸 배포본. `422 unknown_survey`, `409 cohort_ended` |
+
+배포본은 `GET /api/surveys/{id}/versions/{version}`으로 읽습니다(로그인한 누구나). 새 버전을 배포해도 기수의 지정은 바뀌지 않습니다. 기수 응답의 `survey: {surveyId, version} | null`이 새 평가에 쓸 설문입니다(평가자는 `GET /api/cohorts`). 서버는 새 평가가 이 값을 따르는지 검사하지 않습니다.
+
+### 설문 정의 형식
+
+```json
+{"id": "monitoring", "version": 1, "title": "…", "description": "…",
+ "stages": [{"id": "ticket", "name": "승차권 정보", "when": "always", "questions": [
+   {"id": "ticket", "type": "ticket", "label": "승차권 정보", "required": true}]}, …]}
+```
+
+`draft`는 여기서 `id`·`version`을 뺀 것입니다. 적힌 것 밖의 필드는 거절합니다. `?`는 없어도 되는 필드입니다(`null`로 보내면 저장하지 않음). 타입은 그대로여야 합니다(`"true"`는 `true`가 아님).
+
+| | 필드 |
+|---|---|
+| 정의 | `title`(200자), `description?`(2000자), `stages` |
+| 단계 | `id`, `name`(200자, 탭 이름), `when`, `questions`(200개 이하) |
+| 모든 문항 | `id`, `type`, `label`(500자), `required` |
+
+**단계는 아래 여섯 개가 이 순서로 고정**이고 `name`만 바꿀 수 있습니다: `ticket`(`always`), `before`(`boardedAtOrigin`), `during`(`always`), `stop`(`intermediate`), `after`(`alightedAtTerminus`), `end`(`always`). `ticket` 단계의 문항은 위 예의 하나뿐이며 그대로여야 합니다. 문항이 없는 단계도 됩니다. 표시 조건은 승차권 답의 `boardedAtOrigin === true`, `alightedAtTerminus === true`, `alightedAtTerminus === false`(`intermediate`)입니다.
+
+문항 ID와 평가 묶음의 항목 ID는 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`이고 **설문 전체에서 하나뿐**이어야 합니다. 선택지 ID는 그 문항 안에서 하나뿐이면 됩니다. 문구를 고치거나 옮겨도 ID는 그대로 두고, 새 문항·복제한 문항에는 새 ID를 주세요. **유형을 바꾸면 새 ID**를 주세요. 이전 버전과 답 모양이 다르면 배포가 거절됩니다(`single`↔`dropdown`은 같은 모양).
+
+문항(`info`·`ticket` 제외)에는 `hint?`(500자), `sensitive?`(불리언; 내보내기에서 기본 제외. ID가 `crew-`로 시작해도 같음)를 둘 수 있습니다.
+
+| `type` | 추가 필드 | 답 `value` | `required`가 채워진 것으로 보는 값 |
+|---|---|---|---|
+| `short`, `long` | | 글자 | 공백이 아닌 글자 |
+| `number` | | JSON 수. 비었으면 `null` | 수(글자 `"3"`은 아님) |
+| `date` | | `"YYYY-MM-DD"` | 실제로 있는 날짜 |
+| `time` | | `"HH:mm"` | `00:00`~`23:59` |
+| `single`, `dropdown` | `options: [{id, label}]`(50개 이하), `other?` | `{"selected": ["선택지 ID"], "other": null}` | `selected`와 `other`를 합쳐 정확히 하나 |
+| `multi` | 위와 같음 | 위와 같음 | 합쳐 하나 이상 |
+| `scale` | `min`(0·1), `max`(2~10), `minLabel?`, `maxLabel?` | 정수 | `min`~`max` |
+| `rating` | | `{"score": 1~5 \| null, "notApplicable": bool, "reason": "…"}` | 점수가 있거나 점검불가. **점검불가에 사유가 없으면 필수가 아니어도 빠진 것** |
+| `group` | `items: [{id, label}]`(50개 이하) | 답이 없습니다. **항목마다** `questionId` = 항목 ID인 `rating` 답 | 모든 항목(`required`는 묶음에 적용) |
+| `photo` | | 답이 없습니다. 사진의 `questionId` | 사진 1장 이상 |
+| `info` | `text`(5000자). `required`는 `false`, `label`은 제목(비어도 됨) | 없음 | |
+| `ticket` | | `ticket.ts`의 `Ticket` | 모든 칸 |
+
+`other`(직접 입력)는 문항의 `other: true`일 때만 글자이고, 고르지 않았으면 `null`입니다. 고르고 비워 두면 빠진 것입니다. 선택지에 없는 ID가 섞인 답도 빠진 것으로 봅니다.
+
+임시 저장은 모양만 검사해서 빈 `label`·`name`, 빈 `options`·`items`, 겹친 ID도 저장합니다. 배포할 때 검사하는 `errors[].code`: `title_required`, `stage_name_required`, `label_required`, `info_empty`(`info`의 제목과 내용이 모두 빔), `options_required`, `items_required`, `entry_label_required`, `duplicate_id`, `type_changed`.
 
 ## 평가
 
@@ -206,7 +262,7 @@
 
 ## 기수
 
-상태 `preparing` → `running` → `ended`. 응답의 기수는 `{id, name, status, forced, endedAt}`.
+상태 `preparing` → `running` → `ended`. 응답의 기수는 `{id, name, status, forced, endedAt, survey}`(`survey`는 [설문 편집·배포](#설문-편집배포-관리자운영자)).
 
 | 요청 | 권한 | 내용 |
 |---|---|---|
@@ -246,7 +302,7 @@
 
 ## 내보내기 (관리자·운영자)
 
-`GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
+`GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). 열은 평가마다 자기 설문 버전의 정의에서 만들고 `설문 버전` 열이 있습니다. 그 버전에 없는 문항은 빈 칸이며, 단계 이름이나 문항 문구를 고치면 열이 나뉩니다. 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
 
 ## 아직 없음
 

@@ -99,4 +99,6 @@ def create_app(settings: Settings | None = None, files: FileStorage | None = Non
     account_routes = () if dev else (auth, users, cohorts, review)
     for module in (surveys, evaluations, photos, submissions, *account_routes):
         app.include_router(module.router)
+    if not dev:
+        app.include_router(surveys.editor)
     return app

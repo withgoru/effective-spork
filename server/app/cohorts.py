@@ -9,8 +9,8 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from .common import Principal, audit, fail, now, operator, principal, session, staff
-from .models import Cohort, CohortMember, Deletion, Evaluation, LoginSession, User
-from .schemas import Strict
+from .models import Cohort, CohortMember, Deletion, Evaluation, LoginSession, Survey, SurveyVersion, User
+from .schemas import Slug, Strict, Version
 from .users import Name
 
 router = APIRouter(prefix="/api/cohorts")
@@ -24,12 +24,18 @@ class Members(Strict):
     userIds: Annotated[list[UUID], Field(min_length=1, max_length=200)]
 
 
+class SurveyRef(Strict):
+    surveyId: Slug
+    version: Version
+
+
 class End(Strict):
     force: bool = False
 
 
 def cohort_out(c: Cohort) -> dict:
     return {"id": str(c.id), "name": c.name, "status": c.status, "forced": c.forced,
+            "survey": {"surveyId": c.survey_id, "version": c.survey_version} if c.survey_id else None,
             "endedAt": c.ended_at and int(c.ended_at.timestamp() * 1000)}
 
 
@@ -120,6 +126,20 @@ def remove_member(cohort_id: UUID, user_id: UUID, who: Principal = Depends(staff
     s.execute(delete(CohortMember).where(CohortMember.cohort_id == cohort_id, CohortMember.user_id == user_id))
     audit(s, who.id, "member_removed", cohort_id, userId=str(user_id))
     s.commit()
+
+
+@router.put("/{cohort_id}/survey")
+def set_survey(cohort_id: UUID, body: SurveyRef, who: Principal = Depends(staff), s: Session = Depends(session)) -> dict:
+    """이 기수에서 새로 만드는 평가의 설문. 이미 만든 평가는 자기 버전을 그대로 쓴다."""
+    cohort = find(s, cohort_id, open_only=True)
+    if not s.get(Survey, body.surveyId) or not s.get(SurveyVersion, (body.surveyId, body.version)):
+        raise fail(422, "unknown_survey")
+    if (cohort.survey_id, cohort.survey_version) != (body.surveyId, body.version):
+        cohort.survey_id, cohort.survey_version = body.surveyId, body.version
+        audit(s, who.id, "cohort_survey_set", cohort.id, surveyId=body.surveyId, version=body.version)
+    result = cohort_out(cohort)
+    s.commit()
+    return result
 
 
 @router.post("/{cohort_id}/start")
