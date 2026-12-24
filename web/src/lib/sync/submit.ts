@@ -3,6 +3,7 @@
  * 확인한 뒤에 sync.ts가 보낸다. 서버가 확인하기 전에는 '제출 완료'라고 하지 않는다.
  */
 import { db, type Answer, type Photo } from '../storage/db';
+import { canonical } from '../survey/canonical';
 import { slot, stageFor, type Survey } from '../survey/schema';
 import { visibleStages } from '../survey/stages';
 import type { Ticket } from '../survey/ticket';
@@ -30,9 +31,7 @@ export type SubmitStatus = {
 
 export const submitKey = (evaluationId: string) => `sync:submit:${evaluationId}`;
 
-/** 서버가 객체 키의 순서를 바꿔 돌려줘도 같은 값으로 본다. */
-export const canonical = (value: unknown) =>
-  JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+export { canonical };
 
 export function contentOf(survey: Survey, answers: readonly Answer[], photos: readonly Photo[]): Content {
   const ticket = answers.find((a) => a.stageId === 'ticket' && a.questionId === 'ticket')?.value as Ticket | undefined;
@@ -84,6 +83,12 @@ export function requestSubmit(evaluationId: string): Promise<void> {
     for (const s of error?.slots ?? []) {
       await db.answers.where('[evaluationId+stageId+questionId]').equals([evaluationId, s.stageId, s.questionId]).modify((a) => void a.localRev++);
     }
+    // 서버에서 받은 답은 이 기기가 보낸 기록이 없어 그대로는 제출할 수 없다. 지금 보이는 값을 한 번 보낸다.
+    const included = new Set(content.answers.map((a) => slot(a.stageId, a.questionId)));
+    await db.answers.where('evaluationId').equals(evaluationId).filter((a) => !!a.pulled && included.has(slot(a.stageId, a.questionId))).modify((a) => {
+      a.localRev++;
+      delete a.pulled;
+    });
     await db.meta.put({ key, value: { queued: { id: crypto.randomUUID(), submittedAt: Date.now(), content }, done } satisfies Submission });
   });
 }

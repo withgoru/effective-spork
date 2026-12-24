@@ -9,6 +9,13 @@ class Latest {
   value = $state.raw<Snapshot | undefined>(undefined);
 }
 export const sync = new Latest();
+
+/** 서버에서 받아 바뀐 답. 열려 있는 입력 화면이 따라 바뀐다. */
+export type Arrived = { evaluationId: string; changes: { slot: string; before: unknown; after: unknown }[] };
+class Incoming {
+  value = $state.raw<Arrived | undefined>(undefined);
+}
+export const arrived = new Incoming();
 export const link = $state({ sending: false, error: '' as '' | 'offline' | 'server' | 'local' });
 
 /**

@@ -10,7 +10,7 @@ import type { Survey } from '../survey/schema';
 import { keyed } from './keys';
 
 export type Evaluation = { id: string; surveyId: string; surveyVersion: number; createdAt: number; updatedAt: number; lastStage?: string; lastQuestion?: string; deleted: 0 | 1 };
-export type Answer = { evaluationId: string; stageId: string; questionId: string; value: unknown; localRev: number; ackedRev: number; baseServerRev: number; updatedAt: number };
+export type Answer = { evaluationId: string; stageId: string; questionId: string; value: unknown; localRev: number; ackedRev: number; baseServerRev: number; updatedAt: number; /** 서버에서 받은 값. 이 기기는 아직 그 값을 보낸 적이 없다 */ pulled?: 1 };
 export type Photo = { id: string; evaluationId: string; stageId?: string; questionId: string; name: string; type: string; size: number; addedAt: number; deleted: 0 | 1; /** 아직 압축하지 않은 원본(compress.ts) */ raw?: 1 };
 
 // strict: 디스크에 내려간 뒤에 완료를 알리도록 요청한다. Chrome의 기본값(relaxed)은 그 전에 알린다.

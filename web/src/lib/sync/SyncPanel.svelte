@@ -63,6 +63,7 @@
   const reasons: Record<string, string> = {
     evaluation_deleted: '서버에서 삭제된 평가라 더 보내지 않습니다.',
     photo_deleted: '서버에서 삭제된 사진이라 보내지 않습니다.',
+    deleted_elsewhere: '다른 기기에서 삭제한 사진이라 보내지 않습니다. 필요 없으면 여기서도 지우고, 필요하면 지운 뒤 다시 넣어 주세요.',
     unreadable_photo: '이 사진은 열 수 없어 줄이거나 위치정보를 지우지 못했습니다. 그래서 보내지 않습니다. 지우고 JPG 사진을 다시 넣어 주세요.',
     too_large: '크기가 너무 커서 보낼 수 없습니다.',
     unsupported_type: '보낼 수 없는 사진 형식입니다.',
@@ -103,7 +104,11 @@
       {#each snapshot.conflicts as c (c.key)}
         <li class="rule flex flex-col gap-2">
           <span class="with-icon font-bold"><Icon svg={warningIcon} />{label(c)}</span>
-          {#if c.kind === 'overwritten'}
+          {#if c.kind === 'pulled'}
+            <span>서버의 새 답으로 바꿨습니다(다른 기기에서 고친 답일 수 있습니다). 휴대폰에 있던 답은 아래와 같습니다. 그 답이 맞으면 다시 적어 주세요.</span>
+            <span class="whitespace-pre-wrap">지금 답: {shown(c, c.value)}</span>
+            <span class="whitespace-pre-wrap">이전 답: {shown(c, c.mine)}</span>
+          {:else if c.kind === 'overwritten'}
             <span>서버에는 다른 기기의 답이 적용돼 있습니다. 두 답 모두 보관됩니다. 휴대폰의 답으로 바꾸려면 답을 다시 고쳐 주세요.</span>
             <span class="whitespace-pre-wrap">서버의 답: {shown(c, c.value)}</span>
             <span class="whitespace-pre-wrap">휴대폰의 답: {shown(c, c.mine)}</span>
