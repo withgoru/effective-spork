@@ -42,6 +42,22 @@ const outbox = (page, name) => page.evaluate((name) => new Promise((resolve) => 
     idb.transaction('outbox').objectStore('outbox').getAll().onsuccess = (got) => (idb.close(), resolve(got.target.result));
   };
 }), name);
+/** 계정 저장소의 outbox에서 그 동작이 그 접두사의 키를 만나면 실패하게 한다. window.__broken을 비우면 정상 */
+const breakOutbox = (page, methods, prefix) => page.evaluate(([methods, prefix]) => {
+  window.__broken = prefix;
+  for (const method of methods) {
+    if (IDBObjectStore.prototype[method].breakable) continue;
+    const original = IDBObjectStore.prototype[method];
+    const breakable = function (value, ...rest) {
+      const key = typeof value === 'string' ? value : value?.key;
+      if (window.__broken && this.name === 'outbox' && String(key).startsWith(window.__broken)) throw new DOMException('시험', 'QuotaExceededError');
+      return original.call(this, value, ...rest);
+    };
+    breakable.breakable = true;
+    IDBObjectStore.prototype[method] = breakable;
+  }
+}, [methods, prefix]);
+const mend = (page) => page.evaluate(() => (window.__broken = ''));
 const count = (table, column, text) => Number(sql(`select count(*) from ${table} where ${column} = '${text}'`));
 
 test('공지: 쓰고 보내기, 중요 공지 창, 확인, 누가 확인했는지', { timeout: 180_000 }, async () => {
@@ -212,4 +228,111 @@ test('문의: 오프라인의 글은 남아 있다가 한 번만 간다. 관리�
   assert.equal(count('inquiry_messages', 'body', '지워질 글'), 0);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test('저장에 실패한 보내기: 다시 저장하면 한 번만 보내고 칸이 빈다', { timeout: 180_000 }, async () => {
+  const c = await addUser('talk-c');
+  const [context, page] = await phone();
+  await signIn(page, c);
+  await home(page).waitFor();
+  await page.getByRole('button', { name: '나중에 보기' }).click({ timeout: 3000 }).catch(() => {});
+  await menu(page, /문의/);
+  await page.getByRole('link', { name: '새 문의 쓰기' }).click();
+  const title = `저장 실패 ${run}`;
+  await page.getByLabel('제목 (필수)').fill(title);
+  await page.getByLabel('내용 (필수)').fill('한 번만 가야 합니다');
+  await breakOutbox(page, ['add', 'put'], 'send:');
+  await page.getByRole('button', { name: '보내기' }).click();
+  const again = page.getByRole('button', { name: /^다시 저장/ });
+  await again.waitFor();
+  assert.equal(await page.getByLabel('내용 (필수)').inputValue(), '한 번만 가야 합니다');
+  await mend(page);
+  await again.click();
+  await page.getByRole('heading', { level: 1, name: title }).waitFor();
+  await until(async () => assert.equal(count('inquiries', 'title', title), 1));
+  assert.equal(await page.getByLabel('답장 (필수)').inputValue(), '');
+
+  await page.getByLabel('답장 (필수)').fill(`답장 ${run}`);
+  await breakOutbox(page, ['add', 'put'], 'send:');
+  await page.getByRole('button', { name: '보내기' }).click();
+  await again.waitFor();
+  await mend(page);
+  await again.click();
+  await until(async () => assert.equal(await page.getByLabel('답장 (필수)').inputValue(), ''));
+  await until(async () => assert.equal(count('inquiry_messages', 'body', `답장 ${run}`), 1));
+  await until(async () => assert.deepEqual(await outbox(page, c.db), []));
+
+  await operator.goto(`${APP}#list`);
+  await staffGo(operator, '공지');
+  const notice = `저장 실패 공지 ${run}`;
+  await operator.getByLabel('제목 (필수)').fill(notice);
+  await operator.getByLabel('내용 (필수)').fill('한 번만');
+  await breakOutbox(operator, ['add', 'put'], 'send:');
+  await operator.getByRole('button', { name: '보내기' }).click();
+  await operator.getByRole('dialog', { name: /보낼까요/ }).getByRole('button', { name: '보내기' }).click();
+  const retry = operator.getByRole('button', { name: /^다시 저장/ });
+  await retry.waitFor();
+  await mend(operator);
+  await retry.click();
+  await until(async () => assert.equal(await operator.getByLabel('제목 (필수)').inputValue(), ''));
+  await until(async () => assert.equal(count('notices', 'title', notice), 1));
+  await context.close();
+});
+
+test('저장해 둔 글을 읽지 못하면 칸을 잠그고, 덮지 않는다', { timeout: 120_000 }, async () => {
+  const d = await addUser('talk-d');
+  const [context, page] = await phone();
+  await signIn(page, d);
+  await home(page).waitFor();
+  await page.getByRole('button', { name: '나중에 보기' }).click({ timeout: 3000 }).catch(() => {});
+  await menu(page, /문의/);
+  await page.getByRole('link', { name: '새 문의 쓰기' }).click();
+  await page.getByLabel('내용 (필수)').fill('지켜야 할 글');
+  await until(async () => assert.equal((await outbox(page, d.db))[0]?.body, '지켜야 할 글'));
+  await page.getByRole('link', { name: '문의 목록' }).click();
+  await breakOutbox(page, ['get'], 'draft:');
+  await page.getByRole('link', { name: '새 문의 쓰기' }).click();
+  await page.getByText('쓰던 글을 읽지 못했습니다').waitFor();
+  assert.ok(await page.getByLabel('내용 (필수)').isDisabled());
+  assert.ok(await page.getByRole('button', { name: '보내기' }).isDisabled());
+  await shot(page, 'evaluator-draft-unread');
+  await mend(page);
+  await page.getByRole('button', { name: '다시 읽기' }).click();
+  await until(async () => assert.equal(await page.getByLabel('내용 (필수)').inputValue(), '지켜야 할 글'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('저장에 실패한 답장은 화면을 옮겨 다시 저장해도 쓰던 문의로 간다', { timeout: 120_000 }, async () => {
+  const e = await addUser('talk-e');
+  const titles = [`갑의 문의 ${run}`, `을의 문의 ${run}`];
+  await operator.goto(`${APP}#list`);
+  await staffGo(operator, '문의');
+  for (const title of titles) {
+    await operator.getByRole('link', { name: '평가자에게 새로 묻기' }).click();
+    await operator.getByLabel('받는 사람 (필수)').selectOption({ label: e.name });
+    await operator.getByLabel('제목 (필수)').fill(title);
+    await operator.getByLabel('내용 (필수)').fill('묻습니다');
+    await operator.getByRole('button', { name: '보내기' }).click();
+    await until(async () => assert.equal(count('inquiries', 'title', title), 1));
+    await operator.getByRole('link', { name: '문의 목록' }).click();
+  }
+  const open = async (title) => {
+    await operator.getByRole('link', { name: new RegExp(title) }).click();
+    await operator.getByRole('heading', { level: 1, name: title }).waitFor();
+  };
+  await open(titles[0]);
+  const text = `갑에게만 ${run}`;
+  await operator.getByLabel('답장 (필수)').fill(text);
+  await breakOutbox(operator, ['add', 'put'], 'send:');
+  await operator.getByRole('button', { name: '보내기' }).click();
+  const retry = operator.getByRole('button', { name: /^다시 저장/ });
+  await retry.waitFor();
+  await operator.getByRole('link', { name: '문의 목록' }).click();
+  await open(titles[1]);
+  await mend(operator);
+  await retry.click();
+  await until(async () => assert.equal(count('inquiry_messages', 'body', text), 1));
+  assert.equal(sql(`select q.title from inquiry_messages m join inquiries q on q.id = m.inquiry_id where m.body = '${text}'`), titles[0]);
+  assert.deepEqual(errors, []);
 });

@@ -37,25 +37,29 @@ export function saveDraft(name: string, { title, body, important, evaluatorId }:
 /** 쓰던 글을 지우고 보낼 것으로 옮긴다. 둘은 함께 되거나 함께 안 된다. */
 function queue(draft: string, item: Outgoing): Promise<void> {
   const write = db.transaction('rw', db.outbox, async () => {
-    await db.outbox.add(item);
+    // 같은 ID를 다시 써도 한 건이다
+    await db.outbox.put(item);
     await db.outbox.delete(`draft:${draft}`);
   });
   return keyed(`talk:${draft}`, Promise.resolve(write));
 }
 const id = () => crypto.randomUUID();
+/** 보낼 것 하나의 ID와 쓴 시각. 저장에 실패해 다시 해도 처음 누를 때의 것을 쓴다 */
+export type Ids = { id: string; messageId: string; createdAt: number };
+export const newIds = (): Ids => ({ id: id(), messageId: id(), createdAt: Date.now() });
 
-export function ask(draft: string, title: string, body: string, to?: { id: string; name: string }): { inquiryId: string; done: Promise<void> } {
-  const inquiryId = id();
-  const item: Outgoing = { key: `send:${inquiryId}`, kind: 'inquiry', inquiryId, messageId: id(), title: title.trim(), body: body.trim(), createdAt: Date.now(), evaluatorId: to?.id, evaluatorName: to?.name };
+export function ask(draft: string, title: string, body: string, to?: { id: string; name: string }, ids = newIds()): { inquiryId: string; done: Promise<void> } {
+  const { id: inquiryId, messageId, createdAt } = ids;
+  const item: Outgoing = { key: `send:${inquiryId}`, kind: 'inquiry', inquiryId, messageId, title: title.trim(), body: body.trim(), createdAt, evaluatorId: to?.id, evaluatorName: to?.name };
   return { inquiryId, done: queue(draft, item) };
 }
-export function reply(draft: string, inquiryId: string, body: string): Promise<void> {
-  const messageId = id();
-  return queue(draft, { key: `send:${messageId}`, kind: 'message', inquiryId, messageId, body: body.trim(), createdAt: Date.now() });
+export function reply(draft: string, inquiryId: string, body: string, ids = newIds()): Promise<void> {
+  const { messageId, createdAt } = ids;
+  return queue(draft, { key: `send:${messageId}`, kind: 'message', inquiryId, messageId, body: body.trim(), createdAt });
 }
-export function announce(draft: string, title: string, body: string, important: boolean): Promise<void> {
-  const noticeId = id();
-  return queue(draft, { key: `send:${noticeId}`, kind: 'notice', noticeId, title: title.trim(), body: body.trim(), important, createdAt: Date.now() });
+export function announce(draft: string, title: string, body: string, important: boolean, ids = newIds()): Promise<void> {
+  const { id: noticeId, createdAt } = ids;
+  return queue(draft, { key: `send:${noticeId}`, kind: 'notice', noticeId, title: title.trim(), body: body.trim(), important, createdAt });
 }
 export async function confirmRead(noticeId: string): Promise<void> {
   await db.outbox.put({ key: `read:${noticeId}`, kind: 'read', noticeId, createdAt: Date.now() });
@@ -136,7 +140,9 @@ async function upsert(key: string, item: { id: string }): Promise<void> {
  * 거절된 것은 code를 적어 두고 retry일 때만 다시 보낸다.
  */
 export async function flush(retry = false): Promise<void> {
-  const items = (await db.outbox.toArray()).filter((o) => o.kind !== 'draft').sort((a, b) => a.createdAt - b.createdAt);
+  // 같은 시각이면 새 문의가 먼저다. 저장소의 순서(무작위 ID)로는 답장이 앞설 수 있다
+  const opens = (o: Outgoing) => Number(o.kind === 'inquiry');
+  const items = (await db.outbox.toArray()).filter((o) => o.kind !== 'draft').sort((a, b) => a.createdAt - b.createdAt || opens(b) - opens(a));
   // 서버가 아직 받지 않은 새 문의에는 답장을 보낼 수 없다
   const unopened = new Set(items.filter((o) => o.kind === 'inquiry').map((o) => o.inquiryId));
   for (const item of items) {
