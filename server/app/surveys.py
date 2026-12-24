@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .common import Principal, audit, current_client, fail, lock, principal, session, staff
 from .definition import MAX_DEFINITION_BYTES, Draft, blank_draft, fixed_structure, publish_errors
 from .models import Survey, SurveyVersion
-from .schemas import Slug, Strict, SurveyDefinition, Version, canonical, storable
+from .schemas import Slug, Strict, SurveyDefinition, TooLarge, Version, canonical, storable
 
 router = APIRouter(prefix="/api/surveys", dependencies=[Depends(current_client)])
 # 설문 구성. 개발 모드에는 없다(main.py).
@@ -23,6 +23,8 @@ VersionPath = Annotated[int, Path(ge=1, le=2**31 - 1)]
 def put_survey(survey_id: SurveyId, version: VersionPath, definition: Annotated[dict[str, Any], Body()], response: Response, s: Session = Depends(session), who: Principal = Depends(principal)) -> dict[str, Any]:
     try:
         storable(definition, 512 * 1024)
+    except TooLarge:
+        raise fail(422, "definition_too_large")
     except ValueError:
         raise fail(422, "invalid_definition")
     lock(s, f"survey:{survey_id}")
@@ -83,6 +85,8 @@ def parse_draft(value: dict) -> dict:
     except ValidationError as e:
         fields = [{"loc": list(x["loc"]), "type": x["type"]} for x in e.errors()]
         raise HTTPException(422, {"code": "invalid_definition", "fields": fields[:50]})
+    except TooLarge:
+        raise fail(422, "definition_too_large")
     except ValueError:
         raise fail(422, "invalid_definition")
     draft = parsed.model_dump(exclude_unset=True, exclude_none=True)

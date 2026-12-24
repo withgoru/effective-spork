@@ -34,23 +34,52 @@ def is_date(value: object) -> bool:
     return True
 
 
-def choice(question: dict, value: object) -> list[str] | None:
-    """고른 것의 화면 글자. 답하지 않았거나 모양이 틀리면 None.
+CHOICES = ("single", "multi", "dropdown")
 
-    값은 {"selected": [선택지 ID], "other": 직접 입력한 글 | null}.
-    """
-    if not isinstance(value, dict):
-        return None
+
+def chosen_labels(question: dict, value: dict) -> list[str]:
+    """알아볼 수 있는 고른 것의 화면 글자. 내보내기용이라 나머지가 틀려도 버리지 않는다."""
     labels = {o["id"]: o["label"] for o in question["options"]}
     selected, other = value.get("selected"), value.get("other")
-    if not isinstance(selected, list) or not all(isinstance(x, str) and x in labels for x in selected) or len(set(selected)) != len(selected):
-        return None
-    if other is not None and (not question.get("other") or blank(other)):
-        return None
-    chosen = [labels[x] for x in selected] + ([] if other is None else [f"기타: {other}"])
-    if not chosen or (question["type"] != "multi" and len(chosen) > 1):
-        return None
-    return chosen
+    found = [labels[x] for x in selected if isinstance(x, str) and x in labels] if isinstance(selected, list) else []
+    return found + ([] if blank(other) else [f"기타: {other}"])
+
+
+def empty(kind: str, value: object) -> bool:
+    """답하지 않은 것. 비어 있지 않은 값은 필수가 아니어도 모양이 맞아야 한다."""
+    if kind == "rating" and isinstance(value, dict):
+        return value.get("score") is None and (value.get("notApplicable") is None or value.get("notApplicable") is False)
+    if kind in CHOICES and isinstance(value, dict):
+        return value.get("selected") in (None, []) and value.get("other") is None
+    return value is None or (isinstance(value, str) and not value.strip(JS_SPACE))
+
+
+def well_formed(question: dict, value: object) -> bool:
+    """비어 있지 않은 답의 모양."""
+    kind = question["type"]
+    if kind == "rating":
+        if not isinstance(value, dict) or not (value.get("notApplicable") is None or value.get("notApplicable") is False):
+            return False
+        return type(value.get("score")) in (int, float) and value["score"] in (1, 2, 3, 4, 5)
+    if kind == "number":
+        return type(value) in (int, float)
+    if kind == "date":
+        return is_date(value)
+    if kind == "time":
+        return isinstance(value, str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", value) is not None
+    if kind == "scale":
+        return type(value) in (int, float) and question["min"] <= value <= question["max"] and value == int(value)
+    if kind in CHOICES:
+        if not isinstance(value, dict):
+            return False
+        ids = {o["id"] for o in question["options"]}
+        selected, other = value.get("selected"), value.get("other")
+        if not isinstance(selected, list) or not all(isinstance(x, str) and x in ids for x in selected) or len(set(selected)) != len(selected):
+            return False
+        if other is not None and (not question.get("other") or blank(other)):
+            return False
+        return kind == "multi" or len(selected) + (other is not None) == 1
+    return isinstance(value, str)
 
 
 def answerable(questions: list[dict]) -> list[dict]:
@@ -66,35 +95,22 @@ def answerable(questions: list[dict]) -> list[dict]:
 
 
 def problem(question: dict, value: object, has_photo: bool) -> str | None:
-    """empty: 필수인데 비었다. reason: 점검불가를 골랐는데 사유가 없다."""
+    """empty: 필수인데 비었다. reason: 점검불가를 골랐는데 사유가 없다. invalid: 답의 모양이 틀렸다."""
     kind, required = question["type"], question["required"]
-    if kind == "rating":
-        rating = value if isinstance(value, dict) else {}
-        if rating.get("notApplicable") is True:
-            return "reason" if blank(rating.get("reason")) else None
-        score = rating.get("score")
-        return "empty" if required and not (type(score) in (int, float) and score in (1, 2, 3, 4, 5)) else None
-    if not required or kind == "info":
+    if kind == "info":
         return None
-    if kind == "number":
-        filled = type(value) in (int, float)
-    elif kind == "date":
-        filled = is_date(value)
-    elif kind == "time":
-        filled = isinstance(value, str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", value) is not None
-    elif kind == "scale":
-        filled = type(value) in (int, float) and question["min"] <= value <= question["max"] and value == int(value)
-    elif kind in ("single", "multi", "dropdown"):
-        filled = choice(question, value) is not None
-    elif kind == "photo":
-        filled = has_photo
-    elif kind == "ticket":
+    if kind == "photo":
+        return "empty" if required and not has_photo else None
+    if kind == "ticket":
         ticket = value if isinstance(value, dict) else {}
         filled = (all(not blank(ticket.get(k)) for k in TICKET_TEXTS)
                   and all(isinstance(ticket.get(k), bool) for k in TICKET_FLAGS))
-    else:
-        filled = not blank(value)
-    return None if filled else "empty"
+        return "empty" if required and not filled else None
+    if kind == "rating" and isinstance(value, dict) and value.get("notApplicable") is True:
+        return "reason" if blank(value.get("reason")) else None
+    if empty(kind, value):
+        return "empty" if required else None
+    return None if well_formed(question, value) else "invalid"
 
 
 def missing_items(stages: list[tuple[str, dict]], answers: dict[tuple[str, str], object], photos: set[tuple[str, str]]) -> list[dict]:

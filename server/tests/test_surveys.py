@@ -12,6 +12,7 @@ from sqlalchemy import text
 from app.definition import blank_draft
 
 from conftest import SERVER, truncate
+from app.validation import problem
 from test_auth import add, app, login  # noqa: F401  (app은 fixture)
 from test_review import TICKET, Phone, cohort
 
@@ -176,6 +177,77 @@ def test_cohort_survey(app, engine):
     assert a.get("/api/cohorts").json()["cohorts"][0]["survey"] == {"surveyId": id, "version": 1}
     admin.post(f"/api/cohorts/{group}/end", json={"force": False})
     assert admin.put(target, json={"surveyId": id, "version": 1}).json()["detail"]["code"] == "cohort_ended"
+
+
+def test_optional_answers_must_be_well_formed():
+    rating = {"score": None, "notApplicable": False, "reason": ""}
+    cases = {
+        "short": (["", "  ", None, "a"], [3]),
+        "number": ([None, "", 0, 1.5], ["3", True]),
+        "date": ([None, "", "2026-12-01"], ["2026-02-30", "20261201", 1]),
+        "time": (["", "23:59"], ["25:00", "9:00"]),
+        "scale": ([None, 1, 5.0], [9, 0, 1.5, "1"]),
+        "rating": ([None, rating, rating | {"score": 3}], [rating | {"score": 9}, rating | {"notApplicable": "true"}, "3"]),
+        "multi": ([None, {"selected": [], "other": None}, {"selected": ["o1"]}, {"selected": [], "other": "x"}],
+                  [{"selected": ["o1"], "other": ""}, {"selected": ["zz"]}, {"selected": ["o1", "o1"]}, ["o1"]]),
+        "single": ([{"selected": ["o1"], "other": None}], [{"selected": ["o1"], "other": "x"}]),
+    }
+    for kind, (good, bad) in cases.items():
+        q = question("q", kind, required=False, options=OPTIONS, other=True, min=1, max=5)
+        assert [problem(q, v, False) for v in good] == [None] * len(good), kind
+        assert [problem(q, v, False) for v in bad] == ["invalid"] * len(bad), kind
+
+
+def test_invalid_optional_answer_blocks_only_submit(app, engine):
+    admin = staff(app, engine)
+    add(engine, "a@x.kr", "evaluator")
+    a = login(app, engine, "a@x.kr")
+    url = new_survey(admin, draft(question("many", "multi", required=False, options=OPTIONS, other=True)))
+    publish(admin, url)
+    p = Phone(a)
+    a.put(p.url, json={"surveyId": url.rsplit("/", 1)[1], "surveyVersion": 1, "createdAt": 1, "updatedAt": 1})
+    bad = {"selected": ["o1"], "other": ""}
+    assert p.write({("ticket", "ticket"): TICKET, ("during", "many"): bad}).status_code == 200
+    assert p.submit(photos=[]).json()["detail"] == {
+        "code": "missing_required", "items": [{"stageId": "during", "questionId": "many", "problem": "invalid"}]}
+    assert bad in [x["value"] for x in a.get(p.url).json()["answers"]]
+    p.write({("during", "many"): {"selected": ["o1"], "other": None}})
+    assert p.submit(photos=[]).status_code == 201
+    # 이 검사 전에 받은 제출본도 고른 것은 내보낸다
+    with engine.begin() as c:
+        c.execute(text("""UPDATE submissions SET answers = jsonb_set(answers, '{0,value}', '{"selected": ["o1"], "other": ""}')"""))
+    rows = [[c.value for c in r] for r in load_workbook(io.BytesIO(admin.get("/api/review/export").content)).active]
+    assert dict(zip(rows[0], rows[1]))["운행 중 - many"] == "만족"
+
+
+def test_later_sensitive_hides_older_versions(app, engine):
+    admin = staff(app, engine)
+    add(engine, "a@x.kr", "evaluator")
+    a = login(app, engine, "a@x.kr")
+    url = new_survey(admin, draft(question("who", "short")))
+    publish(admin, url)
+    p = Phone(a)
+    a.put(p.url, json={"surveyId": url.rsplit("/", 1)[1], "surveyVersion": 1, "createdAt": 1, "updatedAt": 1})
+    p.write({("ticket", "ticket"): TICKET, ("during", "who"): "승무원A"})
+    assert p.submit(photos=[]).status_code == 201
+
+    def header(query=""):
+        return [c.value for c in next(iter(load_workbook(io.BytesIO(admin.get(f"/api/review/export{query}").content)).active))]
+
+    assert "운행 중 - who" in header()
+    admin.put(f"{url}/draft", json={"baseRev": 2, "draft": draft(question("who", "short", sensitive=True))})
+    assert "운행 중 - who" in header()  # 배포 전의 표시는 적용하지 않는다
+    publish(admin, url)
+    assert "운행 중 - who" not in header() and "운행 중 - who" in header("?includeCrew=true")
+
+
+def test_oversize_definition(app, engine):
+    admin = staff(app, engine)
+    url = new_survey(admin, draft())
+    big = draft(*({"id": f"i{n}", "type": "info", "label": "", "text": "가" * 5000, "required": False} for n in range(40)))
+    for response in (admin.put(f"{url}/draft", json={"baseRev": 2, "draft": big}),
+                     admin.put("/api/surveys/big/versions/1", json=big | {"id": "big", "version": 1})):
+        assert (response.status_code, response.json()["detail"]) == (422, {"code": "definition_too_large"})
 
 
 def test_each_evaluation_keeps_its_version(app, engine):
