@@ -1,6 +1,7 @@
 <script lang="ts">
   // KTX_SYNC 빌드의 입구. 로그인하지 않았으면 로그인 화면을 먼저 보여준다.
   import { onMount, type Snippet } from 'svelte';
+  import Staff from '../staff/Shell.svelte';
   import { db } from '../storage/db';
   import Login from './Login.svelte';
   import { finishDeletes, probe, settle } from './session';
@@ -49,6 +50,8 @@
   </main>
 {:else if !session.account || session.asking}
   <Login />
+{:else if session.account.userId && session.account.role !== 'evaluator'}
+  <Staff {children} />
 {:else}
   {@render children()}
 {/if}

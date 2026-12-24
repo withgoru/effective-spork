@@ -5,6 +5,8 @@
   import { logOut, takeNotice, unsent } from './session';
   import { session } from './state.svelte';
 
+  /** 관리자 화면은 넓은 틀을 쓰고, 운영자는 색을 더한다 */
+  let { width = 'max-w-xl', class: extra = '' }: { width?: string; class?: string } = $props();
   const roles = { evaluator: '평가자', admin: '관리자', operator: '운영자' };
   const account = $derived(session.account?.userId ? session.account : undefined);
   let dialog = $state<HTMLDialogElement>();
@@ -24,14 +26,14 @@
 </script>
 
 {#if account}
-  <div class="border-b border-[var(--silver)]">
-    <div class="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-2 px-4">
+  <div class={['border-b border-[var(--silver)]', extra]}>
+    <div class={['mx-auto flex flex-wrap items-center justify-between gap-x-2 px-4', width]}>
       <p class="m-0 min-w-0"><span class="visually-hidden">로그인한 계정: </span><strong>{account.name}</strong> · {roles[account.role]}</p>
       <Button variant="ghost" class="-me-4 ms-auto" onclick={ask}>로그아웃</Button>
     </div>
   </div>
   <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
-  <div class="mx-auto max-w-xl px-4" role="status">
+  <div class={['mx-auto px-4', width]} role="status">
     {#if wiped}<p class="rule-danger mt-3 mb-0 font-bold">운영자의 원격 로그아웃에 따라 이 휴대폰에 있던 내용을 삭제했습니다.</p>{/if}
     {#if session.needLogin}
       <div class="rule-danger mt-3 flex flex-col gap-2">
