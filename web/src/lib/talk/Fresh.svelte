@@ -4,7 +4,8 @@
   import { checkSession } from '../account/session';
   import { Button } from '../ui/button';
 
-  let { fetch }: { fetch: () => Promise<unknown> } = $props();
+  /** every(ms)마다 다시 받고, quiet면 실패를 말하지 않는다 */
+  let { fetch, every = 0, quiet = false }: { fetch: () => Promise<unknown>; every?: number; quiet?: boolean } = $props();
   let failed = $state(false);
 
   async function load() {
@@ -22,7 +23,9 @@
     addEventListener('online', again);
     document.addEventListener('visibilitychange', again);
     void load();
+    const timer = every ? setInterval(() => navigator.onLine && again(), every) : undefined;
     return () => {
+      clearInterval(timer);
       removeEventListener('online', again);
       document.removeEventListener('visibilitychange', again);
     };
@@ -31,7 +34,7 @@
 
 <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
 <div role="status" class="empty:sr-only">
-  {#if failed}
+  {#if failed && !quiet}
     <p class="m-0 font-bold">서버에서 새로 받지 못했습니다. 전에 받은 내용만 보입니다.</p>
     <Button variant="outline" class="mt-2" onclick={load}>새로 받기</Button>
   {/if}

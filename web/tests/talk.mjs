@@ -13,7 +13,7 @@ before(async () => {
 });
 after(async () => {
   // 중요 공지가 남으면 다음에 실행할 때 다른 시험의 평가자 화면에 창이 뜬다
-  sql('delete from notice_reads; delete from notices');
+  sql('delete from notice_edits; delete from notice_reads; delete from notices');
   await t.teardown();
 });
 
@@ -58,6 +58,13 @@ const breakOutbox = (page, methods, prefix) => page.evaluate(([methods, prefix])
   }
 }, [methods, prefix]);
 const mend = (page) => page.evaluate(() => (window.__broken = ''));
+/** 휴대폰에 받아 둔 공지 */
+const cachedNotices = (page, name) => page.evaluate((name) => new Promise((resolve) => {
+  indexedDB.open(name).onsuccess = (e) => {
+    const idb = e.target.result;
+    idb.transaction('meta').objectStore('meta').get('talk:notices').onsuccess = (got) => (idb.close(), resolve(JSON.stringify(got.target.result ?? null)));
+  };
+}), name);
 const count = (table, column, text) => Number(sql(`select count(*) from ${table} where ${column} = '${text}'`));
 
 test('공지: 쓰고 보내기, 중요 공지 창, 확인, 누가 확인했는지', { timeout: 180_000 }, async () => {
@@ -335,4 +342,82 @@ test('저장에 실패한 답장은 화면을 옮겨 다시 저장해도 쓰던 
   await until(async () => assert.equal(count('inquiry_messages', 'body', text), 1));
   assert.equal(sql(`select q.title from inquiry_messages m join inquiries q on q.id = m.inquiry_id where m.body = '${text}'`), titles[0]);
   assert.deepEqual(errors, []);
+});
+
+test('공지 고치기·삭제·예약: 다시 확인받고, 지우면 휴대폰에서도 사라지고, 때가 되면 뜬다', { timeout: 180_000 }, async () => {
+  sql('delete from notice_edits; delete from notice_reads; delete from notices');
+  const f = await addUser('talk-f');
+  const [context, page] = await phone();
+  await signIn(page, f);
+  await home(page).waitFor();
+  await operator.goto(`${APP}#list`);
+  await staffGo(operator, '공지');
+  const send = operator.getByRole('dialog', { name: /보낼까요|발행할까요/ });
+  const item = (title) => operator.getByRole('listitem').filter({ has: operator.getByRole('heading', { name: title }) });
+  const popup = (title) => page.getByRole('dialog', { name: title });
+  const title = `고칠 공지 ${run}`;
+  await operator.getByLabel('제목 (필수)').fill(title);
+  await operator.getByLabel('내용 (필수)').fill('처음 내용');
+  await operator.getByRole('checkbox', { name: /중요 공지/ }).check();
+  await operator.getByRole('button', { name: '보내기' }).click();
+  await send.getByRole('button', { name: '보내기' }).click();
+  await until(async () => assert.equal(count('notices', 'title', title), 1));
+  await page.reload();
+  await popup(title).getByRole('button', { name: '확인했습니다' }).click();
+  await until(async () => assert.equal(sql(`select count(*) from notice_reads where user_id = '${f.id}'`), '1'));
+
+  // 고치고 다시 확인받기
+  const edited = `고친 공지 ${run}`;
+  await item(title).getByRole('button', { name: /^수정/ }).click();
+  const box = item(title);
+  await until(async () => assert.equal(await box.getByLabel('내용 (필수)').inputValue(), '처음 내용'));
+  assert.equal(await box.getByRole('checkbox', { name: /다시 확인받기/ }).isChecked(), false);
+  await box.getByLabel('제목 (필수)').fill(edited);
+  await box.getByRole('checkbox', { name: /다시 확인받기/ }).check();
+  await shot(operator, 'staff-notice-edit');
+  await box.getByRole('button', { name: '고친 내용 보내기' }).click();
+  await until(async () => assert.equal(count('notices', 'title', edited), 1));
+  await item(edited).getByText(/수정됨/).waitFor();
+  await page.reload();
+  await popup(edited).getByText('수정됨').waitFor();
+  await popup(edited).getByRole('button', { name: '나중에 보기' }).click();
+
+  // 삭제: 휴대폰에 받아 둔 것도 다음에 맞출 때 사라진다
+  await context.setOffline(true);
+  await item(edited).getByRole('button', { name: /^삭제/ }).click();
+  await operator.getByRole('dialog', { name: '이 공지를 삭제할까요?' }).getByRole('button', { name: '삭제' }).click();
+  await until(async () => assert.equal(sql(`select count(*) from notices where deleted_at is not null and title = '' and body = ''`), '1'));
+  await item(edited).waitFor({ state: 'hidden' });
+  await page.getByRole('heading', { name: '중요 공지 1건' }).waitFor();
+  assert.ok((await cachedNotices(page, f.db)).includes(edited));
+  await context.setOffline(false);
+  await page.getByRole('heading', { name: /중요 공지/ }).waitFor({ state: 'hidden' });
+  await until(async () => assert.equal((await cachedNotices(page, f.db)).includes(edited), false));
+
+  // 예약: 시각 전에는 평가자에게 없고, 때가 되면 뜬다
+  const later = `예약 공지 ${run}`;
+  const tomorrow = new Date(Date.now() + 86_400_000 + 9 * 3_600_000).toISOString().slice(0, 16);
+  await operator.getByLabel('제목 (필수)').fill(later);
+  await operator.getByLabel('내용 (필수)').fill('예약한 내용');
+  await operator.getByRole('checkbox', { name: /중요 공지/ }).check();
+  await operator.getByLabel('발행 예약 (한국 시간)').fill(tomorrow);
+  await operator.getByRole('button', { name: '예약하기' }).click();
+  await send.getByRole('button', { name: '예약' }).click();
+  await until(async () => assert.equal(count('notices', 'title', later), 1));
+  assert.equal(sql(`select to_char(publish_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') from notices where title = '${later}'`), tomorrow.replace('T', ' '));
+  await item(later).getByText(/^예약 ·/).waitFor();
+  await item(later).getByRole('button', { name: /^예약 취소/ }).waitFor();
+  await shot(operator, 'staff-notice-scheduled');
+  await operator.setViewportSize({ width: 320, height: 640 });
+  await fits(operator, '관리자 공지 320px');
+  await operator.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await home(page).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await popup(later).count(), 0);
+  sql(`update notices set publish_at = now() where title = '${later}'`);
+  await page.reload();
+  await popup(later).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
 });

@@ -22,7 +22,7 @@
   import { Label } from '../ui/label';
   import { NativeSelect } from '../ui/native-select';
   import { Textarea } from '../ui/textarea';
-  import { getDraft, newIds, saveDraft, type Draft, type Person } from './store';
+  import { getDraft, newIds, saveDraft, toKorea, type Draft, type Person } from './store';
 
   type Props = {
     /** 저장하는 이름. 계정의 저장소 안에서 글 하나를 가리킨다 */
@@ -30,12 +30,17 @@
     label?: string;
     titled?: boolean;
     importantLabel?: string;
+    /** 발행 시각 칸을 둔다 */
+    schedulable?: boolean;
+    reconfirmLabel?: string;
+    /** 저장해 둔 글이 없을 때 채울 값(고치는 공지) */
+    start?: Draft;
     people?: Person[];
     max?: number;
     rows?: number;
     send?: string;
     /** 보내기 전에 묻는다. false면 그만둔다 */
-    confirm?: () => Promise<boolean>;
+    confirm?: (draft: Required<Draft>) => Promise<boolean>;
     /**
      * 누를 때 부른다. 보낼 것으로 옮기는 쓰기를 돌려주며, 그 쓰기의 Promise는 storage/keys.ts의 keyed다.
      * 다시 저장은 화면을 옮긴 뒤에도 하므로, 받는 곳처럼 화면에 따라 바뀌는 값은 여기에서 잡아 둔다.
@@ -43,10 +48,12 @@
     onsend: (draft: Required<Draft>, ids: Ids) => () => Promise<unknown>;
     onsent?: (ids: Ids) => void;
   };
-  let { name, label = '내용', titled = false, importantLabel, people, max = 4000, rows = 5, send = '보내기', confirm, onsend, onsent }: Props = $props();
+  let { name, label = '내용', titled = false, importantLabel, schedulable = false, reconfirmLabel, start, people, max = 4000, rows = 5, send = '보내기', confirm, onsend, onsent }: Props = $props();
   const uid = $props.id();
 
   let title = $state(''), body = $state(''), important = $state(false), evaluatorId = $state('');
+  let at = $state(''), reconfirm = $state(false), revision = 0;
+  const earliest = toKorea(Date.now());
   /** 저장해 둔 글. 칸에는 defaultValue로만 채워 한글 조합을 건드리지 않는다 */
   let initial = $state.raw<Draft>({});
   let ready = $state(false), busy = $state(false), unread = $state(false);
@@ -55,8 +62,12 @@
   /** 저장해 둔 글을 읽기 전에는 칸을 잠근다. 빈 칸에 쓰면 저장해 둔 글을 덮는다 */
   function load() {
     unread = false;
-    getDraft(name).then((draft) => {
+    getDraft(name).then((saved) => {
+      const draft = saved ?? start;
       initial = draft ?? {};
+      at = draft?.at ?? '';
+      reconfirm = !!draft?.reconfirm;
+      revision = draft?.revision ?? 0;
       title = draft?.title ?? '';
       body = draft?.body ?? '';
       important = !!draft?.important;
@@ -69,8 +80,8 @@
     const box = async (ids: Ids, written: string) => {
       // 그사이 더 쓴 글은 비우지 않는다
       if (JSON.stringify(values()) !== written) return;
-      title = body = '';
-      important = false;
+      title = body = at = '';
+      important = reconfirm = false;
       initial = {};
       await tick();
       form?.reset();
@@ -82,7 +93,8 @@
     };
   });
 
-  const values = () => ({ title, body, important, evaluatorId });
+  // 칸이 없으면 값도 없다. 예약한 공지가 고치는 동안 발행되면 시각 칸이 사라진다
+  const values = () => ({ title, body, important, evaluatorId, at: schedulable ? at : '', reconfirm: !!reconfirmLabel && reconfirm, revision });
   function keep() {
     if (!ready) return;
     const draft = values();
@@ -99,7 +111,7 @@
       form.reportValidity();
       return;
     }
-    if (busy || (confirm && !(await confirm()))) return;
+    if (busy || (confirm && !(await confirm(values())))) return;
     busy = true;
     await queue(name, values(), unqueued.get(name) ?? newIds(), onsend);
     busy = false;
@@ -159,5 +171,18 @@
       <Label for="{uid}-important">{importantLabel}</Label>
     </div>
   {/if}
-  <Button type="submit" size="lg" disabled={!ready || busy}><Icon svg={sendIcon} />{send}</Button>
+  {#if reconfirmLabel}
+    <div class="check-row">
+      <Checkbox id="{uid}-reconfirm" disabled={!ready} bind:checked={reconfirm} onCheckedChange={keep} />
+      <Label for="{uid}-reconfirm">{reconfirmLabel}</Label>
+    </div>
+  {/if}
+  {#if schedulable}
+    <div class="flex flex-col gap-2">
+      <label class="font-bold" for="{uid}-at">발행 예약 (한국 시간)</label>
+      <p id="{uid}-at-hint" class="m-0 text-muted-foreground">비우면 보내는 즉시 보입니다.</p>
+      <Input id="{uid}-at" type="datetime-local" min={earliest} disabled={!ready} aria-describedby="{uid}-at-hint" {@attach savedText(initial.at)} oninput={(e) => (at = e.currentTarget.value)} />
+    </div>
+  {/if}
+  <Button type="submit" size="lg" disabled={!ready || busy}><Icon svg={sendIcon} />{schedulable && at ? '예약하기' : send}</Button>
 </form>

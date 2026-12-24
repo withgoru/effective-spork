@@ -10,7 +10,8 @@ import { db, type Outgoing } from '../storage/db';
 import { keyed } from '../storage/keys';
 import { Forbidden, Transient, Unauthenticated } from '../sync/sync';
 
-export type Notice = { id: string; title: string; body: string; important: boolean; createdAt: number; readAt: number | null; readCount?: number; audienceCount?: number; queued?: Outgoing };
+/** createdAt은 발행 시각. queued는 아직 보내지 않은 새 공지, pending은 아직 보내지 않은 수정·삭제 */
+export type Notice = { id: string; title: string; body: string; important: boolean; createdAt: number; readAt: number | null; revision?: number; confirmRevision?: number; editedAt?: number | null; scheduled?: boolean; readCount?: number; audienceCount?: number; queued?: Outgoing; pending?: Outgoing };
 export type Message = { id: string; from: 'evaluator' | 'staff'; mine: boolean; body: string; createdAt: number; authorName?: string; queued?: Outgoing };
 export type Inquiry = { id: string; title: string; createdAt: number; lastMessageAt: number; awaiting: 'staff' | 'evaluator'; evaluatorId?: string; evaluatorName?: string; queued?: Outgoing };
 export type Thread = Inquiry & { messages: Message[] };
@@ -20,14 +21,14 @@ const threadKey = (id: string) => `talk:thread:${id}`;
 const cached = async <T>(key: string) => (await db.meta.get(key))?.value as T | undefined;
 
 // ── 쓰는 중인 글 ────────────────────────────────────────────
-export type Draft = { title?: string; body?: string; important?: boolean; evaluatorId?: string };
+export type Draft = { title?: string; body?: string; important?: boolean; evaluatorId?: string; at?: string; reconfirm?: boolean; revision?: number };
 export const getDraft = async (name: string): Promise<Draft | undefined> => db.outbox.get(`draft:${name}`);
 
 /** 글이 비면 지운다. 저장 실패는 writes.ts의 save()가 알린다. */
-export function saveDraft(name: string, { title, body, important, evaluatorId }: Draft): Promise<void> {
+export function saveDraft(name: string, { title, body, important, evaluatorId, at, reconfirm, revision }: Draft): Promise<void> {
   const key = `draft:${name}`;
   const write = db.transaction('rw', db.outbox, async () => {
-    if (title?.trim() || body?.trim()) await db.outbox.put({ key, kind: 'draft', title, body, important, evaluatorId, createdAt: Date.now() });
+    if (title?.trim() || body?.trim()) await db.outbox.put({ key, kind: 'draft', title, body, important, evaluatorId, at, reconfirm, revision, createdAt: Date.now() });
     else await db.outbox.delete(key);
   });
   return keyed(`talk:${name}`, Promise.resolve(write));
@@ -57,23 +58,46 @@ export function reply(draft: string, inquiryId: string, body: string, ids = newI
   const { messageId, createdAt } = ids;
   return queue(draft, { key: `send:${messageId}`, kind: 'message', inquiryId, messageId, body: body.trim(), createdAt });
 }
-export function announce(draft: string, title: string, body: string, important: boolean, ids = newIds()): Promise<void> {
+export function announce(draft: string, title: string, body: string, important: boolean, ids = newIds(), publishAt: number | null = null): Promise<void> {
   const { id: noticeId, createdAt } = ids;
-  return queue(draft, { key: `send:${noticeId}`, kind: 'notice', noticeId, title: title.trim(), body: body.trim(), important, createdAt });
+  return queue(draft, { key: `send:${noticeId}`, kind: 'notice', noticeId, title: title.trim(), body: body.trim(), important, publishAt, createdAt });
 }
-export async function confirmRead(noticeId: string): Promise<void> {
-  await db.outbox.put({ key: `read:${noticeId}`, kind: 'read', noticeId, createdAt: Date.now() });
+export type Change = { title: string; body: string; important: boolean; publishAt: number | null; reconfirm: boolean; revision: number };
+export function editNotice(draft: string, noticeId: string, change: Change, ids = newIds()): Promise<void> {
+  const { id: editId, createdAt } = ids;
+  return queue(draft, { ...change, key: `send:${editId}`, kind: 'edit', noticeId, editId, title: change.title.trim(), body: change.body.trim(), createdAt });
+}
+/** 지운 공지의 고치던 글과 보내지 않은 수정은 갈 곳이 없으므로 함께 지운다(화면에서 확인받는다) */
+export function removeNotice(noticeId: string): Promise<void> {
+  const write = db.transaction('rw', db.outbox, async () => {
+    await db.outbox.filter((o) => o.kind === 'edit' && o.noticeId === noticeId).delete();
+    await db.outbox.delete(`draft:edit:${noticeId}`);
+    await db.outbox.put({ key: `remove:${noticeId}`, kind: 'remove', noticeId, createdAt: Date.now() });
+  });
+  return keyed(`talk:remove:${noticeId}`, Promise.resolve(write));
+}
+/** 고치던 글을 버린다 */
+export const discardDraft = (name: string) => db.outbox.delete(`draft:${name}`);
+/** 고치던 글이 있는 공지 */
+export const editingNotices = async () => new Set((await db.outbox.where('key').startsWith('draft:edit:').primaryKeys()).map((k) => String(k).slice('draft:edit:'.length)));
+export async function confirmRead(noticeId: string, revision = 1): Promise<void> {
+  await db.outbox.put({ key: `read:${noticeId}`, kind: 'read', noticeId, revision, createdAt: Date.now() });
 }
 
 /** 거절된 글을 글 칸으로 되돌린다. 쓰던 글이 있으면 그 아래에 붙인다. */
 export function takeBack(key: string): Promise<void> {
-  return db.transaction('rw', db.outbox, async () => {
+  return db.transaction('rw', db.outbox, db.meta, async () => {
     const item = await db.outbox.get(key);
     if (!item?.error) return;
-    const name = item.kind === 'message' ? `reply:${item.inquiryId}` : item.kind === 'notice' ? 'notice' : 'new';
+    if (item.kind === 'remove') return db.outbox.delete(key);
+    // 지운 공지의 수정은 새 공지 칸으로 간다
+    const editing = item.kind === 'edit' && item.error !== 'notice_deleted';
+    const name = editing ? `edit:${item.noticeId}` : item.kind === 'message' ? `reply:${item.inquiryId}` : item.kind === 'notice' || item.kind === 'edit' ? 'notice' : 'new';
     const old = await db.outbox.get(`draft:${name}`);
+    // 다시 고칠 때는 지금 받아 둔 판을 바탕으로 한다
+    const current = editing ? (await cached<Notice[]>(NOTICES))?.find((n) => n.id === item.noticeId) : undefined;
     const join = (a?: string, b?: string) => [a, b].filter((x) => x?.trim()).join('\n\n');
-    await db.outbox.put({ key: `draft:${name}`, kind: 'draft', title: old?.title || item.title, body: join(old?.body, item.body), important: item.important, evaluatorId: item.evaluatorId, createdAt: Date.now() });
+    await db.outbox.put({ key: `draft:${name}`, kind: 'draft', title: old?.title || item.title, body: join(old?.body, item.body), important: item.important, evaluatorId: item.evaluatorId, at: item.publishAt ? toKorea(item.publishAt) : '', reconfirm: item.reconfirm, revision: current?.revision ?? item.revision, createdAt: Date.now() });
     // 새 문의에 이어 쓴 답장은 문의가 없어지면 갈 곳이 없으므로 함께 옮긴다
     if (item.kind === 'inquiry') {
       const replies = (await db.outbox.toArray()).filter((o) => o.inquiryId === item.inquiryId && o.key !== key);
@@ -86,6 +110,28 @@ export function takeBack(key: string): Promise<void> {
       }
     }
     await db.outbox.delete(key);
+  });
+}
+
+/** 남이 지운 공지의 고치던 글과 보낼 수정. 공지가 목록에 없어 여기에서 따로 보여준다 */
+export type Orphan = { noticeId: string; item: Outgoing };
+export function orphans(): Promise<Orphan[]> {
+  return db.transaction('r', db.meta, db.outbox, async () => {
+    const list = await cached<Notice[]>(NOTICES);
+    if (!list) return [];
+    const there = new Set(list.map((n) => n.id));
+    return (await db.outbox.toArray())
+      .map((item) => ({ item, noticeId: item.kind === 'edit' ? item.noticeId! : item.key.startsWith('draft:edit:') ? item.key.slice('draft:edit:'.length) : '' }))
+      .filter((o) => o.noticeId && !there.has(o.noticeId));
+  });
+}
+/** 지운 공지의 고치던 글을 새 공지 칸으로 옮긴다. 쓰던 글이 있으면 그 아래에 붙인다. */
+export function moveDraft(noticeId: string): Promise<void> {
+  return db.transaction('rw', db.outbox, async () => {
+    const [from, old] = await Promise.all([db.outbox.get(`draft:edit:${noticeId}`), db.outbox.get('draft:notice')]);
+    if (!from) return;
+    await db.outbox.put({ key: 'draft:notice', kind: 'draft', title: old?.title || from.title, body: [old?.body, from.body].filter((x) => x?.trim()).join('\n\n'), important: from.important, createdAt: Date.now() });
+    await db.outbox.delete(from.key);
   });
 }
 
@@ -106,20 +152,26 @@ async function answered(reply: Reply | undefined): Promise<Reply> {
 const codeOf = (reply: Reply) => (reply.data as { detail?: { code?: string } } | undefined)?.detail?.code ?? String(reply.status);
 
 function call(item: Outgoing): Promise<Reply | undefined> {
-  const { title, body, createdAt, important, evaluatorId } = item;
+  const { title, body, createdAt, important, evaluatorId, publishAt, reconfirm, revision } = item;
   if (item.kind === 'inquiry') return request('PUT', `/inquiries/${item.inquiryId}`, { title, message: { id: item.messageId, body, createdAt }, ...(evaluatorId && { evaluatorId }) });
   if (item.kind === 'message') return request('PUT', `/inquiries/${item.inquiryId}/messages/${item.messageId}`, { body, createdAt });
-  if (item.kind === 'notice') return request('PUT', `/notices/${item.noticeId}`, { title, body, important });
-  return request('PUT', `/notices/${item.noticeId}/read`);
+  if (item.kind === 'notice') return request('PUT', `/notices/${item.noticeId}`, { title, body, important, ...(publishAt != null && { publishAt }) });
+  if (item.kind === 'edit') return request('PUT', `/notices/${item.noticeId}/edits/${item.editId}`, { title, body, important, publishAt, reconfirm, baseRevision: revision });
+  if (item.kind === 'remove') return request('DELETE', `/notices/${item.noticeId}`);
+  return request('PUT', `/notices/${item.noticeId}/read`, revision ? { revision } : undefined);
 }
 
 /** 받았다는 답을 받은 것을 저장해 둔 목록에 넣고 보낼 것에서 뺀다. 한 번에 해서 화면에서 사라지지 않는다. */
 function accept(item: Outgoing, data: unknown): Promise<void> {
   return db.transaction('rw', db.outbox, db.meta, async () => {
-    if (item.kind === 'read') {
+    const change = async (to: (n: Notice) => Notice | undefined) => {
       const list = await cached<Notice[]>(NOTICES);
-      if (list) await db.meta.put({ key: NOTICES, value: list.map((n) => (n.id === item.noticeId ? { ...n, readAt: n.readAt ?? item.createdAt } : n)) });
-    } else if (item.kind === 'notice') {
+      if (list) await db.meta.put({ key: NOTICES, value: list.flatMap((n) => (n.id === item.noticeId ? (to(n) ?? []) : n)) });
+    };
+    if (item.kind === 'read') await change((n) => ({ ...n, readAt: readAt(n, item) }));
+    else if (item.kind === 'remove') await change(() => undefined);
+    else if (item.kind === 'edit') await change((n) => ({ ...n, title: item.title!, body: item.body!, important: !!item.important }));
+    else if (item.kind === 'notice') {
       await upsert(NOTICES, data as Notice);
     } else {
       const thread = data as Thread;
@@ -130,6 +182,8 @@ function accept(item: Outgoing, data: unknown): Promise<void> {
     await db.outbox.delete(item.key);
   });
 }
+/** 다시 확인받기로 한 것은 앞 판의 확인을 세지 않는다 */
+const readAt = (n: Notice, read?: Outgoing) => n.readAt ?? (read && (read.revision ?? 1) >= (n.confirmRevision ?? 1) ? read.createdAt : null);
 async function upsert(key: string, item: { id: string }): Promise<void> {
   const list = (await cached<{ id: string }[]>(key)) ?? [];
   await db.meta.put({ key, value: [item, ...list.filter((x) => x.id !== item.id)] });
@@ -148,13 +202,22 @@ export async function flush(retry = false): Promise<void> {
   for (const item of items) {
     if ((item.error && !retry) || (item.kind === 'message' && unopened.has(item.inquiryId))) continue;
     const reply = await answered(await call(item));
-    if (reply.status >= 200 && reply.status < 300) {
+    const notice = item.kind === 'notice' || item.kind === 'edit' || item.kind === 'remove';
+    // 이미 없는 것의 삭제는 끝난 것이다
+    if ((reply.status >= 200 && reply.status < 300) || (item.kind === 'remove' && reply.status === 404)) {
       await accept(item, reply.data);
       if (item.kind === 'inquiry') unopened.delete(item.inquiryId);
-      // PUT의 답에는 확인한 사람의 수가 없다
-      if (item.kind === 'notice') await fetchNotices().catch(() => {});
+      // 확인한 사람의 수와 순서는 목록으로 받는다
+      if (notice) await fetchNotices().catch(() => {});
+    } else if (item.kind === 'notice' && codeOf(reply) === 'notice_deleted') {
+      // 서버가 받았던 새 공지를 그 뒤에 누가 지웠다
+      await db.outbox.delete(item.key);
     } else if (item.kind === 'read') await db.outbox.delete(item.key);
-    else await db.outbox.update(item.key, { error: codeOf(reply) });
+    else {
+      // 글 칸으로 되돌릴 때 지금의 공지를 바탕으로 하도록 먼저 받아 둔다
+      if (notice) await fetchNotices().catch(() => {});
+      await db.outbox.update(item.key, { error: codeOf(reply) });
+    }
   }
 }
 
@@ -184,11 +247,14 @@ const pending = async (kind: Outgoing['kind']) => (await db.outbox.toArray()).fi
 
 export function notices(): Promise<Notice[]> {
   return db.transaction('r', db.meta, db.outbox, async () => {
-    const [list = [], sending, reads] = await Promise.all([cached<Notice[]>(NOTICES), pending('notice'), pending('read')]);
-    const read = new Map(reads.map((r) => [r.noticeId, r.createdAt]));
+    const [list = [], sending, edits, removes, reads] = await Promise.all([cached<Notice[]>(NOTICES), pending('notice'), pending('edit'), pending('remove'), pending('read')]);
+    const read = new Map(reads.map((r) => [r.noticeId, r]));
+    const changes = new Map([...edits, ...removes].map((o) => [o.noticeId, o]));
+    // 서버가 받았으나 답을 잃은 새 공지는 목록에도 있다. 한 번만 보인다
+    const waiting = new Set(sending.map((o) => o.noticeId));
     return [
-      ...sending.reverse().map((o) => ({ id: o.noticeId!, title: o.title!, body: o.body!, important: !!o.important, createdAt: o.createdAt, readAt: null, queued: o })),
-      ...list.map((n) => ({ ...n, readAt: n.readAt ?? read.get(n.id) ?? null }))
+      ...sending.reverse().map((o) => ({ id: o.noticeId!, title: o.title!, body: o.body!, important: !!o.important, createdAt: o.publishAt ?? o.createdAt, readAt: null, scheduled: !!o.publishAt && o.publishAt > Date.now(), queued: o })),
+      ...list.filter((n) => !waiting.has(n.id)).map((n) => ({ ...n, readAt: readAt(n, read.get(n.id)), pending: changes.get(n.id) }))
     ];
   });
 }
@@ -198,7 +264,8 @@ const summaryOf = (o: Outgoing): Inquiry => ({ id: o.inquiryId!, title: o.title!
 export function inquiries(): Promise<Inquiry[]> {
   return db.transaction('r', db.meta, db.outbox, async () => {
     const [list = [], sending] = await Promise.all([cached<Inquiry[]>(INQUIRIES), pending('inquiry')]);
-    return [...sending.reverse().map(summaryOf), ...list];
+    const waiting = new Set(sending.map((o) => o.inquiryId));
+    return [...sending.reverse().map(summaryOf), ...list.filter((q) => !waiting.has(q.id))];
   });
 }
 
@@ -226,6 +293,9 @@ const messages: Record<string, string> = {
   user_inactive: '받는 사람이 비활성 계정입니다.',
   not_an_evaluator: '받는 사람이 평가자가 아닙니다.',
   unknown_inquiry: '문의를 찾을 수 없습니다.',
+  notice_changed: '다른 사람이 먼저 고쳤습니다. 지금 공지를 확인하고 다시 고쳐 주세요.',
+  notice_deleted: '그사이 삭제된 공지입니다.',
+  notice_published: '이미 발행된 공지라 다시 예약할 수 없습니다.',
   invalid_request: '적은 내용을 서버가 받지 않았습니다. 고쳐서 다시 보내 주세요.'
 };
 export const rejection = (code: string) => messages[code] ?? `서버가 받지 않았습니다. (${code})`;
@@ -242,3 +312,9 @@ export async function fetchEvaluators(): Promise<void> {
   await db.meta.put({ key: EVALUATORS, value: users.filter((u) => u.role === 'evaluator' && u.active).map(({ id, name }) => ({ id, name })) });
 }
 export const readers = (noticeId: string) => get<{ users: { userId: string; name: string; readAt: number | null }[] }>(`/notices/${noticeId}/reads`).then((r) => r.users);
+
+const KOREA = 9 * 3_600_000;
+/** 발행 시각은 휴대폰의 시간대와 상관없이 한국 시간으로 적고 읽는다. datetime-local 칸의 값 ↔ ms */
+export const toKorea = (t: number) => new Date(t + KOREA).toISOString().slice(0, 16);
+export const fromKorea = (value: string) => Date.parse(`${value}:00+09:00`);
+export const koreaTime = (t: number) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });

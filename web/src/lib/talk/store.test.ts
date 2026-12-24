@@ -3,7 +3,7 @@ import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unsent } from '../account/session';
 import { db } from '../storage/db';
-import { announce, ask, confirmRead, flush, getDraft, inquiries, notices, reply, saveDraft, takeBack, thread } from './store';
+import { announce, ask, confirmRead, editNotice, flush, fromKorea, getDraft, inquiries, moveDraft, notices, orphans, removeNotice, reply, saveDraft, takeBack, thread, toKorea } from './store';
 
 type Call = { method: string; url: string; body: any };
 let calls: Call[] = [];
@@ -144,5 +144,69 @@ describe('upgrade', () => {
     expect(await db.evaluations.count()).toBe(1);
     expect(new Uint8Array((await db.files.get('f'))!.data)).toEqual(new Uint8Array([1, 2]));
     expect(await db.outbox.count()).toBe(0);
+  });
+});
+
+describe('notice changes', () => {
+  const notice = { id: 'n', title: '제목', body: '내용', important: true, createdAt: 1, readAt: null, revision: 3, confirmRevision: 3 };
+  const change = { title: '고친 제목', body: '고친 내용', important: true, publishAt: null, reconfirm: false, revision: 3 };
+  const list = () => db.meta.put({ key: 'talk:notices', value: [notice] });
+  const rejected = (code: string) => (call: Call) =>
+    call.method === 'GET' ? { status: 200, data: { notices: code === 'notice_deleted' ? [] : [{ ...notice, revision: 4 }] } } : { status: code === 'notice_deleted' ? 410 : 409, data: { detail: { code } } };
+
+  it('enters and reads publish times as Korea time', () => {
+    expect(toKorea(Date.UTC(2026, 11, 31, 15, 30))).toBe('2027-01-01T00:30');
+    expect(fromKorea('2027-01-01T00:30')).toBe(Date.UTC(2026, 11, 31, 15, 30));
+  });
+
+  it('resends an edit with the same id and gives it back on top of the newer notice', async () => {
+    await list();
+    await editNotice('edit:n', 'n', change);
+    await expect(flush()).rejects.toThrow('offline');
+    answer = rejected('notice_changed');
+    await flush();
+    const sent = calls.filter((c) => c.method === 'PUT');
+    expect(sent[0]).toEqual(sent[1]);
+    expect(sent[0].body.baseRevision).toBe(3);
+    await takeBack((await notices())[0].pending!.key);
+    expect(await getDraft('edit:n')).toMatchObject({ title: '고친 제목', body: '고친 내용', revision: 4 });
+  });
+
+  it('keeps the text of an edit whose notice someone else deleted', async () => {
+    await list();
+    await editNotice('edit:n', 'n', change);
+    answer = rejected('notice_deleted');
+    await flush();
+    expect(await notices()).toEqual([]);
+    const [lost] = await orphans();
+    await takeBack(lost.item.key);
+    expect(await getDraft('notice')).toMatchObject({ title: '고친 제목', body: '고친 내용' });
+
+    await saveDraft('edit:n', { title: '고치던 제목', body: '고치던 내용' });
+    expect(await orphans()).toHaveLength(1);
+    await moveDraft('n');
+    expect(await getDraft('notice')).toMatchObject({ title: '고친 제목', body: '고친 내용\n\n고치던 내용' });
+    expect(await orphans()).toEqual([]);
+  });
+
+  it('counts deleting as done when the server no longer has it, and drops its unsent edit', async () => {
+    await list();
+    await saveDraft('edit:n', { body: '고치던' });
+    await editNotice('edit:x', 'n', change);
+    await removeNotice('n');
+    expect((await notices())[0].pending).toMatchObject({ kind: 'remove' });
+    answer = (call) => (call.method === 'GET' ? { status: 200, data: { notices: [] } } : { status: 404, data: { detail: { code: 'unknown_notice' } } });
+    await flush();
+    expect(calls.map((c) => c.method)).toEqual(['DELETE', 'GET']);
+    expect(await notices()).toEqual([]);
+    expect((await unsent()).texts).toBe(0);
+  });
+
+  it('does not count a confirmation of an earlier version after asking to confirm again', async () => {
+    await list();
+    await confirmRead('n', 2);
+    expect((await notices())[0].readAt).toBeNull();
+    await confirmRead('n', 3);
+    expect((await notices())[0].readAt).not.toBeNull();
   });
 });
