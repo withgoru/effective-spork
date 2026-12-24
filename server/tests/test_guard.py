@@ -11,6 +11,7 @@ from app.models import Base
 def test_refuses_to_start(monkeypatch, env):
     monkeypatch.delenv(DEV_FLAG, raising=False)
     monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.delenv("KTX_SECRET_KEY", raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg:///x")
     for key, value in env.items():
         monkeypatch.setenv(key, value)
@@ -29,3 +30,16 @@ def test_only_local_requests(client):
 def test_migrations_match_models(engine):
     with engine.connect() as c:
         assert compare_metadata(MigrationContext.configure(c), Base.metadata) == []
+
+
+def test_login_mode_settings(monkeypatch):
+    for name in (DEV_FLAG, "K_SERVICE", "KTX_MAIL_OUTBOX"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg:///x")
+    monkeypatch.setenv("KTX_SECRET_KEY", "k" * 32)
+    monkeypatch.setenv("KTX_ALLOWED_HOSTS", "app.example")
+    assert load_settings().client_id is None
+    monkeypatch.setenv("KTX_MAIL_OUTBOX", "/tmp/x")
+    monkeypatch.setenv("K_SERVICE", "api")
+    with pytest.raises(RuntimeError):  # 코드를 파일에 쓰는 것은 배포에서 금지
+        load_settings()

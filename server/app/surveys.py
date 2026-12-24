@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends, Path, Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from .common import current_client, fail, lock, session
+from .common import Principal, current_client, fail, lock, principal, session
 from .models import SurveyVersion
 from .schemas import SurveyDefinition, Version, canonical, storable
 
@@ -15,7 +15,7 @@ VersionPath = Annotated[int, Path(ge=1, le=2**31 - 1)]
 
 
 @router.put(PATH)
-def put_survey(survey_id: SurveyId, version: VersionPath, definition: Annotated[dict[str, Any], Body()], response: Response, s: Session = Depends(session)) -> dict[str, Any]:
+def put_survey(survey_id: SurveyId, version: VersionPath, definition: Annotated[dict[str, Any], Body()], response: Response, s: Session = Depends(session), who: Principal = Depends(principal)) -> dict[str, Any]:
     try:
         parsed = SurveyDefinition.model_validate(storable(definition, 512 * 1024))
     except (ValueError, ValidationError):
@@ -28,6 +28,9 @@ def put_survey(survey_id: SurveyId, version: VersionPath, definition: Annotated[
         if canonical(old.definition) != canonical(definition):
             raise fail(409, "survey_immutable")
         return old.definition
+    # 설문 구성은 관리자·운영자만. 평가자 앱이 이미 있는 정의를 다시 보내는 것은 위에서 200으로 끝난다.
+    if who.role not in ("admin", "operator", "dev") or not who.active:
+        raise fail(403, "forbidden")
     s.add(SurveyVersion(id=survey_id, version=version, definition=definition))
     s.commit()
     response.status_code = 201
