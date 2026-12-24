@@ -24,6 +24,12 @@ export function isDate(value: unknown): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
+/** 적은 글자를 수로. 수가 아니면 undefined */
+export function parseNumber(text: string): number | undefined {
+  const n = /^\s*-?(\d+(\.\d*)?|\.\d+)\s*$/.test(text) ? Number(text) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /** 답하지 않은 것. 비어 있지 않은 값은 필수가 아니어도 모양이 맞아야 한다. */
 export function isEmpty(type: QuestionType, value: unknown): boolean {
   const v = value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
@@ -62,5 +68,6 @@ export function invalidNote(q: Question, value: unknown): string {
     const { other } = choiceOf(value);
     if (other !== null && !other.trim()) return "'기타'를 골랐으면 내용을 적어 주세요";
   }
+  if (q.type === 'number') return '숫자만 적어 주세요';
   return '적은 값이 맞지 않습니다. 다시 골라 주세요';
 }

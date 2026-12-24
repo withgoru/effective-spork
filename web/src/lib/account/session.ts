@@ -3,6 +3,7 @@
  * 휴대폰의 내용을 지우는 때는 둘뿐이다: 본인의 로그아웃, 그리고 401 session_revoked_wipe.
  */
 import Dexie from 'dexie';
+import { clearDrafts, draftCount } from './drafts';
 import { db, ownerId } from '../storage/db';
 import { status } from '../storage/status.svelte';
 import { submitKey, type Submission } from '../sync/submit';
@@ -63,6 +64,7 @@ export async function finishDeletes(): Promise<void> {
 /** 이 계정의 휴대폰 내용을 모두 지운다 */
 export async function deleteContent(userId: string): Promise<void> {
   wiping.add(userId);
+  clearDrafts(userId);
   if (readAccount()?.userId === userId) {
     writeAccount(undefined);
     session.account = undefined; // 입력 화면을 먼저 닫는다
@@ -210,6 +212,7 @@ export async function logOut(): Promise<void> {
   writeAccount(undefined);
   session.deleting = true;
   session.account = undefined;
+  clearDrafts(userId);
   await finishDeletes();
   // 여기서는 잠금을 기다리지 않는다. 이 창의 전송이 긴 사진을 보내는 중일 수 있고, 로그인 화면은 아직 없다.
   await tellLogout();
@@ -219,9 +222,9 @@ export async function logOut(): Promise<void> {
 
 /**
  * 지우면 되돌릴 수 없는 것: 서버에 없는 내용. queued는 '제출 대기', other는 그 밖에 보내지 않은 것이 있는 평가 수.
- * texts는 보내지 않은 공지·문의·답장 글의 수. unsaved는 휴대폰에도 저장하지 못한 입력.
+ * texts는 보내지 않은 공지·문의·답장 글의 수. drafts는 이 탭에서 저장하지 않은 설문 수. unsaved는 휴대폰에도 저장하지 못한 입력.
  */
-export async function unsent(): Promise<{ queued: number; other: number; texts: number; unsaved: boolean }> {
+export async function unsent(): Promise<{ queued: number; other: number; texts: number; drafts: number; unsaved: boolean }> {
   const unsaved = status.pending > 0 || !!status.error;
   return db.transaction('r', [db.evaluations, db.answers, db.photos, db.meta, db.outbox], async () => {
     const [evaluations, answers, photos, entries] = await Promise.all([db.evaluations.toArray(), db.answers.toArray(), db.photos.toArray(), db.meta.where('key').startsWith('sync:').toArray()]);
@@ -237,6 +240,6 @@ export async function unsent(): Promise<{ queued: number; other: number; texts: 
         photos.some((p) => p.evaluationId === id && meta.get(`sync:photo:${p.id}`) !== (p.deleted ? 'deleted' : 'sent'))
       ) other++;
     }
-    return { queued, other, texts: await unsentTexts(), unsaved };
+    return { queued, other, texts: await unsentTexts(), drafts: draftCount(ownerId), unsaved };
   });
 }

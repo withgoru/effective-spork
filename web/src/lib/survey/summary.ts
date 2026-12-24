@@ -27,6 +27,7 @@ function ticketRows(t: Ticket | undefined): Row[] {
 
 function answerText(q: Question, value: unknown): string {
   if (isChoice(q.type)) return choiceText(q, value) || EMPTY;
+  if (q.type === 'number' && typeof value === 'string') return written(value);
   if (q.type === 'number' || q.type === 'scale') return typeof value === 'number' ? String(value) : EMPTY;
   if (q.type !== 'rating') return written(value);
   const r = value as Rating | undefined;

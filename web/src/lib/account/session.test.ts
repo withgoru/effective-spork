@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
-import { wipeOrder } from './session';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { draftCount, draftKey, pruneDrafts } from './drafts';
+import { deleteContent, wipeOrder } from './session';
 
 const detail = { code: 'session_revoked_wipe', userId: 'u', sessionId: 's' };
 
@@ -17,5 +18,37 @@ describe('wipeOrder', () => {
       [401, { detail: { code: detail.code, userId: '', sessionId: 's' } }],
       [401, undefined], [401, 'session_revoked_wipe']
     ] as const) expect(wipeOrder(status, data)).toBeUndefined();
+  });
+});
+
+describe('저장하지 않은 설문 편집본', () => {
+  const storage = () => {
+    const map = new Map<string, string>();
+    return {
+      get length() { return map.size; },
+      key: (i: number) => [...map.keys()][i] ?? null,
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+      removeItem: (k: string) => void map.delete(k)
+    };
+  };
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', storage());
+    vi.stubGlobal('sessionStorage', storage());
+    for (const [user, survey] of [['u', '1'], ['u', '2'], ['other', '1']]) sessionStorage.setItem(draftKey(user, survey!), '{}');
+    sessionStorage.setItem('effective-spork-notice', 'remote');
+  });
+
+  it('원격 로그아웃은 지시받은 계정의 것만 지운다', async () => {
+    await deleteContent('u');
+    expect([draftCount('u'), draftCount('other')]).toEqual([0, 1]);
+    expect(sessionStorage.getItem('effective-spork-notice')).toBe('remote');
+  });
+
+  it('계정이 바뀌거나 없어지면 남은 것을 지운다', () => {
+    pruneDrafts('u');
+    expect([draftCount('u'), draftCount('other')]).toEqual([2, 0]);
+    pruneDrafts(undefined);
+    expect(draftCount('u')).toBe(0);
   });
 });

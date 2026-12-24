@@ -61,6 +61,8 @@ test('편집하고 배포해 지정한 설문을 평가자가 쓰고 제출한�
 
   // 지정하기 전의 평가자는 앱에 담긴 설문을 쓴다
   const [context, evaluator] = await phone();
+  /** 쓰기가 끝났다는 머리글. '저장 중…'일 때 새로고침하면 마지막 입력이 남지 않을 수 있다 */
+  const stored = () => evaluator.locator('header').getByText(/저장됨|서버에 보관됨/).first().waitFor();
   await signIn(evaluator, person);
   await evaluator.getByText(`${person.name} · 평가자`).waitFor();
   await home(evaluator).click();
@@ -188,7 +190,21 @@ test('편집하고 배포해 지정한 설문을 평가자가 쓰고 제출한�
     await evaluator.getByRole('group', { name, exact: true }).first().getByRole('button', { name: '보통', exact: true }).click();
   }
   await evaluator.getByRole('textbox', { name: '호차' }).fill('3호차');
-  await evaluator.getByRole('spinbutton', { name: '승객 수' }).fill('42');
+  // 숫자 칸에 읽을 수 없는 글자를 이어 쳐도 적은 것이 남고 잘못 적은 것으로 알린다
+  const number = evaluator.getByRole('textbox', { name: '승객 수' });
+  await number.fill('42');
+  await number.press('End');
+  await number.press('-');
+  await evaluator.getByText('숫자만 적어 주세요.').waitFor();
+  await stored();
+  await evaluator.reload();
+  await stage(evaluator, '열차 안에서');
+  assert.equal(await number.inputValue(), '42-');
+  await stage(evaluator, '마무리');
+  await evaluator.getByRole('button', { name: '검수하기' }).click();
+  await evaluator.getByRole('button', { name: /승객 수.*숫자만 적어 주세요/ }).click();
+  await number.fill('42');
+  await evaluator.getByText('숫자만 적어 주세요.').waitFor({ state: 'hidden' });
   await evaluator.getByRole('textbox', { name: '확인한 날' }).fill('2026-01-02');
   await evaluator.getByRole('textbox', { name: '확인한 시각' }).fill('09:30');
   await evaluator.getByRole('group', { name: '혼잡도' }).first().getByRole('radio', { name: '기타' }).check();
@@ -207,10 +223,11 @@ test('편집하고 배포해 지정한 설문을 평가자가 쓰고 제출한�
   await fits(evaluator, '평가 화면');
 
   // 새로고침해도 답이 그대로다
+  await stored();
   await evaluator.reload();
   await evaluator.getByRole('navigation', { name: '평가 단계' }).waitFor();
   await stage(evaluator, '열차 안에서');
-  assert.equal(await evaluator.getByRole('spinbutton', { name: '승객 수' }).inputValue(), '42');
+  assert.equal(await number.inputValue(), '42');
   assert.equal(await evaluator.getByRole('textbox', { name: '혼잡도 기타 내용' }).inputValue(), '서서 감');
   assert.equal(await evaluator.getByRole('combobox', { name: '좌석' }).locator('option:checked').textContent(), '둘');
 
@@ -254,5 +271,18 @@ test('편집하고 배포해 지정한 설문을 평가자가 쓰고 제출한�
   await operator.goto(`${APP}#surveys`);
   await operator.getByRole('heading', { name: `${title} 사본` }).waitFor();
   await shot(operator, 'surveys-list');
+
+  // 저장하지 않은 수정은 로그아웃할 때 알리고 지운다
+  const drafts = () => operator.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('survey-draft:')).length);
+  await operator.getByRole('link', { name: named('편집', `${title} 사본`) }).click();
+  await operator.getByLabel('설문 설명 (선택)').fill('저장하지 않은 수정');
+  await until(async () => assert.equal(await drafts(), 1));
+  await operator.getByRole('button', { name: '로그아웃', exact: true }).click();
+  const confirm = dialog(operator, '로그아웃할까요?');
+  await confirm.getByText('저장하지 않은 설문 수정이 1건 있습니다.').waitFor();
+  await shot(operator, 'editor-logout-confirm');
+  await confirm.getByRole('button', { name: '삭제하고 로그아웃' }).click();
+  await operator.getByRole('button', { name: '운영자에게 받은 코드가 있어요' }).waitFor();
+  assert.equal(await drafts(), 0);
   assert.deepEqual(errors, []);
 });

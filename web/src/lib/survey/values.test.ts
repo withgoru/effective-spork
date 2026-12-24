@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Question, Survey } from './schema';
 import { missingItems } from './stages';
+import { parseNumber } from './values';
 
 // server/API.md '제출 때의 답 검사'와 같아야 한다
 const q = (type: Question['type'], required: boolean, more: Partial<Question> = {}): Question => ({ id: 'a', type, label: 'a', required, ...more });
@@ -9,6 +10,13 @@ const problem = (question: Question, value: unknown) => {
   return missingItems(survey, { 'end:a': value }, [])[0]?.problem;
 };
 const options = { options: [{ id: 'x', label: 'X' }, { id: 'y', label: 'Y' }] };
+
+describe('parseNumber', () => {
+  it('수로 읽을 수 없는 글자는 버리지 않고 알려 준다', () => {
+    expect(['12', ' -1.5 ', '12.', '.5'].map(parseNumber)).toEqual([12, -1.5, 12, 0.5]);
+    for (const text of ['12-', '-', '1,000', '1e3', '0x10', '9'.repeat(400)]) expect(parseNumber(text)).toBeUndefined();
+  });
+});
 
 describe('제출 때의 답 검사', () => {
   it('빈 답은 필수일 때만 빠진 것', () => {

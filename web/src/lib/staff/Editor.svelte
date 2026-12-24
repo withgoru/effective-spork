@@ -6,6 +6,8 @@
   import arrowRight from 'iconoir/icons/regular/arrow-right.svg?raw';
   import handleIcon from 'iconoir/icons/regular/more-horiz.svg?raw';
   import plusIcon from 'iconoir/icons/regular/plus.svg?raw';
+  import { draftKey } from '../account/drafts';
+  import { ownerId } from '../storage/db';
   import { canonical } from '../survey/canonical';
   import type { Question, QuestionType, Stage } from '../survey/schema';
   import { Button } from '../ui/button';
@@ -50,7 +52,7 @@
     alightedAtTerminus: '종착역에서 내렸을 때만 보입니다.', intermediate: '종착역 전에 내렸을 때만 보입니다.'
   };
   const at = $derived(draft?.stages.findIndex((s) => s.id === previewStage) ?? 0);
-  const key = $derived(`survey-draft:${id}`);
+  const key = $derived(draftKey(ownerId, id));
 
   function show(next: SurveyDetail, keep?: { rev: number; draft: Draft }) {
     detail = next;
