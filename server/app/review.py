@@ -20,7 +20,7 @@ from .common import Principal, audit, fail, lock, operator, session, staff, uuid
 from .models import Cohort, CohortMember, Deletion, Evaluation, Review, Submission, SurveyVersion, User
 from .schemas import Strict
 from .submissions import millis
-from .validation import invisible
+from .validation import answerable, choice, invisible
 
 router = APIRouter(prefix="/api/review")
 
@@ -281,6 +281,11 @@ def cell_value(question: dict, value: object, photos: int) -> object:
             return f"점검불가 (사유: {value.get('reason', '')})"
         score = value.get("score")
         return SCALE[int(score) - 1] if score in (1, 2, 3, 4, 5) else None
+    if question["type"] in ("single", "multi", "dropdown"):
+        chosen = choice(question, value)
+        return None if chosen is None else ", ".join(chosen)
+    if question["type"] in ("number", "scale") and type(value) in (int, float) and abs(value) < 10**15:
+        return value
     return value if value is None or isinstance(value, str) else str(value)
 
 
@@ -295,7 +300,7 @@ def question_columns(s: Session, rows: list[Row], include_crew: bool) -> tuple[l
         answers, cells = row.answers(), {}
         for stage in definition["stages"]:
             stage_id = f"{stage['id']}-1" if stage.get("repeatable") else stage["id"]
-            for q in stage["questions"]:
+            for q in answerable(stage["questions"]):
                 if q["type"] == "ticket" or (sensitive(q) and not include_crew):
                     continue
                 column = (stage_id, q["id"], f"{stage['name']} - {q['label']}")
@@ -321,7 +326,7 @@ def export(f: Filters = Depends(), include_crew: Annotated[bool, Query(alias="in
     sheet = book.active
     sheet.title = "평가"
     sheet.append([safe_cell(v) for v in (
-        "평가 ID", "평가자", "기수", "상태", "불인정 사유 구분", "불인정 사유", "최초 도착(KST)", "최근 도착(KST)",
+        "평가 ID", "평가자", "기수", "설문 버전", "상태", "불인정 사유 구분", "불인정 사유", "최초 도착(KST)", "최근 도착(KST)",
         *(label for _, label in TICKET_COLUMNS), *(c[2] for c in columns))])
     for row, cells in zip(rows, values):
         e, ticket = row.evaluation, row.ticket()
@@ -329,7 +334,7 @@ def export(f: Filters = Depends(), include_crew: Annotated[bool, Query(alias="in
         if e.review_status == "rejected":
             review = s.scalar(select(Review).where(Review.evaluation_id == e.id).order_by(Review.id.desc()).limit(1))
         sheet.append([safe_cell(v) for v in (
-            str(e.id), names.get(e.owner_id), cohorts.get(e.cohort_id), STATUS_LABELS[row.status],
+            str(e.id), names.get(e.owner_id), cohorts.get(e.cohort_id), f"{e.survey_id} v{e.survey_version}", STATUS_LABELS[row.status],
             review and REASON_LABELS[review.reason_code], review and review.reason,
             kst(e.first_submitted_at), kst(e.latest_submitted_at),
             *(ticket.get(key) if isinstance(ticket.get(key), str) else None for key, _ in TICKET_COLUMNS),

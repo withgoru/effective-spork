@@ -30,6 +30,18 @@ class SurveyVersion(Base):
     received_at: Mapped[datetime] = received()
 
 
+class Survey(Base):
+    """편집기로 만드는 설문의 임시 저장본. 배포본은 survey_versions에 있고 id가 같다."""
+
+    __tablename__ = "surveys"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    draft: Mapped[dict]  # id·version이 없는 정의
+    rev: Mapped[int]  # draft를 고칠 때마다 오른다
+    published_rev: Mapped[int | None]  # 마지막으로 배포한 rev
+    created_at: Mapped[datetime] = received()
+    updated_at: Mapped[datetime] = received()
+
+
 class Evaluation(Base):
     __tablename__ = "evaluations"
     __table_args__ = (ForeignKeyConstraint(["survey_id", "survey_version"], ["survey_versions.id", "survey_versions.version"]),)
@@ -180,9 +192,13 @@ class LoginFailure(Base):
 
 class Cohort(Base):
     __tablename__ = "cohorts"
+    __table_args__ = (ForeignKeyConstraint(["survey_id", "survey_version"], ["survey_versions.id", "survey_versions.version"]),)
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str]
     status: Mapped[str]  # preparing | running | ended
+    # 새 평가에 쓰는 배포본. 둘 다 있거나 둘 다 없다
+    survey_id: Mapped[str | None]
+    survey_version: Mapped[int | None]
     ended_at: Mapped[datetime | None]
     forced: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = received()
