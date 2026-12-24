@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .models import Audit, Deletion, Evaluation, LoginSession, User
+from .models import Audit, Cohort, CohortMember, Deletion, Evaluation, LoginSession, User
 from .security import token_hash
 
 # 마지막 사용 후, 그리고 로그인 후의 최대 수명. 관리자·운영자는 짧게 둔다.
@@ -120,6 +120,26 @@ def lock(s: Session, key: str) -> None:
 def check_not_deleted(s: Session, kind: str, id: UUID) -> None:
     if s.get(Deletion, (id, kind)):
         raise fail(410, f"{kind}_deleted")
+
+
+def check_not_reviewed(evaluation: Evaluation) -> None:
+    """확정·불인정 뒤에는 내용을 바꾸지 못한다. 이미 받은 것의 재전송은 이 검사 전에 답한다."""
+    if evaluation.review_status:
+        raise fail(409, "evaluation_reviewed")
+
+
+def link_cohort(s: Session, evaluation: Evaluation, who: str) -> None:
+    """평가자가 속한 운영 중 기수가 하나뿐이면 연결한다. 아니면 비워 두고 관리자가 정한다."""
+    if evaluation.cohort_id:
+        return
+    try:
+        user_id = UUID(who)
+    except ValueError:  # 개발 모드
+        return
+    running = list(s.scalars(select(Cohort.id).join(CohortMember).where(
+        CohortMember.user_id == user_id, Cohort.status == "running").limit(2)))
+    if len(running) == 1:
+        evaluation.cohort_id = running[0]
 
 
 def live_evaluation(s: Session, id: UUID, client: str) -> Evaluation:

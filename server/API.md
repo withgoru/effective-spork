@@ -113,7 +113,7 @@
 - 답마다 이 기기의 `localRev` 쓰기가 받은 `serverRev`가 **지금 서버의 값**이어야 합니다. 아니면 `409 revision_mismatch`이고 `detail.answers`에 해당 `{stageId, questionId}`가 옵니다. 서버에 없거나 지운 사진이 있으면 `409 missing_photo`. 거절되면 아무것도 남지 않습니다.
 - `201`이면 바뀌지 않는 제출본을 새로 남깁니다. 같은 ID와 같은 본문의 재전송은 그 뒤에 답이 바뀌었어도 `200`, 본문이 다르면 `409 submission_mismatch`. **재전송에는 처음 본문을 그대로 보내세요.**
 - 응답: `{"id", "receivedAt", "firstReceivedAt", "latestReceivedAt"}`(서버 도착 시각, ms). `submittedAt`(기기 시각)은 참고용입니다. 2xx를 받기 전에는 '제출 완료'가 아닙니다.
-- 필수 문항이 채워졌는지는 아직 서버에서 검사하지 않습니다.
+- 새 제출은 필수 항목을 서버에서도 검사합니다(앱의 `missingItems`와 같은 규칙: 보이는 단계의 필수 문항, 승차권의 모든 칸, 필수 사진, 점검불가의 사유. 공백·폭 없는 문자만 있으면 빈 것). 빠지면 `422 missing_required`와 `detail.items: [{stageId, questionId, problem: "empty"|"reason"}]`. 아무것도 남지 않습니다.
 - 제출본에 든 사진의 파일은 사진을 지워도 남습니다.
 
 `GET /api/evaluations/{id}/submissions` — `{"firstReceivedAt", "latestReceivedAt", "submissions": [{"id", "receivedAt", "submittedAt", "answers": [{stageId, questionId, value, serverRev}], "photos": […]}]}`
@@ -126,7 +126,7 @@
 |---|---|---|
 | 404 | `unknown_evaluation` | 평가를 먼저 `PUT` |
 | 410 | `evaluation_deleted`, `photo_deleted` | 그만 보냄. **미전송 내용은 휴대폰에서 지우지 말고 이용자에게 알림** |
-| 409 / 422 | `survey_immutable`, `survey_mismatch`, `local_rev_reused`, `photo_mismatch`, `too_many_photos`, `unknown_survey`, `revision_mismatch`, `missing_photo`, `submission_mismatch`, `invalid_request` 등 | 같은 요청의 재시도로 해결되지 않음. 내용은 휴대폰에 보존. 답 묶음은 나눠서 다시 보냄 |
+| 409 / 422 | `survey_immutable`, `survey_mismatch`, `local_rev_reused`, `photo_mismatch`, `too_many_photos`, `unknown_survey`, `revision_mismatch`, `missing_photo`, `submission_mismatch`, `invalid_request`, `missing_required`, `evaluation_reviewed` 등 | 같은 요청의 재시도로 해결되지 않음. 내용은 휴대폰에 보존. 답 묶음은 나눠서 다시 보냄 |
 | 413 / 415 | `too_large`, `unsupported_type` | 위와 같음 |
 | 5xx, 연결 실패 | | 나중에 같은 요청 |
 
@@ -202,9 +202,33 @@
 | `GET /api/cohorts/{id}/unresolved` | 관리자·운영자 | `{"members": [{userId, name, hasDraft, submitted, lastSeenAt}]}`. 초안은 존재만 알립니다 |
 | `POST /api/cohorts/{id}/end` `{"force": false}` | 관리자·운영자, `force`는 운영자 | 미해결이 있으면 `409 unresolved_evaluations`(`members`). 종료하면 다른 진행 중(준비·운영) 기수가 없는 평가자를 비활성화합니다. `409 cohort_not_running` |
 
-- 확정·불인정이 아직 없어, 기수를 만든 뒤 도착한 구성원의 삭제하지 않은 평가는 모두 미해결입니다(평가와 기수의 연결도 아직 없습니다).
+- 평가를 처음 받을 때(그때 없었으면 제출할 때) 평가자의 **운영 중 기수가 하나뿐이면** 그 기수에 연결합니다. 없거나 여럿이면 비워 두고 관리자가 정합니다(아래 확정·불인정).
+- 미해결: 그 기수에 연결된 구성원의 평가 중 삭제하지 않았고 확정·불인정하지 않은 것. 기수가 비어 있는 평가는 기수를 만든 뒤 도착했으면 걸치는 모든 기수에서 셉니다.
 - 비활성화된 평가자는 새로 로그인할 수 없지만, 기존 세션으로 **14일 동안** 자기 평가를 보낼 수 있습니다. 그 뒤에는 `401 account_inactive`.
+
+## 확정·불인정 (관리자·운영자)
+
+개발 모드에는 없습니다. **한 번이라도 제출한** 삭제하지 않은 평가만 보이며(그 밖에는 `404 unknown_evaluation`), 내용은 지금 답이 아니라 제출본에서 읽습니다.
+
+| 요청 | 권한 | 내용 |
+|---|---|---|
+| `GET /api/review/evaluations` | 관리자·운영자 | `{"evaluations": [{id, ownerId, ownerName, cohortId, status, submissionId, firstReceivedAt, latestReceivedAt, inspectedAt, inspector, from, to, route, trainType, trainNumber}]}`. 필터(모두 선택): `cohortId`, `ownerId`, `route`, `from`·`to`(탑승일 `YYYY-MM-DD`, 양끝 포함), `status`(`submitted`·`confirmed`·`rejected`) |
+| `GET /api/review/evaluations/{id}` | 관리자·운영자 | 위 항목 + `surveyId`, `surveyVersion`, `submissions`, `history: [{action, submissionId, reasonCode, reason, actor, at}]` |
+| `GET /api/review/evaluations/{id}/photos/{photoId}/content` | 관리자·운영자 | 제출본에 든 사진 |
+| `POST …/{id}/confirm` `{"submissionId"}` | 관리자·운영자 | |
+| `POST …/{id}/reject` `{"submissionId", "reasonCode", "reason"}` | 관리자·운영자 | `reasonCode`: `no_receipt`·`late`·`duplicate_ticket`·`missing_items`·`other`. `reason`은 필수(공백만이면 `422`, 2000자 이하) |
+| `POST …/{id}/undo` `{"submissionId", "reason"}` | **운영자** | 확정·불인정 해제. 사유 필수 |
+| `PUT …/{id}/cohort` `{"cohortId"}` | 관리자·운영자, 이미 정한 것을 옮기면 운영자 | 평가자가 구성원인 끝나지 않은 기수. `422 not_a_member`, `409 cohort_ended`, `404 unknown_cohort` |
+
+- `submissionId`는 판정하는 제출본입니다. 그사이 새 제출본이 왔으면 `409 submission_outdated`. 이미 다른 판정이 있으면 `409 already_reviewed`. 해제할 판정이 없으면 `409 not_reviewed`. 같은 요청의 재전송은 `200`입니다. 응답은 위 상세와 같습니다.
+- 판정·해제·기수 지정은 감사 기록에 남습니다.
+- **판정한 평가는 바꿀 수 없습니다.** 새 답·사진, 사진 삭제, 새 제출, 평가 삭제는 `409 evaluation_reviewed`입니다. 이미 받은 것의 재전송은 전과 같이 성공합니다. 평가 `PUT`은 `200`이지만 바꾸지 않습니다. 휴대폰 내용은 지우지 마세요.
+- 평가자의 `GET /api/evaluations/{id}`에는 `review: null | {status, submissionId, reasonCode, reason, at}`가 있습니다.
+
+## 내보내기 (관리자·운영자)
+
+`GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
 
 ## 아직 없음
 
-메일 발송, 확정·불인정과 해제(해제는 운영자만), 관리자의 평가 열람, 내보내기, 기한 표시, 기수 종료 후 도착분 보류.
+메일 발송, 기한 표시, 보충 정보와 대화, 기수 종료 후 도착분 보류.

@@ -7,12 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .common import current_client, fail, live_evaluation, lock, session
+from .common import check_not_reviewed, current_client, fail, link_cohort, live_evaluation, lock, session
 from .evaluations import photo_out
 from .models import Answer, AnswerWrite, Deletion, Photo, Submission, SurveyVersion
 from .schemas import (
     SnapshotAnswer, SubmissionIn, SubmissionList, SubmissionOut, SubmissionSnapshot, canonical,
 )
+from .validation import missing_items
 
 router = APIRouter(prefix="/api/evaluations/{evaluation_id}/submissions")
 
@@ -21,8 +22,8 @@ def millis(t: datetime) -> int:
     return int(t.timestamp() * 1000)
 
 
-def visible_stages(definition: dict, ticket: object) -> set[str]:
-    """제출에 들어가는 단계의 stageId. web의 visibleStages(survey, ticket)와 같다."""
+def visible_stages(definition: dict, ticket: object) -> dict[str, dict]:
+    """제출에 들어가는 단계의 stageId → 정의. web의 visibleStages(survey, ticket)와 같다."""
     ticket = ticket if isinstance(ticket, dict) else {}
     shown = {
         "boardedAtOrigin": ticket.get("boardedAtOrigin") is True,
@@ -30,7 +31,7 @@ def visible_stages(definition: dict, ticket: object) -> set[str]:
         # 종착역에서 내렸으면 version 2의 stop-1 답이 남아 있어도 뺀다
         "intermediate": ticket.get("alightedAtTerminus") is False,
     }
-    return {f"{stage['id']}-1" if stage.get("repeatable") else stage["id"]
+    return {f"{stage['id']}-1" if stage.get("repeatable") else stage["id"]: stage
             for stage in definition["stages"] if shown.get(stage.get("when"), True)}
 
 
@@ -47,6 +48,7 @@ def put_submission(evaluation_id: UUID, submission_id: UUID, body: SubmissionIn,
         if submission.evaluation_id != evaluation_id or canonical(submission.request) != canonical(request):
             raise fail(409, "submission_mismatch")
     else:
+        check_not_reviewed(e)
         claimed = {(a.stageId, a.questionId): a for a in body.answers}
         if len(claimed) != len(body.answers) or len(set(body.photos)) != len(body.photos):
             raise fail(422, "duplicate_item")
@@ -69,6 +71,11 @@ def put_submission(evaluation_id: UUID, submission_id: UUID, body: SubmissionIn,
 
         ticket = answers.get(("ticket", "ticket"))
         visible = visible_stages(s.get(SurveyVersion, (e.survey_id, e.survey_version)).definition, ticket and ticket.value)
+        missing = missing_items(list(visible.items()), {slot: a.value for slot, a in answers.items()},
+                                {(p.stage_id, p.question_id) for p in photos})
+        if missing:
+            raise HTTPException(422, {"code": "missing_required", "items": missing})
+        link_cohort(s, e, client)
         submission = Submission(
             id=submission_id, evaluation_id=evaluation_id, device_id=body.deviceId, device_submitted_at=body.submittedAt, request=request,
             answers=[{"stageId": a.stage_id, "questionId": a.question_id, "value": a.value, "serverRev": a.server_rev}

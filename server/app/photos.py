@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .common import check_not_deleted, current_client, fail, live_evaluation, lock, session
+from .common import check_not_deleted, check_not_reviewed, current_client, fail, live_evaluation, lock, session
 from .evaluations import photo_out
 from .models import Deletion, Photo, Submission
 from .schemas import Millis, PhotoOut
@@ -55,7 +55,7 @@ def put_photo(
     digest = hashlib.sha256(data).hexdigest()
 
     lock(s, f"evaluation:{evaluation_id}")
-    live_evaluation(s, evaluation_id, client)
+    evaluation = live_evaluation(s, evaluation_id, client)
     lock(s, f"photo:{photo_id}")
     check_not_deleted(s, "photo", photo_id)
     photo = s.get(Photo, photo_id)
@@ -63,6 +63,7 @@ def put_photo(
         if (photo.evaluation_id, photo.sha256, photo.stage_id, photo.question_id) != (evaluation_id, digest, stage_id, question_id):
             raise fail(409, "photo_mismatch")
     else:
+        check_not_reviewed(evaluation)
         count = s.scalar(select(func.count()).select_from(Photo).where(
             Photo.evaluation_id == evaluation_id, Photo.id.not_in(select(Deletion.id).where(Deletion.kind == "photo"))))
         if count >= MAX_PHOTOS:
@@ -91,13 +92,14 @@ def get_photo(evaluation_id: UUID, photo_id: UUID, request: Request, s: Session 
 @router.delete("/{photo_id}", status_code=204)
 def delete_photo(evaluation_id: UUID, photo_id: UUID, request: Request, s: Session = Depends(session), client: str = Depends(current_client)) -> None:
     lock(s, f"evaluation:{evaluation_id}")
-    live_evaluation(s, evaluation_id, client)
+    evaluation = live_evaluation(s, evaluation_id, client)
     lock(s, f"photo:{photo_id}")
     photo = s.get(Photo, photo_id)
     deletion = s.get(Deletion, (photo_id, "photo"))
     if (photo and photo.evaluation_id != evaluation_id) or (deletion and deletion.evaluation_id != evaluation_id):
         raise fail(404, "unknown_photo")
     if not deletion:
+        check_not_reviewed(evaluation)
         s.add(Deletion(id=photo_id, kind="photo", owner_id=client, evaluation_id=evaluation_id))
         s.commit()
     # 기록이 남은 뒤에 파일을 지운다. 실패하면 재전송 때 다시 지운다.

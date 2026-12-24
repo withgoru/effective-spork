@@ -84,7 +84,8 @@ def test_hidden_stages_are_left_out(client):
     evaluation = f"/api/evaluations/{uuid4()}"
     assert client.put(evaluation, json={"surveyId": "v2", "surveyVersion": 1, "createdAt": 1, "updatedAt": 1}).status_code == 201
     slots = [("before", "q"), ("stop-1", "q"), ("after", "q"), ("ticket", "ticket")]
-    values = ["b", "s", "a", {"boardedAtOrigin": False, "alightedAtTerminus": True}]
+    values = ["b", "s", "a", {"inspectedAt": "2026-12-01T09:00", "inspector": "갑", "from": "서울", "to": "부산", "route": "경부선", "trainType": "KTX",
+                             "trainNumber": "1", "boardedAtOrigin": False, "alightedAtTerminus": True}]
     items = [{**answer(v, question=q), "stageId": s} for (s, q), v in zip(slots, values)]
     assert client.put(f"{evaluation}/answers", json={"deviceId": A, "answers": items}).status_code == 200
     assert submit(client, evaluation, *[claim(q, stage=s) for s, q in slots]).status_code == 201

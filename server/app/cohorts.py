@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from .common import Principal, audit, fail, now, operator, principal, session, staff
@@ -48,15 +48,18 @@ def members(s: Session, id: UUID) -> list[User]:
 
 
 def unresolved(s: Session, cohort: Cohort, users: list[User]) -> list[dict]:
-    """확정·불인정이 생기기 전이라, 기수를 만든 뒤 도착한 구성원의 삭제하지 않은 평가는 모두 미해결이다.
+    """이 기수의 평가 중 삭제하지 않았고 확정·불인정하지 않은 것.
 
+    기수를 정하지 못한 평가는 기수를 만든 뒤 도착했으면 센다(경고를 놓치지 않는 쪽).
     제출 전 초안은 존재만 알리고 건수·내용은 주지 않는다.
     """
     deleted = select(Deletion.id).where(Deletion.kind == "evaluation")
+    ours = or_(Evaluation.cohort_id == cohort.id,
+               and_(Evaluation.cohort_id.is_(None), Evaluation.received_at >= cohort.created_at))
     result = []
     for user in users:
         submitted = list(s.scalars(select(Evaluation.latest_submitted_at).where(
-            Evaluation.owner_id == str(user.id), Evaluation.received_at >= cohort.created_at, Evaluation.id.not_in(deleted))))
+            Evaluation.owner_id == str(user.id), ours, Evaluation.review_status.is_(None), Evaluation.id.not_in(deleted))))
         if not submitted:
             continue
         seen = s.scalar(select(func.max(LoginSession.last_used_at)).where(LoginSession.user_id == user.id))

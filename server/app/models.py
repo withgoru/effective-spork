@@ -46,6 +46,10 @@ class Evaluation(Base):
     # 제출본이 처음·마지막으로 서버에 도착한 시각. 기한 판정은 뒤 단계에서 이 값으로 한다.
     first_submitted_at: Mapped[datetime | None]
     latest_submitted_at: Mapped[datetime | None]
+    cohort_id: Mapped[UUID | None] = mapped_column(ForeignKey("cohorts.id"), index=True)  # 정하지 못하면 비움
+    # 확정(confirmed)·불인정(rejected). 판정한 제출본을 함께 적는다. 이력은 reviews에 있다.
+    review_status: Mapped[str | None]
+    reviewed_submission_id: Mapped[UUID | None]
 
 
 class Submission(Base):
@@ -187,6 +191,20 @@ class CohortMember(Base):
     __tablename__ = "cohort_members"
     cohort_id: Mapped[UUID] = mapped_column(ForeignKey("cohorts.id"), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+
+
+class Review(Base):
+    """확정·불인정·해제 이력(추가만 한다)."""
+
+    __tablename__ = "reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evaluation_id: Mapped[UUID] = mapped_column(ForeignKey("evaluations.id"), index=True)
+    submission_id: Mapped[UUID] = mapped_column(ForeignKey("submissions.id"))
+    action: Mapped[str]  # confirmed | rejected | undone
+    reason_code: Mapped[str | None]
+    reason: Mapped[str | None]
+    actor: Mapped[str]
+    at: Mapped[datetime] = received()
 
 
 class Audit(Base):

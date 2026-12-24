@@ -167,12 +167,21 @@ class Conflict(BaseModel):
     displaced: Displaced
 
 
+class ReviewOut(BaseModel):
+    status: Literal["confirmed", "rejected"]
+    submissionId: UUID
+    reasonCode: str | None
+    reason: str | None
+    at: int
+
+
 class EvaluationFull(BaseModel):
     evaluation: EvaluationOut
     answers: list[AnswerOut]
     photos: list[PhotoOut]
     deletedPhotoIds: list[UUID]
     conflicts: list[Conflict]
+    review: ReviewOut | None
 
 
 class EvaluationList(BaseModel):
