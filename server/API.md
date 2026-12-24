@@ -1,8 +1,12 @@
 # 동기화·제출 API 계약 (0.1)
 
-**개발 전용: 인증 없음.** 모든 요청은 하나의 고정된 소유자(`INSECURE-DEV-CLIENT`)로 처리하고, 응답에 `X-Insecure-Dev-Auth: 1`이 붙습니다. 4단계에서 로그인이 들어오면 `401`이 추가됩니다. 클라이언트는 아직 토큰이나 쿠키를 보내지 않습니다.
+서버에는 두 가지 모드가 있습니다.
 
-- 경로는 `/api`로 시작합니다. 서버는 `Host`가 `localhost`/`127.0.0.1`이고 loopback에서 온 요청만 받습니다. CORS 헤더는 없으므로 같은 출처(개발 서버의 `/api` 프록시)로 부르세요.
+- **로그인 모드**(기본): 아래 [로그인과 세션](#로그인과-세션)의 쿠키가 필요합니다. 평가·답·사진·제출은 **로그인한 사람의 것만** 보이고 저장됩니다.
+- **개발 모드**(`KTX_INSECURE_DEV_AUTH=1`, 시험용): 인증 없이 모든 요청을 하나의 소유자(`INSECURE-DEV-CLIENT`)로 처리하고 응답에 `X-Insecure-Dev-Auth: 1`이 붙습니다. `Host`가 `localhost`/`127.0.0.1`인 loopback 요청만 받습니다. 로그인·계정·기수 API는 없습니다(`404`). 배포 환경에서는 시작하지 않습니다.
+
+- 경로는 `/api`로 시작합니다. CORS 헤더는 없으므로 같은 출처(개발 서버의 `/api` 프록시)로 부르세요.
+- 로그인 모드에서 `GET`이 아닌 **모든 요청**(로그인, 사진 업로드 포함)에는 `X-KTX-Request: 1` 헤더가 필요합니다. 없거나 `Sec-Fetch-Site`가 다른 사이트면 `403 csrf_check_failed`. `fetch`는 `credentials: 'same-origin'`(기본값)이면 됩니다.
 - 이름은 `web/src/lib/storage/db.ts`와 같습니다. 시각(`createdAt`, `updatedAt`, `addedAt`)은 기기의 epoch ms 정수입니다.
 - ID: 평가·사진·기기는 UUID(`crypto.randomUUID()`). 설문·단계·문항 ID는 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`.
 - 알 수 없는 필드는 `422`입니다(설문 정의 제외).
@@ -14,7 +18,7 @@
 
 ## 설문 정의
 
-`PUT /api/surveys/{id}/versions/{version}` — 본문은 `schema.ts`의 `Survey`. `201` 새로 저장, `200` 같은 내용. 내용이 다르면 `409 survey_immutable`(버전을 올려야 합니다). 최대 512KB.
+`PUT /api/surveys/{id}/versions/{version}` — 로그인 모드에서 **새 정의는 관리자·운영자만** 저장합니다(평가자는 `403 forbidden`). 이미 있는 것과 같은 정의를 다시 보내면 누구나 `200`이므로 앱의 전송 순서는 그대로입니다. 평가자가 쓰기 전에 관리자가 먼저 등록해야 합니다. 본문은 `schema.ts`의 `Survey`. `201` 새로 저장, `200` 같은 내용. 내용이 다르면 `409 survey_immutable`(버전을 올려야 합니다). 최대 512KB.
 `GET` 같은 경로 — 정의 또는 `404 unknown_survey`.
 
 ## 평가
@@ -126,6 +130,81 @@
 | 413 / 415 | `too_large`, `unsupported_type` | 위와 같음 |
 | 5xx, 연결 실패 | | 나중에 같은 요청 |
 
+## 로그인과 세션
+
+직접 가입은 없습니다. 운영자 계정은 서버의 명령(`app.cli`)으로만 지정합니다.
+
+`POST /api/login/code` `{"email"}` — 항상 `202 {}`. 등록 여부를 알려주지 않습니다. 이메일당 60초에 한 번·시간당 5번, IP당 시간당 30번을 넘으면 `429 too_many_requests`(등록 여부와 무관). 코드는 6자리, 10분, 1회용이고 새 코드를 만들면 이전 메일 코드는 못 씁니다. 메일 발송기는 아직 없습니다.
+
+`POST /api/login`
+
+```json
+{"email": "…", "code": "123456", "deviceId": "uuid", "totp": "123456", "wipedSessionIds": []}
+```
+
+- `code`는 메일 코드 또는 운영자 발급 코드(같은 입력창). `deviceId`는 답 전송의 것과 같습니다. `totp`는 관리자·운영자만, `wipedSessionIds`는 삭제 지시를 따른 뒤에만 보냅니다.
+- `200`: `{"userId", "email", "name", "role": "evaluator|admin|operator", "active", "sessionId", "expiresAt"}`와 세션 쿠키(`__Host-ktx_session`; HttpOnly, Secure, SameSite=Strict). 토큰은 본문에 없고 앱이 읽거나 저장하지 않습니다.
+- `401 invalid_code`(틀림·만료·사용함·5번 초과·미등록을 구분하지 않음), `429 too_many_attempts`(이메일당 하루 20번, IP당 시간당 50번 실패).
+- 관리자·운영자: 코드가 맞으면 `401 totp_required`(같은 코드에 `totp`를 더해 다시 보냄), `401 invalid_totp`, `403 totp_not_enrolled`(서버에서 `app.cli totp` 필요).
+- **다른 `userId`의 휴대폰 내용을 새 로그인으로 보내지 마세요.** 만료 후 다른 사람이 로그인하면 `userId`가 다릅니다.
+
+`GET /api/session` — 로그인 응답과 같은 본문. 앱을 열거나 다시 연결할 때 먼저 부르세요.
+`POST /api/session/logout` — `204`. 이 기기의 세션을 끝냅니다. 만료된 세션도 됩니다. 휴대폰 내용 삭제(§3 확인창)는 앱이 합니다.
+
+수명: 평가자는 마지막 사용 후 90일. 관리자·운영자는 마지막 사용 후 12시간, 로그인 후 최대 7일.
+
+### 삭제 지시와 그 밖의 401
+
+**휴대폰 내용을 지우는 조건은 하나입니다: 상태 `401`이고 `detail.code`가 `session_revoked_wipe`.** 어떤 API에서든 올 수 있습니다.
+
+```json
+{"detail": {"code": "session_revoked_wipe", "userId": "uuid", "sessionId": "uuid"}}
+```
+
+| code (401) | 뜻 | 휴대폰 |
+|---|---|---|
+| `session_revoked_wipe` | 운영자의 원격 로그아웃 | `userId`의 내용을 보내지 않은 것까지 삭제 |
+| `session_expired` | 기간 만료 | **지우지 않음.** 다시 로그인 |
+| `session_invalid` | 로그아웃·대체·역할 변경·모르는 토큰 | **지우지 않음.** 다시 로그인 |
+| `login_required` | 쿠키 없음 | **지우지 않음** |
+| `account_inactive` | 비활성 계정(유예 지남) | **지우지 않음** |
+
+그 밖의 상태·코드, 5xx, 연결 실패, 본문을 읽을 수 없는 응답에서도 **절대 지우지 않습니다.**
+
+- 원격 로그아웃한 세션의 요청은 **전부 거절되고 아무것도 저장되지 않습니다**(답·사진·삭제·제출). 휴대폰에만 있던 내용은 삭제와 함께 사라집니다. 로그아웃 처리가 끝난 뒤에는 처리 중이던 요청도 저장되지 않습니다. 그 전에 서버가 받은 것은 남습니다.
+- 지운 뒤 `POST /api/session/wiped` `{"sessionId"}` — `204`. 알리기 전까지 같은 응답이 계속 옵니다(응답을 잃어도 다시 지시됨). 다시 지워도 안전해야 합니다. `409 not_revoked`.
+- 쿠키를 잃었거나 알리지 못한 기기는 `POST /api/login`이 코드 확인 뒤 `session_revoked_wipe`를 줍니다(코드는 소모되지 않음). 지운 뒤 `wipedSessionIds`에 `sessionId`를 넣어 같은 코드로 다시 보냅니다. 여러 건이면 누적합니다.
+- 오프라인인 휴대폰에는 연결될 때까지 내용이 남습니다.
+
+## 계정 (관리자·운영자)
+
+| 요청 | 권한 | 내용 |
+|---|---|---|
+| `GET /api/users` | 관리자·운영자 | `{"users": [{id, name, email, role, active}]}` |
+| `POST /api/users` `{"users": [{name, email, role?}]}` | 운영자 | 1~200명, `role`은 `evaluator`(기본)·`admin`. 전부 등록(`201`)하거나 하나도 안 함. `409 email_taken`(`emails`), `422 duplicate_item`. 확인 화면은 앱에서 만듭니다 |
+| `PATCH /api/users/{id}` `{name?, role?, active?}` | 운영자 | 역할을 바꾸면 그 계정은 다시 로그인(삭제 지시 아님). 운영자 계정은 `403 operator_is_server_managed` |
+| `POST /api/users/{id}/login-code` | 운영자 | `201 {"code", "expiresAt"}`. 1회용, 10분. 운영자 계정 대상은 `403`, 비활성은 `409 user_inactive` |
+| `GET /api/users/{id}/sessions` | 운영자 | `{"sessions": [{id, deviceId, userAgent, state, createdAt, lastUsedAt}]}`. `state`: `active`·`expired`·`wipe_pending`·`wiped`. 직접 로그아웃한 세션은 없음 |
+| `POST /api/users/{id}/sessions/{sessionId}/revoke` | 운영자 | 원격 로그아웃(삭제 지시). 되돌릴 수 없음. 만료된 세션에도 됨. 그 계정의 안 쓴 접속 코드도 무효. `404 unknown_session`, `409 session_already_ended` |
+
+## 기수
+
+상태 `preparing` → `running` → `ended`. 응답의 기수는 `{id, name, status, forced, endedAt}`.
+
+| 요청 | 권한 | 내용 |
+|---|---|---|
+| `GET /api/cohorts` | 로그인 | 관리자·운영자는 전체, 평가자는 자기 기수 |
+| `POST /api/cohorts` `{"name"}` | 관리자·운영자 | `201` |
+| `GET /api/cohorts/{id}` | 관리자·운영자 | 기수와 `members: [{id, name, email, active}]` |
+| `POST /api/cohorts/{id}/members` `{"userIds"}` | 관리자·운영자 | `204`. 활성 평가자만(`422 not_an_evaluator`, `409 user_inactive`) |
+| `DELETE /api/cohorts/{id}/members/{userId}` | 관리자·운영자 | `204`. 미해결 건이 있는 사람은 운영자만 |
+| `POST /api/cohorts/{id}/start` | 관리자·운영자 | |
+| `GET /api/cohorts/{id}/unresolved` | 관리자·운영자 | `{"members": [{userId, name, hasDraft, submitted, lastSeenAt}]}`. 초안은 존재만 알립니다 |
+| `POST /api/cohorts/{id}/end` `{"force": false}` | 관리자·운영자, `force`는 운영자 | 미해결이 있으면 `409 unresolved_evaluations`(`members`). 종료하면 다른 진행 중(준비·운영) 기수가 없는 평가자를 비활성화합니다. `409 cohort_not_running` |
+
+- 확정·불인정이 아직 없어, 기수를 만든 뒤 도착한 구성원의 삭제하지 않은 평가는 모두 미해결입니다(평가와 기수의 연결도 아직 없습니다).
+- 비활성화된 평가자는 새로 로그인할 수 없지만, 기존 세션으로 **14일 동안** 자기 평가를 보낼 수 있습니다. 그 뒤에는 `401 account_inactive`.
+
 ## 아직 없음
 
-로그인, 기수, 확정·불인정, 기한 표시, 기수 종료 후 보류.
+메일 발송, 확정·불인정과 해제(해제는 운영자만), 관리자의 평가 열람, 내보내기, 기한 표시, 기수 종료 후 도착분 보류.

@@ -1,9 +1,8 @@
 # 서버 (FastAPI + PostgreSQL)
 
-> **로그인이 없습니다. 배포하지 마세요. 가짜 데이터만 넣으세요.**
-> `KTX_INSECURE_DEV_AUTH=1`이 없으면 시작하지 않고, Cloud Run에서는 있어도 시작하지 않습니다.
-> 이 컴퓨터(loopback)에서 온 요청만 받습니다. 프록시나 터널 뒤에 두면 이 제한이 무력해지니 그렇게 하지 마세요.
-> 로그인은 4단계에서 만듭니다.
+> **아직 배포하지 마세요. 가짜 데이터만 넣으세요.** 메일 발송기가 없고 배포 설정을 확인하지 않았습니다.
+> `KTX_INSECURE_DEV_AUTH=1`은 로그인 없는 시험용 모드입니다. 이 컴퓨터(loopback)의 요청만 받고 Cloud Run에서는 시작하지 않습니다.
+> 프록시나 터널 뒤에 두면 loopback 제한이 무력해지니 그렇게 하지 마세요.
 
 API 계약은 [API.md](API.md)에 있습니다.
 
@@ -21,6 +20,28 @@ KTX_INSECURE_DEV_AUTH=1 uv run uvicorn app.main:create_app --factory
 파일은 `FILES_DIR`(기본 `.data/files`)에 저장합니다.
 
 앱에서 보내 보려면 `web/`에서 `KTX_SYNC=1 npm run dev`를 실행합니다(`/api`를 `http://127.0.0.1:8000`으로 넘깁니다. 다른 주소는 `KTX_API_URL`). `KTX_SYNC` 없이 만든 앱(공개 배포)에는 전송 기능이 없습니다. 함께 시험: `DATABASE_URL=… npm run test:sync`.
+
+## 로그인 모드
+
+`KTX_INSECURE_DEV_AUTH` 없이 실행합니다.
+
+| 환경 변수 | 내용 |
+|---|---|
+| `KTX_SECRET_KEY` | 필수, 32자 이상 난수. 바꾸면 접속 코드와 TOTP 등록이 모두 무효 |
+| `KTX_ALLOWED_HOSTS` | 필수, 쉼표로 구분 |
+| `KTX_MAIL_OUTBOX` | 개발용. 메일 대신 이 폴더에 코드를 파일로 씀(Cloud Run 금지). 없으면 메일을 보내지 않음 |
+| `KTX_STAFF_TOTP` | `off`면 관리자·운영자의 추가 인증(TOTP)을 끔 |
+| `KTX_SESSION_COOKIE` | 쿠키 이름(기본 `__Host-ktx_session`) |
+
+첫 운영자와 추가 인증은 서버에서만 만듭니다(`DATABASE_URL`, `KTX_SECRET_KEY` 필요).
+
+```sh
+uv run python -m app.cli create-operator you@example.com --name 이름   # TOTP 주소를 한 번 출력
+uv run python -m app.cli totp admin@example.com                        # 관리자 TOTP (재)등록
+uv run python -m app.cli login-code you@example.com                    # 메일 없이 로그인할 1회용 코드
+```
+
+IP별 제한은 접속한 주소를 씁니다. 프록시(Cloud Run) 뒤에서는 `uvicorn --proxy-headers --forwarded-allow-ips`를 맞게 설정해야 합니다.
 
 ## 시험
 
