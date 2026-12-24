@@ -98,6 +98,13 @@
   button, summary, label:has(input) { cursor: pointer; }
 }
 
+/* 아주 큰 글자에서는 이름과 버튼 옆의 칸이 좁아, 전송 상태가 여러 줄이 된다. 상태에 한 줄을 다 준다.
+   더 좁은 화면(22rem 이하)은 이름이 이미 한 줄을 쓰므로 그대로 둔다. */
+@media (22rem < width < 28rem) {
+  :root[data-text="xlarge"] .header-status { grid-column: 1 / -1; }
+  :root[data-text="xlarge"] .header-actions { grid-row: 1; }
+}
+
 /* 포커스 표시는 outline 사용(accessibility 지침). */
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
 

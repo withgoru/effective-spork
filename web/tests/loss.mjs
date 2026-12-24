@@ -693,6 +693,16 @@ test('선택 전 슬라이더의 첫 방향키는 보통, 그다음은 한 단�
   assert.equal(await slider.getAttribute('aria-valuetext'), '우수');
 }));
 
+test("사진을 고르면 저장한 뒤 초점이 '저장한 사진 N장'으로 간다", () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '마무리');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '사진 고르기' }).press('Enter');
+  await (await chooser).setFiles(photo(1));
+  await page.locator('[id$="-count"]:focus', { hasText: '저장한 사진 1장' }).waitFor();
+}));
+
 test('검수: 저장에 실패한 필수 답은 저장하지 못함으로 표시한다', () => inContext(async (context) => {
   const page = await openApp(context);
   await start(page);

@@ -8,7 +8,7 @@
 		variants: {
 			variant: {
 				// forced-colors: 글자 뒤에 Canvas 판이 깔려, 파란 바탕에 Canvas 글자면 보이지 않는다
-				default: "bg-primary text-primary-foreground hover:bg-primary/80 forced-colors:border-[ButtonText] forced-colors:bg-[ButtonFace] forced-colors:text-[ButtonText] forced-colors:hover:bg-[ButtonFace] forced-colors:disabled:text-[GrayText] forced-colors:disabled:opacity-100",
+				default: "bg-primary text-primary-foreground hover:bg-[color-mix(in_oklab,var(--brand),var(--ink)_15%)] forced-colors:border-[ButtonText] forced-colors:bg-[ButtonFace] forced-colors:text-[ButtonText] forced-colors:hover:bg-[ButtonFace] forced-colors:disabled:text-[GrayText] forced-colors:disabled:opacity-100",
 				outline: "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
 				// 목록의 한 줄: 상자 없이 아래 구분선만
 				row: "w-full justify-between rounded-none border-0 border-b border-[var(--silver)] text-left hover:bg-muted/50",
