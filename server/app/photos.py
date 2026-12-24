@@ -18,12 +18,14 @@ SLUG = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
 
 router = APIRouter(prefix="/api/evaluations/{evaluation_id}/photos")
 
+HEIF_BRANDS = (b"heic", b"heix", b"hevc", b"heim", b"mif1", b"msf1")
+
 SIGNATURES = {
     "image/jpeg": lambda d: d.startswith(b"\xff\xd8\xff"),
     "image/png": lambda d: d.startswith(b"\x89PNG\r\n\x1a\n"),
     "image/webp": lambda d: d[:4] == b"RIFF" and d[8:12] == b"WEBP",
-    "image/heic": lambda d: d[4:8] == b"ftyp" and d[8:12] in (b"heic", b"heix", b"mif1", b"msf1"),
-    "image/heif": lambda d: d[4:8] == b"ftyp" and d[8:12] in (b"heic", b"heix", b"mif1", b"msf1"),
+    "image/heic": lambda d: d[4:8] == b"ftyp" and d[8:12] in HEIF_BRANDS,
+    "image/heif": lambda d: d[4:8] == b"ftyp" and d[8:12] in HEIF_BRANDS,
 }
 
 
