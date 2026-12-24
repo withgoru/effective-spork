@@ -172,6 +172,7 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await shot(admin, 'admin-cohort-unresolved');
   await blocked.getByRole('button', { name: '닫기' }).click();
   await admin.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await dialog(admin, '로그아웃할까요?').getByRole('button', { name: '로그아웃', exact: true }).click();
   await admin.getByRole('heading', { name: '로그인' }).waitFor();
   await adminContext.close();
 
@@ -207,6 +208,28 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await evaluator.getByRole('heading', { name: '로그인' }).waitFor();
   await until(async () => assert.ok(!(await stores(evaluator)).some((n) => n.startsWith('ktx'))));
   await phoneContext.close();
+
+  // 비활성화는 확인받고(취소가 기본) 다시 활성화는 바로 한다. 운영자 계정에는 버튼이 없다.
+  const active = () => sql(`select active from users where email = '${person.email}'`);
+  const off = operator.getByRole('button', { name: named('비활성화', person.name) });
+  const on = operator.getByRole('button', { name: named('활성화', person.name) });
+  await off.click();
+  const ask = dialog(operator, `${person.name} 계정을 비활성화할까요?`);
+  await ask.getByText('휴대폰의 내용은 지워지지 않으며').waitFor();
+  assert.equal(await operator.evaluate(() => document.activeElement.textContent.trim()), '취소');
+  await shot(operator, 'operator-deactivate-confirm');
+  await operator.keyboard.press('Enter');
+  await ask.waitFor({ state: 'hidden' });
+  assert.equal(active(), 't');
+  await off.click();
+  await ask.getByRole('button', { name: '비활성화', exact: true }).click();
+  await on.waitFor();
+  await row(operator, person.email).getByRole('cell', { name: '비활성', exact: true }).waitFor();
+  assert.equal(active(), 'f');
+  await on.click();
+  await off.waitFor();
+  assert.equal(active(), 't');
+  assert.equal(await row(operator, '가짜운영자').getByRole('button', { name: /활성화/ }).count(), 0);
 
   // 운영자만 강제 보관한다
   await go(operator, '기수');

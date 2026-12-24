@@ -64,7 +64,6 @@
   }
   async function askLogout() {
     warn = unsent();
-    if (!warn.pending && !warn.other) return logout();
     await tick();
     logoutDialog.showModal();
   }
@@ -105,9 +104,14 @@
   <h1 id="logout-title">로그아웃할까요?</h1>
   {#if warn.pending}<p><strong>제출 대기 {warn.pending}건</strong>은 아직 서버에 없습니다. 삭제하면 제출되지 않습니다.</p>{/if}
   {#if warn.other}<p>작성 중이거나 보내지 않은 내용이 있습니다.</p>{/if}
-  <p>로그아웃하면 <strong>이 휴대폰에서 삭제되며 되돌릴 수 없습니다.</strong></p>
+  {#if warn.pending || warn.other}
+    <p>로그아웃하면 <strong>이 휴대폰에서 삭제되며 되돌릴 수 없습니다.</strong></p>
+  {:else}
+    <p>로그아웃하면 이 휴대폰의 내용은 지워집니다. 서버에 있는 것은 다음에 로그인하면 다시 보입니다.</p>
+    <p>다시 로그인하려면 새 접속 코드가 필요합니다.</p>
+  {/if}
   <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => { if (e.submitter?.value === 'ok') logout(); }}>
     <Button type="submit" value="cancel" size="lg" autofocus>취소</Button>
-    <Button type="submit" value="ok" size="lg" variant="destructive">삭제하고 로그아웃</Button>
+    <Button type="submit" value="ok" size="lg" variant={warn.pending || warn.other ? 'destructive' : 'outline'}>{warn.pending || warn.other ? '삭제하고 로그아웃' : '로그아웃'}</Button>
   </form>
 </dialog>

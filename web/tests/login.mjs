@@ -73,10 +73,19 @@ test('메일 코드 로그인, 만료는 지우지 않고, 사용자를 바꿔�
   await newEvaluation(page, 'B의 의견');
   await onServer(page, ['B의 의견']);
   assert.deepEqual(await phoneAnswers(page, a.db), ['보내지 않은 A의 의견']);
-  // B는 보내지 않은 것이 없어 바로 로그아웃하고, B의 것만 지워진다
+  // B는 보내지 않은 것이 없어도 확인을 받고, B의 것만 지워진다
   await resume(page);
   await page.getByText('서버에 보관됨').first().waitFor();
   await logoutButton(page).click();
+  await dialog(page).getByText('새 접속 코드가 필요합니다').waitFor();
+  assert.equal(await dialog(page).getByText('되돌릴 수 없습니다').count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), '취소');
+  await shot(page, '07-logout-calm');
+  await page.keyboard.press('Enter');
+  await dialog(page).waitFor({ state: 'hidden' });
+  assert.ok((await stores(page)).includes(b.db));
+  await logoutButton(page).click();
+  await dialog(page).getByRole('button', { name: '로그아웃', exact: true }).click();
   await page.getByText('로그아웃했습니다. 이 휴대폰의 내용은 삭제했습니다.').waitFor();
   assert.deepEqual((await stores(page)).filter((n) => n.startsWith('ktx')), [a.db]);
 
