@@ -2,6 +2,7 @@
 
 import json
 import re
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -14,9 +15,18 @@ Millis = Annotated[int, Field(ge=0, lt=10**14, strict=True)]
 Version = Annotated[int, Field(ge=1, le=2**31 - 1, strict=True)]
 
 
+def _number(text: str) -> int | float:
+    d = Decimal(text)
+    return int(d) if d == d.to_integral_value() else float(text)
+
+
 def canonical(value: Any) -> str:
-    """JSON 값 비교용. Python의 ==는 true와 1을 같다고 하므로 쓰지 않는다."""
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    """JSON 값 비교용. Python의 ==는 true와 1을 같다고 하므로 쓰지 않는다.
+
+    정수인 수는 표기와 무관하게 같게 만든다. JSONB는 1e+21로 보낸 값을 1000000000000000000000으로 돌려준다.
+    """
+    text = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    return json.dumps(json.loads(text, parse_float=_number), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def storable(value: Any, limit: int = MAX_VALUE_BYTES) -> Any:
