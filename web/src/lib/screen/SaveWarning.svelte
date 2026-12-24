@@ -3,7 +3,7 @@
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
-  import { stageFor, stageOf, type Survey } from '../survey/schema';
+  import { findQuestion, stageFor, type Survey } from '../survey/schema';
   import { getSurvey, listPhotos, type Evaluation } from '../storage/db';
   import { status } from '../storage/status.svelte';
   import { discard, parseKey, retry } from './writes';
@@ -34,9 +34,8 @@
     const target = parseKey(key);
     if (target.kind === 'other') return target.name;
     const definition = definitions.get(target.evaluationId);
-    const stage = definition && stageOf(definition, target.stageId);
-    const question = stage?.questions.find((q) => q.id === target.questionId);
-    const label = stage && question ? `${stage.name} · ${question.label}` : target.questionId;
+    const found = definition && findQuestion(definition, target.stageId, target.questionId);
+    const label = found ? `${found.stage.name} · ${found.question.label}` : target.questionId;
     const started = drafts.find((d) => d.id === target.evaluationId)?.createdAt;
     return `${label}${target.fileName ? ` – 사진 ${target.fileName}` : ''}${started ? ` (${when(started)}에 시작한 평가)` : ''}`;
   }

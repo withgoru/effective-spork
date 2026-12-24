@@ -3,7 +3,7 @@
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
-  import { stageOf, slot, type Survey } from '../survey/schema';
+  import { findQuestion, slot, type Survey } from '../survey/schema';
   import { summarize } from '../survey/summary';
   import { when } from '../screen/time';
   import { run, startSync } from './scheduler';
@@ -45,9 +45,8 @@
 
   function label(item: { evaluationId: string; stageId?: string; questionId?: string }, photo = false): string {
     const found = names.get(item.evaluationId);
-    const stage = found?.survey && item.stageId ? stageOf(found.survey, item.stageId) : undefined;
-    const question = stage?.questions.find((q) => q.id === item.questionId);
-    const what = question ? `${stage!.name} · ${question.label}${photo ? ' 사진' : ''}` : photo ? '사진' : item.questionId;
+    const at = found?.survey && item.stageId && item.questionId ? findQuestion(found.survey, item.stageId, item.questionId) : undefined;
+    const what = at ? `${at.stage.name} · ${at.question.label}${photo ? ' 사진' : ''}` : photo ? '사진' : item.questionId;
     const started = found ? `${when(found.evaluation.createdAt)}에 시작한 평가` : '평가';
     return what ? `${what} (${started})` : started;
   }
@@ -55,9 +54,9 @@
   /** 다른 값을 화면의 검수 요약과 같은 말로 */
   function shown(item: { evaluationId: string; stageId: string; questionId: string }, value: unknown): string {
     const survey = names.get(item.evaluationId)?.survey;
-    const stage = survey && stageOf(survey, item.stageId);
-    const question = stage?.questions.find((q) => q.id === item.questionId);
-    if (!stage || !question) return JSON.stringify(value);
+    const found = survey && findQuestion(survey, item.stageId, item.questionId);
+    if (!found) return JSON.stringify(value);
+    const { stage, question } = found;
     const only = { ...survey!, stages: [{ ...stage, id: item.stageId, when: undefined, repeatable: false, questions: [question] }] };
     return summarize(only, { [slot(item.stageId, item.questionId)]: value }, [])[0].rows.map((r) => (question.type === 'ticket' ? `${r.label} ${r.text}` : r.text)).join(', ');
   }
@@ -70,7 +69,8 @@
     too_large: '크기가 너무 커서 보낼 수 없습니다.',
     unsupported_type: '보낼 수 없는 사진 형식입니다.',
     too_many_photos: '이 평가의 사진이 너무 많아 보낼 수 없습니다.',
-    missing_required: '빠진 필수 항목이 있어 서버가 받지 않았습니다.',
+    missing_required: '빠졌거나 잘못 적은 항목이 있어 서버가 받지 않았습니다.',
+    definition_too_large: '설문이 너무 커서 서버가 받지 않았습니다. 관리자에게 알려 주세요.',
     evaluation_reviewed: '확정·불인정이 끝난 평가라 고친 내용은 서버에 반영되지 않습니다.',
     account_inactive_new_content: '계정이 비활성화된 뒤에 쓴 내용이라 받지 않았습니다. 운영자가 계정을 다시 활성화하면 「지금 보내기」로 보낼 수 있습니다.'
   };

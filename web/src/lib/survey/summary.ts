@@ -1,7 +1,8 @@
 /** 검수 화면의 답 요약. 저장 방식과 화면을 모르는 순수 함수다. */
-import { scale, slot, stageFor, type Question, type Rating, type Survey } from './schema';
+import { answerable, scale, slot, stageFor, type Question, type Rating, type Survey } from './schema';
 import { visibleStages } from './stages';
 import type { Ticket } from './ticket';
+import { choiceText, isChoice } from './values';
 
 export type Row = { label: string; text: string };
 export type StageSummary = { id: string; name: string; rows: (Row & { key: string })[] };
@@ -24,8 +25,10 @@ function ticketRows(t: Ticket | undefined): Row[] {
   ];
 }
 
-function answerText(type: Question['type'], value: unknown): string {
-  if (type !== 'rating') return written(value);
+function answerText(q: Question, value: unknown): string {
+  if (isChoice(q.type)) return choiceText(q, value) || EMPTY;
+  if (q.type === 'number' || q.type === 'scale') return typeof value === 'number' ? String(value) : EMPTY;
+  if (q.type !== 'rating') return written(value);
   const r = value as Rating | undefined;
   if (r?.notApplicable) return r.reason.trim() ? `점검불가 (이유: ${r.reason.trim()})` : '점검불가';
   return r?.score == null ? EMPTY : (scale[r.score - 1] ?? EMPTY);
@@ -37,10 +40,10 @@ export function summarize(survey: Survey, answers: Record<string, unknown>, phot
   return visibleStages(survey, ticket, answers).map((stage) => ({
     id: stage.id,
     name: stage.name,
-    rows: stage.questions.flatMap((q) => {
+    rows: answerable(stage.questions).flatMap((q) => {
       const key = slot(stage.id, q.id);
       if (q.type === 'ticket') return ticketRows(answers[key] as Ticket | undefined).map((row) => ({ ...row, key: `${key}:${row.label}` }));
-      if (q.type !== 'photo') return [{ key, label: q.label, text: answerText(q.type, answers[key]) }];
+      if (q.type !== 'photo') return [{ key, label: q.label, text: answerText(q, answers[key]) }];
       const count = photos.filter((p) => p.questionId === q.id && stageFor(survey, q.id, p.stageId) === stage.id).length;
       return [{ key, label: q.label, text: count ? `사진 ${count}장` : '사진 없음' }];
     })

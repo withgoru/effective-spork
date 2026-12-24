@@ -32,6 +32,7 @@
   const missing = $derived(missingItems(survey, answers, photos));
   // 입력했지만 저장하지 못한 것은 안 적은 것과 구분한다
   const lost = $derived(missing.filter((m) => failed.has(slot(m.stageId, m.questionId))).length);
+  const wrong = $derived(missing.filter((m) => m.problem === 'invalid' && !failed.has(slot(m.stageId, m.questionId))).length);
   const stages = $derived(missing.length ? [] : summarize(survey, answers, photos));
 
   const uid = $props.id();
@@ -56,7 +57,8 @@
 
   {#if missing.length}
     {#if lost}<p class="with-icon m-0 font-bold text-destructive"><Icon svg={warningIcon} />저장하지 못한 필수 항목 {lost}개 · 위의 저장 경고에서 다시 저장해 주세요.</p>{/if}
-    {#if missing.length > lost}<p class="with-icon m-0 font-bold"><Icon svg={warningIcon} />빠진 필수 항목 {missing.length - lost}개</p>{/if}
+    {#if missing.length > lost + wrong}<p class="with-icon m-0 font-bold"><Icon svg={warningIcon} />빠진 필수 항목 {missing.length - lost - wrong}개</p>{/if}
+    {#if wrong}<p class="with-icon m-0 font-bold"><Icon svg={warningIcon} />잘못 적은 항목 {wrong}개</p>{/if}
     <p class="m-0 text-muted-foreground">항목을 누르면 그 자리로 갑니다.</p>
     <ul class="m-0 flex list-none flex-col border-t border-[var(--silver)] p-0" role="list">
       {#each missing as item (slot(item.stageId, item.questionId))}
@@ -66,7 +68,8 @@
               <span class="text-sm font-normal text-muted-foreground">{item.stageName}</span>
               <span>{item.label}</span>
               {#if failed.has(slot(item.stageId, item.questionId))}<span class="with-icon text-sm font-bold text-destructive"><Icon svg={warningIcon} />저장하지 못함</span>
-              {:else if item.problem === 'reason'}<span class="text-sm font-normal">점검하지 못한 이유를 적어 주세요</span>{/if}
+              {:else if item.problem === 'reason'}<span class="text-sm font-normal">점검하지 못한 이유를 적어 주세요</span>
+              {:else if item.note}<span class="text-sm font-normal">{item.note}</span>{/if}
             </span>
             <Icon svg={chevron} />
           </Button>

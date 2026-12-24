@@ -3,10 +3,13 @@ import { request, unauthorized } from '../account/session';
 import { session } from '../account/state.svelte';
 import type { Role } from '../account/store';
 import type { Survey } from '../survey/schema';
+import type { Draft } from './draft';
 
 export type User = { id: string; name: string; email: string; role: Role; active: boolean };
 export type CohortStatus = 'preparing' | 'running' | 'ended';
-export type Cohort = { id: string; name: string; status: CohortStatus; forced: boolean; endedAt: number | null };
+export type Cohort = { id: string; name: string; status: CohortStatus; forced: boolean; endedAt: number | null; survey?: { surveyId: string; version: number } | null };
+export type SurveySummary = { id: string; title: string; rev: number; publishedRev: number | null; latestVersion: number | null; updatedAt: number };
+export type SurveyDetail = SurveySummary & { draft: Draft; versions: { version: number; publishedAt: number }[] };
 export type Member = { id: string; name: string; email: string; active: boolean };
 export type Unresolved = { userId: string; name: string; hasDraft: boolean; submitted: number; lastSeenAt: number | null };
 export type Session = { id: string; deviceId: string; userAgent: string | null; state: 'active' | 'expired' | 'wipe_pending' | 'wiped'; createdAt: number; lastUsedAt: number };
@@ -48,7 +51,10 @@ const messages: Record<string, string> = {
   already_reviewed: '다른 사람이 이미 판정했습니다. 새로 읽은 내용을 확인해 주세요.',
   not_reviewed: '해제할 판정이 없습니다.',
   unknown_evaluation: '평가를 찾을 수 없습니다. 지워졌을 수 있습니다.',
-  session_already_ended: '이미 끝난 세션입니다.'
+  session_already_ended: '이미 끝난 세션입니다.',
+  unknown_survey: '설문을 찾을 수 없습니다.',
+  invalid_definition: '설문의 형식이 맞지 않아 저장하지 못했습니다.',
+  definition_too_large: '설문이 너무 커서 저장하지 못했습니다. 질문이나 설명, 옵션을 줄여 주세요.'
 };
 
 export class ApiError extends Error {
@@ -93,6 +99,8 @@ export async function download(path: string, name: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
+export const surveys = () => call<{ surveys: SurveySummary[] }>('GET', '/surveys').then((r) => r.surveys);
+export const createSurvey = (body: { title?: string; copyFrom?: { id: string; version: number } }) => call<SurveyDetail>('POST', '/surveys', body);
 export const users = () => call<{ users: User[] }>('GET', '/users').then((r) => r.users);
 export const cohorts = () => call<{ cohorts: Cohort[] }>('GET', '/cohorts').then((r) => r.cohorts);
 /** 기수와 구성원. 계정 목록에는 기수가 없어 여기서 모은다. */

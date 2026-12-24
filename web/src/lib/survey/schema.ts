@@ -1,10 +1,30 @@
 /** 문항 ID는 바꾸지 않는다. 순서가 바뀌어도 답이 따라가야 한다. */
-export type Question = { id: string; type: 'rating' | 'short' | 'long' | 'photo' | 'ticket'; label: string; required: boolean; hint?: string };
+/** 선택지와 평가 묶음의 항목 */
+export type Entry = { id: string; label: string };
+export type QuestionType = 'rating' | 'short' | 'long' | 'photo' | 'ticket' | 'number' | 'date' | 'time' | 'single' | 'multi' | 'dropdown' | 'scale' | 'group' | 'info';
+/** server/API.md '설문 정의 형식'. 유형마다 쓰는 필드가 다르다. */
+export type Question = {
+  id: string; type: QuestionType; label: string; required: boolean; hint?: string; sensitive?: boolean;
+  options?: Entry[]; other?: boolean;
+  min?: number; max?: number; minLabel?: string; maxLabel?: string;
+  items?: Entry[];
+  /** info의 내용 */
+  text?: string;
+};
 /** 단계를 보여주는 조건. 없으면 항상(version 1 정의에는 없다). */
 export type Condition = 'always' | 'boardedAtOrigin' | 'alightedAtTerminus' | 'intermediate';
 /** repeatable은 version 2 정의에만 있다. 그 단계의 답과 사진의 stageId는 인스턴스 ID(stop-1)다. */
 export type Stage = { id: string; name: string; when?: Condition; repeatable?: boolean; questions: Question[] };
-export type Survey = { id: string; version: number; title: string; stages: Stage[] };
+export type Survey = { id: string; version: number; title: string; description?: string; stages: Stage[] };
+
+/** 답이 저장되는 단위. 평가 묶음은 항목마다 평가 하나(답의 문항 ID = 항목 ID)이고, 안내문은 답이 없다. */
+export function answerable(questions: readonly Question[]): Question[] {
+  return questions.flatMap((q) =>
+    q.type === 'group' ? (q.items ?? []).map((item): Question => ({ id: item.id, type: 'rating', label: `${q.label} - ${item.label}`, required: q.required }))
+    : q.type === 'info' ? []
+    : [q]
+  );
+}
 
 /** 화면에서 답·입력칸을 구분하는 키. 같은 문항 ID가 여러 구간에 있을 수 있다. */
 export const slot = (stageId: string, questionId: string) => `${stageId}:${questionId}`;
@@ -19,13 +39,20 @@ export const firstInstance = (stageId: string) => `${stageId}-1`;
 
 /** 문항이 속한 구간(인스턴스). 구간을 함께 저장하기 전의 사진·위치 기록은 그 문항이 있는 첫 구간이다. */
 export function stageFor(survey: Survey, questionId: string, stageId?: string): string {
-  const has = (s: Stage | undefined) => !!s?.questions.some((q) => q.id === questionId);
+  const has = (s: Stage | undefined) => !!s && answerable(s.questions).some((q) => q.id === questionId);
   if (stageId && has(stageOf(survey, stageId))) return stageId;
   const first = survey.stages.find(has);
   return !first ? '' : first.repeatable ? firstInstance(first.id) : first.id;
 }
 
 export const scale = ['매우미흡', '미흡', '보통', '우수', '매우우수'];
+
+/** 저장한 답이 가리키는 단계와 문항 */
+export function findQuestion(survey: Survey, stageId: string, questionId: string): { stage: Stage; question: Question } | undefined {
+  const stage = stageOf(survey, stageId);
+  const question = stage && answerable(stage.questions).find((q) => q.id === questionId);
+  return question && { stage: stage!, question };
+}
 
 /** 값은 화면 글자가 아닌 데이터로 저장한다. 점검불가를 켜도 점수는 남겨 둔다. */
 export type Rating = { score: number | null; notApplicable: boolean; reason: string };

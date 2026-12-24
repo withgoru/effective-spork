@@ -8,18 +8,20 @@
   import Accounts from './Accounts.svelte';
   import Cohorts from './Cohorts.svelte';
   import Detail from './Detail.svelte';
+  import Editor from './Editor.svelte';
   import Export from './Export.svelte';
   import List from './List.svelte';
   import NavBar from './NavBar.svelte';
+  import Surveys from './Surveys.svelte';
   import './staff.css';
   import { announcer } from './ui.svelte';
 
   let { children }: { children: Snippet } = $props();
-  const screens = { list: List, export: Export, cohorts: Cohorts, accounts: Accounts };
-  const titles = { list: '평가 목록', detail: '평가 검토', export: '내보내기', cohorts: '기수', accounts: '계정', write: '평가 작성' };
+  const screens = { list: List, surveys: Surveys, export: Export, cohorts: Cohorts, accounts: Accounts };
+  const titles = { list: '평가 목록', detail: '평가 검토', surveys: '설문', survey: '설문 편집', export: '내보내기', cohorts: '기수', accounts: '계정', write: '평가 작성' };
   let hash = $state(location.hash.slice(1));
   const parts = $derived(hash.split('/'));
-  const screen = $derived((parts[0] in titles && (parts[0] !== 'detail' || parts[1]) ? parts[0] : 'list') as keyof typeof titles);
+  const screen = $derived((parts[0] in titles && (!['detail', 'survey'].includes(parts[0]) || parts[1]) ? parts[0] : 'list') as keyof typeof titles);
   const operator = $derived(isOperator());
 
   function read() {
@@ -63,6 +65,8 @@
   <main class="staff mx-auto flex max-w-6xl flex-col gap-4 px-4 pt-4 pb-24">
     {#if screen === 'detail'}
       {#key parts[1]}<Detail id={parts[1]} />{/key}
+    {:else if screen === 'survey'}
+      {#key parts[1]}<Editor id={parts[1]} />{/key}
     {:else}
       {const Screen = $derived(screens[screen as keyof typeof screens])}
       <Screen />

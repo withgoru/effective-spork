@@ -46,3 +46,22 @@
 .staff summary { min-block-size: 3rem; align-content: center; cursor: pointer; }
 .sheet.wide { inline-size: min(32rem, calc(100% - 2rem)); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-block-start: 1rem; }
+
+/* 설문 편집기(mockups/app/src/admin/admin.css). drag-and-drop 지침: 손잡이만 끌고 놓을 자리는 선으로 */
+.editor { display: flex; flex-direction: column; gap: 0.75rem; inline-size: min(100%, 48rem); margin-inline: auto; }
+.staff .tablist, .preview .tablist { display: flex; overflow-x: auto; border-block-end: 1px solid var(--silver); scroll-padding-inline: 1rem; }
+.tablist [role="tab"] { flex: none; min-block-size: 3rem; padding: 0.5rem 0.75rem; border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--ink-soft); white-space: nowrap; }
+.tablist [role="tab"]:focus-visible { outline-offset: -3px; }
+.tablist [aria-selected="true"] { border-block-end-color: var(--brand); color: var(--brand); font-weight: 700; }
+.cards { position: relative; display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.card { position: relative; display: flex; flex-direction: column; gap: 0.5rem; scroll-margin-block: 5rem; border-block-start: 1px solid var(--silver); padding-block: 0.5rem 1rem; }
+.card.open { padding-inline-start: 0.75rem; box-shadow: inset 3px 0 0 var(--brand); }
+.card fieldset:disabled, .card fieldset:disabled :disabled { opacity: 1; }
+.cover { position: absolute; inset: 3rem 0 0; z-index: 1; border: 0; background: transparent; }
+.cover:hover { background: color-mix(in oklab, var(--brand) 6%, transparent); }
+.handle { align-self: center; display: grid; place-items: center; min-block-size: 2.5rem; min-inline-size: 4rem; border: 0; background: transparent; color: var(--ink-soft); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.grabbing, .grabbing * { cursor: grabbing !important; }
+.card.dragging { z-index: 5; background: var(--raised); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); pointer-events: none; }
+.cards[data-drop]::after { content: ''; position: fixed; z-index: 6; pointer-events: none; inset-block-start: var(--drop-y); inset-inline-start: var(--drop-x); inline-size: var(--drop-w); block-size: 4px; margin-block-start: -2px; border-radius: 2px; background: var(--brand); }
+.sheet.preview { inline-size: min(390px, calc(100% - 1rem)); max-block-size: 90dvh; overflow-y: auto; }
+@media (forced-colors: active) { .cards[data-drop]::after { background: Highlight; } .tablist [aria-selected="true"] { border-block-end-color: Highlight; } }
