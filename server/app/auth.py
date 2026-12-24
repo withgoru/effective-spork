@@ -19,6 +19,9 @@ from .security import keyed, token_hash, totp_secret, totp_step
 
 CODE_TTL = timedelta(minutes=10)
 CODE_ATTEMPTS = 5
+# 메일 코드와 운영자 코드는 자릿수로 구분한다. 운영자 코드는 남이 틀려서 못 쓰게 만들 수 없으므로 더 길다.
+EMAIL_CODE_DIGITS = 6
+OPERATOR_CODE_DIGITS = 8
 RESEND_AFTER = timedelta(seconds=60)
 CODES_PER_EMAIL_HOUR = 5
 CODES_PER_IP_HOUR = 30
@@ -39,6 +42,7 @@ def normalize_email(value: str) -> str:
 
 Email = Annotated[str, AfterValidator(normalize_email)]
 Digits = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
+CodeDigits = Annotated[str, Field(pattern=r"^([0-9]{6}|[0-9]{8})$")]
 
 
 class CodeRequest(Strict):
@@ -47,7 +51,7 @@ class CodeRequest(Strict):
 
 class LoginIn(Strict):
     email: Email
-    code: Digits
+    code: CodeDigits
     deviceId: UUID
     totp: Digits | None = None
     wipedSessionIds: Annotated[list[UUID], Field(max_length=50)] = []  # 삭제 지시를 따른 뒤 다시 로그인할 때
@@ -58,6 +62,12 @@ class WipedIn(Strict):
 
 
 def client_ip(request: Request) -> str:
+    """신뢰하는 프록시가 있으면 X-Forwarded-For의 뒤에서 그 수만큼째. 앞쪽은 보낸 사람이 지어낼 수 있다."""
+    hops = request.app.state.settings.proxy_hops
+    if hops:
+        forwarded = [a.strip() for v in request.headers.getlist("x-forwarded-for") for a in v.split(",") if a.strip()]
+        if len(forwarded) >= hops:
+            return forwarded[-hops][:64].replace("\x00", "")
     return request.client.host if request.client else ""
 
 
@@ -69,7 +79,8 @@ def issue_code(s: Session, secret: str, key: str, user: User | None, ip: str, ki
     """새 코드를 만들면 같은 종류의 이전 코드는 못 쓴다."""
     s.execute(update(LoginCode).where(LoginCode.email_key == key, LoginCode.kind == kind, LoginCode.used_at.is_(None))
               .values(used_at=func.now()))
-    code = f"{secrets.randbelow(10**6):06d}"
+    digits = OPERATOR_CODE_DIGITS if kind == "operator" else EMAIL_CODE_DIGITS
+    code = f"{secrets.randbelow(10**digits):0{digits}d}"
     row = LoginCode(email_key=key, user_id=user and user.id, ip=ip, kind=kind,
                     code_hash=keyed(secret, "code", key, code), expires_at=now() + CODE_TTL)
     s.add(row)
@@ -122,22 +133,28 @@ def log_in(body: LoginIn, request: Request, response: Response, s: Session = Dep
     lock(s, f"login-ip:{ip}")
     lock(s, f"login:{key}")
 
-    def failures(column, value, since) -> int:
-        return s.scalar(select(func.count()).select_from(LoginFailure).where(column == value, LoginFailure.at > now() - since))
+    # 코드 종류마다 따로 센다. 메일 코드를 아무리 틀려도 운영자 코드는 막히지 않는다.
+    kind = "operator" if len(body.code) == OPERATOR_CODE_DIGITS else "email"
 
-    if (failures(LoginFailure.email_key, key, timedelta(days=1)) >= FAILURES_PER_EMAIL_DAY
+    def failures(column, value, since) -> int:
+        return s.scalar(select(func.count()).select_from(LoginFailure).where(
+            LoginFailure.kind == kind, column == value, LoginFailure.at > now() - since))
+
+    # 운영자 코드에는 이메일별 한도를 두지 않는다. 남이 잠글 수 있기 때문이며, 추측은 IP별 한도와 자릿수로 막는다.
+    if ((kind == "email" and failures(LoginFailure.email_key, key, timedelta(days=1)) >= FAILURES_PER_EMAIL_DAY)
             or failures(LoginFailure.ip, ip, timedelta(hours=1)) >= FAILURES_PER_IP_HOUR):
         raise fail(429, "too_many_attempts")
     codes = list(s.scalars(select(LoginCode).where(
-        LoginCode.email_key == key, LoginCode.used_at.is_(None), LoginCode.expires_at > now(),
+        LoginCode.email_key == key, LoginCode.kind == kind, LoginCode.used_at.is_(None), LoginCode.expires_at > now(),
         LoginCode.attempts < CODE_ATTEMPTS)))
     expected = keyed(settings.secret_key, "code", key, body.code)
     match = next((c for c in codes if hmac.compare_digest(c.code_hash, expected)), None)
     user = s.get(User, match.user_id) if match and match.user_id else None
 
     def refuse(status: int, code: str):
-        s.add(LoginFailure(email_key=key, ip=ip))
-        for c in codes:
+        s.add(LoginFailure(email_key=key, ip=ip, kind=kind))
+        # 맞힌 코드(TOTP 추측 등)는 센다. 틀린 추측은 메일 코드에만 세고 운영자 코드는 태우지 않는다.
+        for c in [match] if match else codes if kind == "email" else []:
             c.attempts += 1
         s.commit()
         raise fail(status, code)
@@ -198,7 +215,7 @@ def log_out(request: Request, response: Response, s: Session = Depends(session))
         s.refresh(login, with_for_update=True)
         if login.revoked_reason == "remote" and not login.wiped_at:
             raise wipe(login)
-        if not login.revoked_at or login.revoked_reason == "role_changed":
+        if not login.revoked_at or login.revoked_reason in ("role_changed", "totp_reset"):
             login.revoked_at, login.revoked_reason = now(), "logout"
             s.commit()
     clear_cookie(request, response)

@@ -16,11 +16,11 @@ from pydantic import AfterValidator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .common import Principal, audit, fail, lock, operator, session, staff
+from .common import Principal, audit, fail, lock, operator, session, staff, uuid_or_none
 from .models import Cohort, CohortMember, Deletion, Evaluation, Review, Submission, SurveyVersion, User
 from .schemas import Strict
 from .submissions import millis
-from .validation import blank
+from .validation import invisible
 
 router = APIRouter(prefix="/api/review")
 
@@ -38,7 +38,7 @@ SCALE = ["매우미흡", "미흡", "보통", "우수", "매우우수"]
 
 def _reason(value: str) -> str:
     value = value.strip()
-    if blank(value) or len(value) > 2000 or any(c < " " and c not in "\n\r\t" for c in value):
+    if invisible(value) or len(value) > 2000 or any(c < " " and c not in "\n\r\t" for c in value):
         raise ValueError("a reason is required")
     value.encode()  # 짝 없는 서로게이트는 저장할 수 없다
     return value
@@ -119,7 +119,7 @@ def shown_submission(s: Session, e: Evaluation) -> Submission:
 
 
 def owner_names(s: Session, rows: list[Row]) -> dict[str, str]:
-    ids = {UUID(r.evaluation.owner_id) for r in rows}
+    ids = {uuid_or_none(r.evaluation.owner_id) for r in rows} - {None}  # 개발 모드에서 만든 평가는 이름이 없다
     return {str(u.id): u.name for u in s.scalars(select(User).where(User.id.in_(ids)))}
 
 
@@ -232,7 +232,10 @@ def undo(evaluation_id: UUID, body: UndoIn, who: Principal = Depends(operator), 
 
 @router.put("/evaluations/{evaluation_id}/cohort")
 def assign_cohort(evaluation_id: UUID, body: CohortAssign, who: Principal = Depends(staff), s: Session = Depends(session)) -> dict:
-    """자동으로 정하지 못한 평가의 기수를 정한다. 초안은 보여주지 않으므로 제출한 평가만 된다."""
+    """자동으로 정하지 못한 평가의 기수를 정하거나 잘못 정한 것을 고친다. 초안은 보여주지 않으므로 제출한 평가만 된다.
+
+    옮기기와 종료한 기수에 관한 것은 운영자만 한다.
+    """
     e = find_submitted(s, evaluation_id)
     if e.cohort_id != body.cohortId:
         # 다른 기수로 옮기면 원래 기수의 종료 경고에서 빠지므로 운영자만
@@ -242,9 +245,10 @@ def assign_cohort(evaluation_id: UUID, body: CohortAssign, who: Principal = Depe
         if not cohort:
             raise fail(404, "unknown_cohort")
         current = e.cohort_id and s.get(Cohort, e.cohort_id)
-        if cohort.status == "ended" or (current and current.status == "ended"):
+        if who.role != "operator" and (cohort.status == "ended" or (current and current.status == "ended")):
             raise fail(409, "cohort_ended")
-        if not s.get(CohortMember, (cohort.id, UUID(e.owner_id))):
+        owner = uuid_or_none(e.owner_id)
+        if not owner or not s.get(CohortMember, (cohort.id, owner)):
             raise fail(422, "not_a_member")
         audit(s, who.id, "evaluation_cohort_set", e.id, cohortId=str(cohort.id), previous=e.cohort_id and str(e.cohort_id))
         e.cohort_id = cohort.id

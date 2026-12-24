@@ -128,7 +128,7 @@ def list_sessions(user_id: UUID, _: Principal = Depends(operator), s: Session = 
         raise fail(404, "unknown_user")
     rows = s.scalars(select(LoginSession).where(
         LoginSession.user_id == user_id,
-        LoginSession.revoked_reason.is_(None) | LoginSession.revoked_reason.in_(["remote", "role_changed"]))
+        LoginSession.revoked_reason.is_(None) | LoginSession.revoked_reason.in_(["remote", "role_changed", "totp_reset"]))
         .order_by(LoginSession.last_used_at.desc()))
     return {"sessions": [session_out(r, user.role) for r in rows]}
 
