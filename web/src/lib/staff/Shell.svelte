@@ -1,6 +1,7 @@
 <script lang="ts">
   // 관리자·운영자 화면의 틀. 화면은 주소의 #로 고른다. '평가 작성'은 평가자와 같은 화면이다.
-  import type { Snippet } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
+  import { goto } from '$app/navigation';
   import AccountBar from '../account/AccountBar.svelte';
   import { startSync } from '../sync/scheduler';
   import { isOperator } from './api';
@@ -27,6 +28,23 @@
     hash = next;
     window.scrollTo(0, 0);
   }
+  /**
+   * 화면 링크는 상태가 빈 새 history 항목으로 옮긴다. 브라우저의 # 이동에 맡기면 SvelteKit이 앞 항목의 상태
+   * (열어 둔 평가)를 새 항목에 복사해, 평가 작성의 '처음으로'가 관리 화면으로 나가고 메뉴가 듣지 않는다.
+   */
+  async function follow(event: MouseEvent) {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const href = (event.target as Element).closest('a')?.getAttribute('href');
+    if (!href?.startsWith('#') || !(href.slice(1).split('/')[0] in titles)) return;
+    event.preventDefault();
+    if (href === location.hash) return window.scrollTo(0, 0);
+    // 화면을 먼저 바꾼다. 평가 작성 화면이 남은 채 상태가 비면 열어 둔 평가를 닫은 것으로 적는다.
+    hash = href.slice(1);
+    window.scrollTo(0, 0);
+    await tick();
+    await goto(href, { shallow: true, state: {}, persistState: true });
+  }
+
   // 관리 화면에 있는 동안에도 이 계정의 평가는 계속 보낸다. 평가 작성 화면은 스스로 보낸다.
   const away = $derived(screen !== 'write');
   $effect(() => {
@@ -34,7 +52,7 @@
   });
 </script>
 
-<svelte:window onhashchange={read} onpopstate={read} />
+<svelte:window onclickcapture={follow} onhashchange={read} onpopstate={read} />
 <svelte:head>{#if screen !== 'write'}<title>{titles[screen]} | 열차 모니터링 {operator ? '운영자' : '관리자'}</title>{/if}</svelte:head>
 
 <NavBar {screen} {operator} />

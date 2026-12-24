@@ -247,5 +247,39 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   // 데스크톱에서는 펼친 메뉴가 화면을 옮겨 다녀도 유지된다
   await until(async () => assert.equal(await operator.getByRole('button', { name: '메뉴' }).isVisible(), false));
   await shot(operator, 'operator-write');
+
+  // 평가를 연 채 메뉴로 다녀와도 '처음으로'는 평가 작성의 첫 화면이고, 메뉴는 계속 듣는다
+  const menu = operator.getByRole('navigation', { name: '관리 메뉴' });
+  const write = () => menu.getByRole('link', { name: '평가 작성' }).click();
+  const back = operator.getByRole('button', { name: '처음으로' });
+  if (await back.isVisible()) await back.click();
+  await home(operator).click();
+  await back.waitFor();
+  await go(operator, '기수');
+  await write();
+  await back.click();
+  await home(operator).waitFor();
+  assert.equal(new URL(operator.url()).hash, '#write');
+  await go(operator, '기수');
+  await write();
+  await home(operator).click();
+  await back.waitFor();
+  await go(operator, '계정');
+  await operator.goBack();
+  await heading(operator, '기수').waitFor({ state: 'hidden' });
+  await back.waitFor();
+  await back.click();
+  await home(operator).waitFor();
+
+  // 320px '아주 크게'에서도 역할 이름표가 버튼에 가려지지 않는다
+  await operator.setViewportSize({ width: 320, height: 700 });
+  await go(operator, '계정');
+  await operator.evaluate(() => (document.documentElement.dataset.text = 'xlarge'));
+  await until(async () => assert.ok(await operator.locator('.admin-chip').evaluate((chip) => {
+    const { x, y, width, height } = chip.getBoundingClientRect();
+    return [2, width / 2, width - 2].every((dx) => document.elementFromPoint(x + dx, y + height / 2) === chip);
+  })));
+  await fits(operator, '아주 크게');
+  await shot(operator, '320-xlarge-header');
   assert.deepEqual(errors, []);
 });

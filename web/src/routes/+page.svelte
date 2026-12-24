@@ -90,7 +90,7 @@
       save(() => setOpen(evaluationId));
       // 뒤로 가기가 처음 화면으로 오도록 history 항목을 쌓는다. 이미 평가 항목이면 쌓지 않는다.
       if (page.state.evaluationId !== evaluationId) {
-        await goto(page.url.href, { shallow: true, replace: !!page.state.evaluationId, state: { evaluationId }, persistState: true });
+        await goto(location.href, { shallow: true, replace: !!page.state.evaluationId, state: { evaluationId }, persistState: true });
       }
       await tick();
       if (page.state.review) return; // 검수 화면이 스스로 초점을 잡는다
@@ -127,7 +127,7 @@
 
   async function review() {
     if (!form || page.state.review) return;
-    await goto(page.url.href, { shallow: true, state: { evaluationId: form.evaluationId, review: true }, persistState: true });
+    await goto(location.href, { shallow: true, state: { evaluationId: form.evaluationId, review: true }, persistState: true });
     window.scrollTo(0, 0);
   }
 
