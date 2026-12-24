@@ -1,0 +1,46 @@
+/* 관리자 시안(mockups/app/src/admin/admin.css)을 옮긴 것. 관리자·운영자 화면에만 쓴다. */
+
+/* responsive-table / sortable-table 지침: 좁은 화면에서는 표를 가로로 밀어 본다 */
+.staff .table-wrapper { position: relative; overflow: auto; max-inline-size: 100%; max-block-size: 70dvh; }
+.staff table { border-collapse: separate; border-spacing: 0; inline-size: 100%; min-inline-size: 44rem; }
+.staff caption { text-align: start; font-weight: 700; padding: 0.75rem 0; }
+.staff :is(th, td) { white-space: nowrap; text-align: start; padding: 0.5rem 0.75rem; border-block-end: 1px solid var(--silver); }
+.staff thead th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--page); border-block-end-color: var(--line); color: var(--ink-soft); font-size: var(--text-sm); }
+.staff tbody th { background: var(--page); }
+.staff th:has(> button) { padding: 0; }
+.staff th > button { display: block; inline-size: 100%; min-block-size: 3rem; padding: 0.5rem 0.75rem; text-align: start; font-weight: 700; background: transparent; border: 0; color: inherit; }
+.staff th > button::after { content: " ↕" / ""; }
+.staff th[aria-sort="ascending"] > button::after { content: " ▲" / ""; }
+.staff th[aria-sort="descending"] > button::after { content: " ▼" / ""; }
+
+/* 관리자 표시: 머리글만 어둡게 뒤집고 이름표를 붙인다.
+   빌드가 light-dark()를 :root에서 계산해 두므로, 어두운 색 토큰을 여기서 직접 준다. 화면 설정 창은 고른 테마를 따라야 해서 뺀다. */
+.admin-bar { background: #24282d; }
+.admin-bar :is(.brand, nav, [data-slot="button"]:not(dialog *)) {
+  color-scheme: dark; --ink: #eef0f2; --ink-soft: #c3c7cc; --brand: #8cc4ff; --surface: #121416; --raised: #1c1f23; --silver: #33383d; --line: #71777d; color: var(--ink);
+}
+.admin-bar.stuck { position: sticky; inset-block-start: 0; z-index: 3; }
+@media (forced-colors: active) { .admin-bar { border-block-end: 2px solid CanvasText; } }
+.admin-chip { display: inline-block; padding: 0 0.5rem; border-radius: 0.375rem; background: #fff; color: #16191c; }
+/* 좁은 화면에서는 이름 쪽이 줄바꿈한다. 넓은지 재는 동안(.is-wide)에는 한 줄 */
+.admin-bar:not(.is-wide) .brand { flex-shrink: 1; min-width: 0; white-space: normal; }
+/* 운영자 화면: 노란 띠와 이름표. 색만이 아니라 '운영자' 글자로도 알린다 */
+.admin-bar.op { border-block-end: 4px solid #ffd166; }
+.admin-bar.op .admin-chip { background: #ffd166; }
+.op-bar { background: light-dark(#fff1c7, #3a2f0c); }
+.op-tag { display: inline-block; align-self: flex-start; padding: 0 0.5rem; border: 1px solid transparent; border-radius: 0.375rem; background: #ffd166; color: #16191c; font-size: var(--text-sm); font-weight: 700; }
+/* navbar 지침: 한 개의 nav, 넓으면 가로 메뉴, 좁으면 popover */
+.menu-button { anchor-name: --menu-button; }
+.site-menu { position: fixed; inset: auto; inset-block-start: 4.75rem; inset-block-start: anchor(--menu-button bottom); inset-inline-end: 1rem; inline-size: min(80dvw, 18rem); max-block-size: calc(100dvh - 6rem); overflow: auto; padding: 0.5rem; border: 1px solid var(--silver); border-radius: 0.5rem; background: var(--raised); color: var(--ink); }
+.site-menu a { display: flex; align-items: center; gap: 0.375rem; min-block-size: 3rem; min-inline-size: 3rem; padding-inline: 0.625rem; color: var(--ink-soft); text-decoration: none; white-space: nowrap; border-block-end: 3px solid transparent; }
+.site-menu a[aria-current="page"] { font-weight: 700; color: var(--brand); border-block-end-color: var(--brand); }
+.is-wide .menu-button { display: none; }
+.is-wide .site-menu { position: static; display: flex; gap: 0.125rem; inline-size: auto; max-block-size: none; overflow: visible; border: 0; padding: 0; background: transparent; }
+
+.field { display: flex; min-inline-size: 0; flex-direction: column; gap: 0.25rem; }
+.field > label { font-weight: 700; }
+.fields { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.back { display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 3rem; align-self: flex-start; }
+.staff summary { min-block-size: 3rem; align-content: center; cursor: pointer; }
+.sheet.wide { inline-size: min(32rem, calc(100% - 2rem)); }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-block-start: 1rem; }
