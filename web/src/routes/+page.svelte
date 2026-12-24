@@ -27,6 +27,8 @@
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   let syncPanel = $state<{ reveal(): void }>();
   const submitLabels = { none: '제출 전', queued: '제출 대기', done: '제출 완료', changed: '제출 후 수정됨', failed: '제출하지 못함' };
+  // 아주 좁은 화면에서는 아이콘을 빼서 경고 버튼이 두 줄을 넘지 않게 한다
+  const headerAlert = 'max-[22rem]:px-1 max-[22rem]:[&_.icon]:hidden';
   const submitIcons: Record<string, string> = { done: checkIcon, failed: warningIcon };
 
   type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string };
@@ -214,14 +216,14 @@
   <div class="mx-auto grid min-h-16 max-w-xl grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-1">
     <p class="m-0 font-bold max-[22rem]:col-span-2">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
     <!-- 작성 중에는 한 줄을 비워 두어, 첫 저장 때 화면이 밀리지 않게 한다 -->
-    <div class={['col-start-1 row-start-2 max-w-full justify-self-start text-sm', form && 'min-h-[1lh]']}>
+    <div class={['header-status col-start-1 row-start-2 max-w-full justify-self-start text-sm', form && 'min-h-[1lh]']}>
       {#if status.error}
-        <Button variant="destructive" onclick={() => warning.reveal()}><Icon svg={warningIcon} />저장 안 됨 · 보기</Button>
+        <Button variant="destructive" class={headerAlert} onclick={() => warning.reveal()}><Icon svg={warningIcon} />저장 안 됨 · 보기</Button>
       {:else if status.pending}
         <p class="m-0 text-sm text-muted-foreground">저장 중…</p>
       {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
         {#if sync.value.problems.length || sync.value.conflicts.length}
-          <Button variant="destructive" onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
+          <Button variant="destructive" class={headerAlert} onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
         {:else}
           {const head = $derived(headerText())}
           <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden">{#if head.icon}<Icon svg={head.icon} />{/if}{head.text}</p>
@@ -230,7 +232,7 @@
         <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden"><Icon svg={checkIcon} />저장됨 {status.savedAt}</p>
       {/if}
     </div>
-    <div class="col-start-2 row-span-2 row-start-1 max-[22rem]:row-span-1 max-[22rem]:row-start-2">
+    <div class="header-actions col-start-2 row-span-2 row-start-1 max-[22rem]:row-span-1 max-[22rem]:row-start-2">
       <DisplaySettings />
     </div>
   </div>

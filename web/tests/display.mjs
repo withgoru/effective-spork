@@ -137,6 +137,26 @@ test('작성 중에 바꿔도 입력과 저장 상태가 그대로이고, 320px 
   for (const row of await settings(page).locator('.check-row').all()) assert.ok((await row.boundingBox()).height >= 48);
 }));
 
+for (const [width, limit] of [[375, 130], [320, 130]]) {
+  test(`${width}px 아주 크게: 저장됨·저장 경고가 떠도 머리글이 ${limit}px를 넘지 않는다`, () => inContext({ viewport: { width, height: 700 } }, async (page) => {
+    await choose(page, '아주 크게');
+    await page.getByRole('button', { name: '새 평가 시작' }).click();
+    const field = page.locator('#ticket\\:ticket-inspector');
+    const header = page.locator('header');
+    const height = async () => (await header.boundingBox()).height;
+    await field.fill('가짜');
+    await header.getByText(/^\s*저장됨 /).waitFor();
+    assert.ok((await height()) <= limit, `저장됨 ${await height()}`);
+    await page.evaluate(() => (IDBObjectStore.prototype.put = () => { throw new DOMException('test', 'QuotaExceededError'); }));
+    await field.fill('가짜이름');
+    const warn = header.getByRole('button', { name: '저장 안 됨 · 보기' });
+    await warn.waitFor();
+    assert.ok((await height()) <= limit, `경고 ${await height()}`);
+    assert.ok((await warn.boundingBox()).height >= 48);
+    assert.equal(await header.evaluate((e) => e.scrollWidth - e.clientWidth), 0);
+  }));
+}
+
 test('접두사가 없던 때의 선택은 옮겨 읽고, 옛 키는 지운다', () => inContext({ colorScheme: 'light' }, async (page, context) => {
   await page.evaluate(() => { localStorage.setItem('display-theme', 'dark'); localStorage.setItem('display-text', 'xlarge'); });
   // 앱 스크립트 없이, 첫 화면 전의 인라인 스크립트가 옮긴다
@@ -174,8 +194,9 @@ for (const width of [320, 390]) {
 const variants = [...readFileSync(new URL('../src/lib/ui/button/button.svelte', import.meta.url), 'utf8')
   .match(/variant: \{\n([\s\S]*?)\n\t\t\t\},/)[1].matchAll(/^\s*(\w+): "([^"]*)"/gm)].map(([, name, classes]) => [name, classes]);
 
-for (const colorScheme of ['light', 'dark']) {
-  test(`forced colors(${colorScheme}): 모든 버튼 변형의 글자가 보인다`, () => inContext({ forcedColors: 'active', colorScheme }, async (page) => {
+for (const [forcedColors, colorScheme] of [['active', 'light'], ['active', 'dark'], ['none', 'light'], ['none', 'dark']]) {
+  const mode = forcedColors === 'active' ? 'forced colors' : '보통 화면';
+  test(`${mode}(${colorScheme}): 모든 버튼 변형의 글자가 보인다(마우스를 올려도)`, () => inContext({ forcedColors, colorScheme }, async (page) => {
     assert.deepEqual(variants.map(([name]) => name), ['default', 'outline', 'row', 'secondary', 'ghost', 'destructive', 'link']);
     await page.evaluate((list) => {
       const box = document.createElement('div');
@@ -220,6 +241,6 @@ for (const colorScheme of ['light', 'dark']) {
       // 비활성은 WCAG 대비 기준의 대상이 아니다. 보이기만 하면 된다
       for (const ratio of ratios) assert.ok(ratio >= (disabled ? 2 : 4.5), `${id}: ${ratio}`);
     }
-    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `forced-${colorScheme}.png`) });
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `buttons-${forcedColors}-${colorScheme}.png`) });
   }));
 }
