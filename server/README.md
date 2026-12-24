@@ -34,6 +34,29 @@ KTX_INSECURE_DEV_AUTH=1 uv run uvicorn app.main:create_app --factory
 | `KTX_STAFF_TOTP` | `off`면 관리자·운영자의 추가 인증(TOTP)을 끔 |
 | `KTX_SESSION_COOKIE` | 쿠키 이름(기본 `__Host-ktx_session`) |
 
+### 푸시 알림
+
+| 환경 변수 | 내용 |
+|---|---|
+| `KTX_VAPID_PUBLIC_KEY`, `KTX_VAPID_PRIVATE_KEY`, `KTX_VAPID_SUBJECT` | 셋을 함께 둠. 없으면 앱이 구독하지 않고 아무것도 보내지 않음. `SUBJECT`는 `mailto:` 또는 `https:` 연락처 |
+| `KTX_PUSH_CRON_TOKEN` | 32자 이상 난수. `POST /api/push/due`의 토큰 |
+| `KTX_PUSH_OUTBOX` | 개발용. 보내는 대신 폴더에 씀(Cloud Run 금지) |
+
+키는 한 번 만들어 서버의 비밀 설정에 둡니다(저장소에 넣지 않음). 키를 바꾸면 앱을 다시 열 때 구독을 새로 만듭니다.
+
+```sh
+uv run python -m app.cli vapid-keys
+```
+
+**예약 공지의 알림**은 누가 불러야 나갑니다. 1~5분마다 둘 중 하나를 실행합니다(겹치거나 반복해도 공지마다 한 번).
+
+```sh
+uv run python -m app.cli push-due     # DATABASE_URL과 서버의 환경 변수 필요
+curl -X POST https://<주소>/api/push/due -H "Authorization: Bearer $KTX_PUSH_CRON_TOKEN" -H "X-KTX-Request: 1"   # Cloud Scheduler 등
+```
+
+발송은 응답을 보낸 뒤에 합니다. Cloud Run의 '요청 중에만 CPU' 설정에서는 늦어지거나 빠질 수 있으니 배포 후 확인하세요.
+
 첫 운영자와 추가 인증은 서버에서만 만듭니다(`DATABASE_URL`, `KTX_SECRET_KEY` 필요).
 
 ```sh

@@ -12,14 +12,14 @@ export const web = fileURLToPath(new URL('..', import.meta.url));
 const server = join(web, '../server');
 export const picture = readFileSync(join(web, 'static/icon-512.png'));
 
-export function live(apiPort, appPort) {
+export function live(apiPort, appPort, extra = () => ({}), launch = {}) {
   const API = `http://127.0.0.1:${apiPort}`;
   const APP = `http://127.0.0.1:${appPort}/effective-spork/`;
   const tmp = mkdtempSync(join(tmpdir(), 'live-'));
   const outbox = join(tmp, 'outbox');
   const env = {
     ...process.env, DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql+psycopg:///ktx_dev', FILES_DIR: join(tmp, 'files'),
-    KTX_SECRET_KEY: 'test-only-secret-key-0123456789abcdef', KTX_ALLOWED_HOSTS: 'localhost,127.0.0.1', KTX_MAIL_OUTBOX: outbox
+    KTX_SECRET_KEY: 'test-only-secret-key-0123456789abcdef', KTX_ALLOWED_HOSTS: 'localhost,127.0.0.1', KTX_MAIL_OUTBOX: outbox, ...extra(tmp)
   };
   delete env.KTX_INSECURE_DEV_AUTH;
   const run = randomUUID().slice(0, 8);
@@ -164,7 +164,7 @@ export function live(apiPort, appPort) {
     start(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(appPort), '--strictPort'], web, { KTX_SYNC: '1', KTX_API_URL: API });
     await ready(`${API}/api/session`);
     await ready(APP);
-    browser = await chromium.launch();
+    browser = await chromium.launch(launch);
 
     // 운영자: 화면에서 8자리 코드와 인증 앱으로 로그인하고, 평가 하나를 만들어 문항 정의를 등록한다
     const email = `op-${run}@example.com`;

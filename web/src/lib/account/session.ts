@@ -4,6 +4,7 @@
  */
 import Dexie from 'dexie';
 import { clearDrafts, draftCount } from './drafts';
+import { forgetPush } from '../push/forget';
 import { db, ownerId } from '../storage/db';
 import { status } from '../storage/status.svelte';
 import { submitKey, type Submission } from '../sync/submit';
@@ -64,6 +65,9 @@ export async function finishDeletes(): Promise<void> {
 /** 이 계정의 휴대폰 내용을 모두 지운다 */
 export async function deleteContent(userId: string): Promise<void> {
   wiping.add(userId);
+  // 다른 계정이 로그인해 쓰는 중이면 그 계정의 알림은 남긴다
+  const current = readAccount()?.userId;
+  if (!current || current === userId) await forgetPush();
   clearDrafts(userId);
   if (readAccount()?.userId === userId) {
     writeAccount(undefined);
@@ -213,6 +217,7 @@ export async function logOut(): Promise<void> {
   session.deleting = true;
   session.account = undefined;
   clearDrafts(userId);
+  await forgetPush();
   await finishDeletes();
   // 여기서는 잠금을 기다리지 않는다. 이 창의 전송이 긴 사진을 보내는 중일 수 있고, 로그인 화면은 아직 없다.
   await tellLogout();

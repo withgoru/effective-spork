@@ -12,6 +12,7 @@
   import Dialog from './Dialog.svelte';
   import Problem from './Problem.svelte';
   import { explain } from './api';
+  import { request } from '../account/session';
   import { startHere } from './ui.svelte';
 
   const list = live(() => notices);
@@ -22,7 +23,13 @@
   let reload = $state(0);
   /** 고치는 칸을 연 공지 */
   let editing = $state('');
-  const fetchAll = () => Promise.all([fetchNotices(), fetchEvaluators()]);
+  /** 푸시를 켜지 않은 평가자. 연결해서 받은 때에만 보인다 */
+  let unpushed = $state.raw<{ userId: string; name: string }[]>([]);
+  async function fetchUnpushed() {
+    const reply = await request('GET', '/push/missing');
+    if (reply?.status === 200) unpushed = (reply.data as { users: typeof unpushed }).users;
+  }
+  const fetchAll = () => Promise.all([fetchNotices(), fetchEvaluators(), fetchUnpushed()]);
 
   let sendDialog = $state<Dialog>(), readDialog = $state<Dialog>(), removeDialog = $state<Dialog>(), discardDialog = $state<Dialog>();
   let answer: ((ok: boolean) => void) | undefined;
@@ -73,7 +80,13 @@
 <h1 class="m-0" tabindex="-1" {@attach startHere}>공지</h1>
 <section class="rule max-w-2xl" aria-labelledby="new-notice">
   <h2 id="new-notice" class="mt-0 text-lg">새 공지</h2>
-  <p class="mt-0 text-muted-foreground">모든 계정에 보입니다.</p>
+  <p class="mt-0 text-muted-foreground">모든 계정에 보입니다. 푸시 알림에는 제목과 내용을 넣지 않고, 새 공지가 있다고만 알립니다.</p>
+  {#if unpushed.length}
+    <details class="mb-3">
+      <summary>푸시를 켜지 않은 평가자 {unpushed.length}명은 앱을 열어야 볼 수 있습니다.</summary>
+      <p class="mt-0">{unpushed.map((u) => u.name).join(', ')}</p>
+    </details>
+  {/if}
   {#key reload}
     <Compose name="notice" titled schedulable max={10000} {confirm} importantLabel="중요 공지 (평가자 화면에 창으로 뜨고, 확인할 때까지 남음)"
       onsend={({ title, body, important, at }, ids) => () => announce('notice', title, body, important, ids, at ? fromKorea(at) : null)} />

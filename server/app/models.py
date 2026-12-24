@@ -12,6 +12,7 @@ class Base(DeclarativeBase):
             "pk": "pk_%(table_name)s",
             "fk": "fk_%(table_name)s_%(column_0_name)s",
             "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
         }
     )
     type_annotation_map = {datetime: DateTime(timezone=True), dict: JSONB}
@@ -249,6 +250,7 @@ class Notice(Base):
     confirm_revision: Mapped[int] = mapped_column(server_default="1")  # 이보다 앞 판의 "확인"은 세지 않는다
     created_digest: Mapped[str | None]  # 처음 보낸 내용. 고친 뒤에 온 재전송도 알아본다
     edited_at: Mapped[datetime | None]  # 발행한 뒤에 고친 시각
+    pushed_at: Mapped[datetime | None]  # 푸시를 보내기로 한 시각. 있으면 다시 보내지 않는다
     deleted_at: Mapped[datetime | None]
     deleted_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
 
@@ -268,6 +270,19 @@ class NoticeRead(Base):
     notice_id: Mapped[UUID] = mapped_column(ForeignKey("notices.id"), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
     read_at: Mapped[datetime] = received()
+
+
+class PushSubscription(Base):
+    """이 로그인 세션의 브라우저로 보내는 웹 푸시 주소. 세션이 끝나면 지운다."""
+
+    __tablename__ = "push_subscriptions"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    session_id: Mapped[UUID] = mapped_column(ForeignKey("login_sessions.id"), unique=True)
+    endpoint: Mapped[str] = mapped_column(unique=True)
+    p256dh: Mapped[str]
+    auth: Mapped[str]
+    created_at: Mapped[datetime] = received()
 
 
 class Inquiry(Base):

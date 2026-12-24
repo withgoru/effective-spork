@@ -2,13 +2,14 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .common import Principal, check_written_before_deactivation, fail, lock, principal, session
 from .models import Inquiry, InquiryMessage, User
 from .notices import ms
+from .push import notify
 from .schemas import Millis, Strict
 from .text import Message, Title
 
@@ -110,8 +111,8 @@ def get_inquiry(inquiry_id: UUID, who: Principal = Depends(principal), s: Sessio
 
 
 @router.put("/{inquiry_id}")
-def create(inquiry_id: UUID, body: InquiryIn, response: Response, who: Principal = Depends(principal),
-           s: Session = Depends(session)) -> dict:
+def create(inquiry_id: UUID, body: InquiryIn, response: Response, request: Request, background: BackgroundTasks,
+           who: Principal = Depends(principal), s: Session = Depends(session)) -> dict:
     """스레드와 첫 글을 함께 만든다. 두 ID 모두 기기가 만든다."""
     if not is_staff(who) and body.evaluatorId:
         raise fail(403, "forbidden")
@@ -141,17 +142,27 @@ def create(inquiry_id: UUID, body: InquiryIn, response: Response, who: Principal
         response.status_code = 201
     result = full(s, inquiry, who)
     s.commit()
+    if response.status_code == 201 and is_staff(who):
+        push_answer(request, background, evaluator_id, inquiry_id)
     return result
 
 
 @router.put("/{inquiry_id}/messages/{message_id}")
 def reply(inquiry_id: UUID, message_id: UUID, body: MessageIn, response: Response,
+          request: Request, background: BackgroundTasks,
           who: Principal = Depends(principal), s: Session = Depends(session)) -> dict:
     lock(s, f"inquiry:{inquiry_id}")
     inquiry = find(s, inquiry_id, who)
     if not sent_before(s, inquiry_id, message_id, body.body, who):
         add_message(s, inquiry_id, message_id, body, who)
         response.status_code = 201
-    result = full(s, inquiry, who)
+    result, evaluator_id = full(s, inquiry, who), inquiry.evaluator_id
     s.commit()
+    if response.status_code == 201 and is_staff(who):
+        push_answer(request, background, evaluator_id, inquiry_id)
     return result
+
+
+def push_answer(request: Request, background: BackgroundTasks, evaluator_id: UUID, inquiry_id: UUID) -> None:
+    """관리자·운영자의 글만 평가자에게 알린다."""
+    background.add_task(notify, request.app.state.sessions, request.app.state.push, "inquiry", inquiry_id, [evaluator_id])

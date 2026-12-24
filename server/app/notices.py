@@ -1,4 +1,4 @@
-"""공지: 관리자·운영자가 보내고(예약 가능) 고치고 지운다. 모두가 읽고 확인한다. 푸시는 아직 없다."""
+"""공지: 관리자·운영자가 보내고(예약 가능) 고치고 지운다. 모두가 읽고 확인한다. 새로 발행하면 푸시한다(push.py)."""
 
 import json
 from datetime import datetime, timezone
@@ -6,7 +6,7 @@ from hashlib import sha256
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from .common import Principal, audit, fail, lock, now, principal, session, staff
 from .models import Notice, NoticeEdit, NoticeRead, User
+from .push import send_due
 from .schemas import Strict
 from .text import NoticeBody, Title
 
@@ -101,8 +102,8 @@ def list_notices(who: Principal = Depends(principal), s: Session = Depends(sessi
 
 
 @router.put("/{notice_id}")
-def send(notice_id: UUID, body: NoticeIn, response: Response, who: Principal = Depends(staff),
-         s: Session = Depends(session)) -> dict:
+def send(notice_id: UUID, body: NoticeIn, response: Response, request: Request, background: BackgroundTasks,
+         who: Principal = Depends(staff), s: Session = Depends(session)) -> dict:
     """notice_id는 기기가 만든다. 처음과 같은 내용의 재전송은 200. 고치는 것은 edit()."""
     lock(s, f"notice:{notice_id}")
     notice = s.get(Notice, notice_id)
@@ -124,12 +125,14 @@ def send(notice_id: UUID, body: NoticeIn, response: Response, who: Principal = D
     result = notice_out(notice, s.scalar(select(NoticeRead.read_at).where(
         NoticeRead.notice_id == notice_id, NoticeRead.user_id == UUID(who.id))), who)
     s.commit()
+    # 예약한 것은 때가 되어 /api/push/due가 부를 때 나간다
+    background.add_task(send_due, request.app.state.sessions, request.app.state.push)
     return result
 
 
 @router.put("/{notice_id}/edits/{edit_id}", status_code=204)
-def edit(notice_id: UUID, edit_id: UUID, body: EditIn, who: Principal = Depends(staff),
-         s: Session = Depends(session)) -> None:
+def edit(notice_id: UUID, edit_id: UUID, body: EditIn, request: Request, background: BackgroundTasks,
+         who: Principal = Depends(staff), s: Session = Depends(session)) -> None:
     """edit_id는 기기가 만든다. 받은 수정의 재전송은 그 뒤에 무엇이 바뀌었든 아무것도 바꾸지 않는다."""
     lock(s, f"notice:{notice_id}")
     lock(s, f"notice-edit:{edit_id}")
@@ -160,6 +163,8 @@ def edit(notice_id: UUID, edit_id: UUID, body: EditIn, who: Principal = Depends(
     s.add(NoticeEdit(id=edit_id, notice_id=notice_id, editor_id=UUID(who.id)))
     audit(s, who.id, "notice_edited", notice_id, reconfirm=reconfirm)
     s.commit()
+    # 예약을 앞당겨 바로 발행했으면 지금 알린다. 이미 알린 것은 다시 알리지 않는다.
+    background.add_task(send_due, request.app.state.sessions, request.app.state.push)
 
 
 @router.delete("/{notice_id}", status_code=204)
