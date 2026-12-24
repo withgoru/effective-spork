@@ -321,10 +321,12 @@
 
 | 요청 | 권한 | 내용 |
 |---|---|---|
-| `GET /api/notices` | 로그인 | 새 것부터 `{"notices": [{id, title, body, important, createdAt, readAt}]}`. `readAt`은 내가 확인한 시각(안 했으면 `null`). 관리자·운영자에게는 `readCount`, `audienceCount`(활성 평가자 기준)를 더함 |
-| `PUT /api/notices/{id}` `{"title", "body", "important"}` | 관리자·운영자 | `id`는 기기가 만든 UUID. `201`, 같은 내용의 재전송은 `200`, 다르면 `409 notice_mismatch`. 보낸 공지는 고치거나 지울 수 없음 |
-| `PUT /api/notices/{id}/read` | 로그인 | `204`. "확인했습니다". 다시 보내도 처음 시각 유지. `404 unknown_notice` |
-| `GET /api/notices/{id}/reads` | 관리자·운영자 | `{"users": [{userId, name, readAt}]}` 활성 평가자 전원 |
+| `GET /api/notices` | 로그인 | 발행 시각이 새 것부터 `{"notices": [{id, title, body, important, createdAt, readAt, revision, confirmRevision, editedAt}]}`. `createdAt`은 발행 시각, `readAt`은 내가 확인한 시각(안 했으면 `null`), `editedAt`은 발행한 뒤에 고친 시각(안 고쳤으면 `null`). 평가자에게는 발행 시각이 지난 것만. 관리자·운영자에게는 예약한 것도 주고 `scheduled`, `readCount`, `audienceCount`(활성 평가자 기준)를 더함. 지운 것은 누구에게도 없음 |
+| `PUT /api/notices/{id}` `{"title", "body", "important", "publishAt"?}` | 관리자·운영자 | `id`는 기기가 만든 UUID. `publishAt`(ms)이 없거나 지난 시각이면 바로 발행. `201`, 처음과 같은 내용의 재전송은 `200`(그 뒤에 고쳤어도), 다르면 `409 notice_mismatch`, 지웠으면 `410 notice_deleted` |
+| `PUT /api/notices/{id}/edits/{editId}` `{"title", "body", "important", "publishAt"?, "reconfirm"?, "baseRevision"}` | 관리자·운영자 | `editId`는 기기가 만든 UUID. `204`. 받은 `editId`의 재전송은 아무것도 바꾸지 않고 `204`. `baseRevision`이 지금 `revision`과 다르면 `409 notice_changed`. 예약 중이면 `publishAt`으로 다시 정하고(없으면 바로 발행), 발행한 뒤 앞으로의 시각을 주면 `409 notice_published`. `reconfirm`은 발행한 공지의 확인 기록을 지움. 지웠으면 `410 notice_deleted` |
+| `DELETE /api/notices/{id}` | 관리자·운영자 | `204`(다시 보내도). 예약 취소도 이것. 제목·본문·확인 기록을 지우고 누가·언제 지웠는지만 남김. `404 unknown_notice` |
+| `PUT /api/notices/{id}/read` `{"revision"}`(선택) | 로그인 | `204`. "확인했습니다". 다시 보내도 처음 시각 유지. `revision`은 본 판이며, `confirmRevision`보다 앞이면 세지 않고 `204`. 지웠거나 평가자에게 아직 발행 전이면 `404 unknown_notice` |
+| `GET /api/notices/{id}/reads` | 관리자·운영자 | `{"users": [{userId, name, readAt}]}` 활성 평가자 전원. 지웠으면 `404 unknown_notice` |
 
 `title`은 한 줄 200자(줄바꿈 문자 U+0085·U+2028·U+2029 불가), `body`는 10000자 이하(공백·폭 없는 문자만은 불가). 공지는 모든 계정에 보입니다(기수별 대상 없음).
 

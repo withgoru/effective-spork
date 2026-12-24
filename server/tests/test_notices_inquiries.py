@@ -2,12 +2,15 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
-from sqlalchemy import func, select, update
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.common import now
-from app.models import InquiryMessage, User
+from app.models import InquiryMessage, Notice, NoticeRead, User
 
+from conftest import SERVER, truncate
 from test_auth import add, app, browser, code_of, login  # noqa: F401  (app은 fixture)
 
 NOTICE = {"title": "사진 첨부 기한", "body": "5일 안에 올려 주세요.\n(예시)", "important": True}
@@ -146,3 +149,104 @@ def test_inactive_and_remote_wipe(app, engine):
     assert op.post(f"/api/users/{ids['b']}/sessions/{row['id']}/revoke").status_code == 200
     assert code_of(b.put(f"{thread}/messages/{uuid4()}", json=reply_body())) == "session_revoked_wipe"
     assert len(admin.get(thread).json()["messages"]) == 1
+
+
+def listed(client):
+    return client.get("/api/notices").json()["notices"]
+
+
+def edit_body(revision=1, **changes):
+    return NOTICE | {"baseRevision": revision} | changes
+
+
+def test_edit_notice(app, engine):
+    ids, a, b, admin, op = people(app, engine)
+    url = f"/api/notices/{uuid4()}"
+    assert admin.put(url, json=NOTICE).status_code == 201
+    assert a.put(f"{url}/read", json={"revision": 1}).status_code == 204
+    read_at, edit = listed(a)[0]["readAt"], f"{url}/edits/{uuid4()}"
+    assert a.put(edit, json=edit_body()).status_code == 403
+    assert op.put(edit, json=edit_body(title="고친 제목")).status_code == 204
+    assert op.put(edit, json=edit_body(title="고친 제목")).status_code == 204  # 재전송
+    seen = listed(a)[0]
+    assert (seen["title"], seen["revision"], seen["readAt"]) == ("고친 제목", 2, read_at) and seen["editedAt"]
+    assert admin.put(url, json=NOTICE).status_code == 200  # 고친 뒤에 온 처음 요청의 재전송
+    assert code_of(admin.put(f"{url}/edits/{uuid4()}", json=edit_body(1))) == "notice_changed"
+    assert code_of(admin.put(f"{url}/edits/{uuid4()}", json=edit_body(2, publishAt=ms() + 3_600_000))) == "notice_published"
+    assert admin.put(f"/api/notices/{uuid4()}/edits/{uuid4()}", json=edit_body()).status_code == 404
+
+    # 다시 확인받기: 확인 기록을 지우고, 앞 판을 보고 누른 확인은 세지 않는다
+    again = f"{url}/edits/{uuid4()}"
+    assert admin.put(again, json=edit_body(2, reconfirm=True)).status_code == 204
+    assert listed(a)[0]["readAt"] is None and listed(a)[0]["confirmRevision"] == 3
+    assert a.put(f"{url}/read", json={"revision": 2}).status_code == 204
+    assert listed(a)[0]["readAt"] is None and listed(admin)[0]["readCount"] == 0
+    assert a.put(f"{url}/read", json={"revision": 3}).status_code == 204
+    assert admin.put(again, json=edit_body(2, reconfirm=True)).status_code == 204  # 재전송은 다시 지우지 않는다
+    assert listed(a)[0]["readAt"]
+
+
+def test_delete_notice(app, engine):
+    ids, a, b, admin, op = people(app, engine)
+    id = uuid4()
+    url, edit = f"/api/notices/{id}", f"/api/notices/{id}/edits/{uuid4()}"
+    assert admin.put(url, json=NOTICE).status_code == 201
+    assert admin.put(edit, json=edit_body(title="고침")).status_code == 204
+    assert a.put(f"{url}/read").status_code == 204
+    assert a.delete(url).status_code == 403
+    assert op.delete(url).status_code == 204 and admin.delete(url).status_code == 204
+    assert listed(a) == [] and listed(admin) == []
+    with Session(engine) as s:
+        notice = s.get(Notice, id)
+        assert (notice.title, notice.body, notice.created_digest, str(notice.deleted_by)) == ("", "", None, str(ids["op"]))
+        assert notice.deleted_at and not s.scalar(select(func.count()).select_from(NoticeRead))
+    assert code_of(a.put(f"{url}/read")) == "unknown_notice"
+    assert code_of(admin.get(f"{url}/reads")) == "unknown_notice"
+    assert code_of(admin.put(url, json=NOTICE)) == "notice_deleted"
+    assert admin.put(edit, json=edit_body(title="고침")).status_code == 204  # 받았던 수정
+    assert code_of(admin.put(f"{url}/edits/{uuid4()}", json=edit_body(2))) == "notice_deleted"
+    assert admin.delete(f"/api/notices/{uuid4()}").status_code == 404
+
+
+def test_scheduled_notice(app, engine):
+    ids, a, b, admin, op = people(app, engine)
+    id, later = uuid4(), ms() + 3_600_000
+    url = f"/api/notices/{id}"
+    body = NOTICE | {"publishAt": later}
+    assert admin.put(url, json=body).status_code == 201
+    assert admin.put(url, json=body).status_code == 200
+    assert code_of(admin.put(url, json=NOTICE)) == "notice_mismatch"
+    assert listed(a) == [] and code_of(a.put(f"{url}/read")) == "unknown_notice"
+    assert (listed(admin)[0]["scheduled"], listed(admin)[0]["createdAt"]) == (True, later)
+    # 예약 중에 고치면 '수정됨'이 아니다
+    assert admin.put(f"{url}/edits/{uuid4()}", json=edit_body(title="예약 고침", publishAt=later + 60_000)).status_code == 204
+    assert listed(a) == [] and listed(admin)[0]["createdAt"] == later + 60_000 and listed(admin)[0]["editedAt"] is None
+    # 시각이 되면 아무것도 실행하지 않아도 보인다
+    with Session(engine) as s:
+        s.execute(update(Notice).where(Notice.id == id).values(publish_at=now()))
+        s.commit()
+    assert listed(a)[0]["title"] == "예약 고침" and "scheduled" not in listed(a)[0]
+    assert a.put(f"{url}/read").status_code == 204
+    # 취소는 삭제. 지난 시각의 예약은 바로 발행한다
+    other = f"/api/notices/{uuid4()}"
+    assert admin.put(other, json=NOTICE | {"publishAt": later}).status_code == 201
+    assert admin.delete(other).status_code == 204 and len(listed(admin)) == 1
+    assert admin.put(f"/api/notices/{uuid4()}", json=NOTICE | {"publishAt": 1000}).status_code == 201
+    assert len(listed(a)) == 2
+
+
+def test_migration_publishes_old_notices_when_they_were_sent(engine, app):
+    config = Config(SERVER / "alembic.ini")
+    config.set_main_option("script_location", str(SERVER / "migrations"))
+    truncate(engine)
+    id = add(engine, "old-admin@x.kr", "admin")
+    command.downgrade(config, "0007")
+    try:
+        with engine.begin() as c:
+            c.execute(text("""INSERT INTO notices (id, title, body, important, author_id, created_at)
+                              VALUES (:id, 't', 'b', true, :who, '2026-01-02T03:04:05Z')"""), {"id": uuid4(), "who": id})
+    finally:
+        command.upgrade(config, "head")
+    with Session(engine) as s:
+        notice = s.scalar(select(Notice))
+        assert (notice.publish_at, notice.revision, notice.confirm_revision) == (notice.created_at, 1, 1)

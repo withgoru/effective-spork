@@ -20,8 +20,12 @@ export type StoredFile = { id: string; data: ArrayBuffer; original?: ArrayBuffer
  * ID는 누를 때 만들어 다시 보낼 때도 같은 것을 쓴다. read는 "확인했습니다".
  */
 export type Outgoing = {
-  key: string; kind: 'draft' | 'inquiry' | 'message' | 'notice' | 'read';
+  key: string; kind: 'draft' | 'inquiry' | 'message' | 'notice' | 'edit' | 'remove' | 'read';
   title?: string; body?: string; important?: boolean; inquiryId?: string; messageId?: string; noticeId?: string;
+  /** 공지: 발행 시각(없으면 바로). 고칠 때는 다시 확인받기와 바탕이 된 판, 확인할 때는 본 판 */
+  publishAt?: number | null; reconfirm?: boolean; revision?: number; editId?: string;
+  /** 쓰는 중인 글의 발행 시각 칸(한국 시간) */
+  at?: string;
   /** 관리자가 새로 묻는 평가자 */
   evaluatorId?: string; evaluatorName?: string;
   createdAt: number;

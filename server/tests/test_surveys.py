@@ -308,7 +308,7 @@ def test_migration_seeds_builtin_and_keeps_existing_data(engine, app):
     config = Config(SERVER / "alembic.ini")
     config.set_main_option("script_location", str(SERVER / "migrations"))
     truncate(engine)
-    command.downgrade(config, "-1")
+    command.downgrade(config, "0006")
     try:
         with engine.begin() as c:
             c.execute(text("""INSERT INTO survey_versions (id, version, definition) VALUES ('trial', 3, '{"stages": []}')"""))

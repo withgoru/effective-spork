@@ -235,7 +235,7 @@ class Audit(Base):
 
 
 class Notice(Base):
-    """보낸 공지. 고치거나 지우지 않는다."""
+    """보낸 공지. 지우면 제목·본문을 비우고 누가 언제 지웠는지만 남긴다."""
 
     __tablename__ = "notices"
     id: Mapped[UUID] = mapped_column(primary_key=True)  # 기기가 만든다
@@ -244,6 +244,23 @@ class Notice(Base):
     important: Mapped[bool]
     author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = received()
+    publish_at: Mapped[datetime] = received()  # 이 시각부터 평가자에게 보인다
+    revision: Mapped[int] = mapped_column(server_default="1")  # 고칠 때마다 1씩
+    confirm_revision: Mapped[int] = mapped_column(server_default="1")  # 이보다 앞 판의 "확인"은 세지 않는다
+    created_digest: Mapped[str | None]  # 처음 보낸 내용. 고친 뒤에 온 재전송도 알아본다
+    edited_at: Mapped[datetime | None]  # 발행한 뒤에 고친 시각
+    deleted_at: Mapped[datetime | None]
+    deleted_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class NoticeEdit(Base):
+    """받은 수정. 재전송을 알아보고, 누가 언제 고쳤는지 남긴다. 내용은 두지 않는다."""
+
+    __tablename__ = "notice_edits"
+    id: Mapped[UUID] = mapped_column(primary_key=True)  # 기기가 만든다
+    notice_id: Mapped[UUID] = mapped_column(ForeignKey("notices.id"), index=True)
+    editor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    received_at: Mapped[datetime] = received()
 
 
 class NoticeRead(Base):
