@@ -67,13 +67,15 @@ export async function deleteContent(userId: string): Promise<void> {
   wiping.add(userId);
   // 다른 계정이 로그인해 쓰는 중이면 그 계정의 알림은 남긴다
   const current = readAccount()?.userId;
-  if (!current || current === userId) await forgetPush();
+  // 알림 정리는 함께 시작만 한다. 브라우저가 답하지 않아도 지우기는 간다.
+  const push = !current || current === userId ? forgetPush() : undefined;
   clearDrafts(userId);
   if (readAccount()?.userId === userId) {
     writeAccount(undefined);
     session.account = undefined; // 입력 화면을 먼저 닫는다
   }
   await finishDeletes();
+  await push;
 }
 
 /** 지웠다고 알린다. 못 알리면 남겨 두고 다음에, 또는 로그인할 때 알린다. */
@@ -217,8 +219,9 @@ export async function logOut(): Promise<void> {
   session.deleting = true;
   session.account = undefined;
   clearDrafts(userId);
-  await forgetPush();
+  const push = forgetPush();
   await finishDeletes();
+  await push; // 화면을 다시 열기 전에. 오래 걸리면 그만 기다린다.
   // 여기서는 잠금을 기다리지 않는다. 이 창의 전송이 긴 사진을 보내는 중일 수 있고, 로그인 화면은 아직 없다.
   await tellLogout();
   await report();
