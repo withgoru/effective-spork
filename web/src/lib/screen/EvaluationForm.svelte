@@ -17,6 +17,9 @@
   import type { Ticket } from '../survey/ticket';
   import { addPhoto, getPhotoBlob, listPhotos, removePhoto, saveAnswer, type Photo } from '../storage/db';
   import { save } from './writes';
+  import { compressPhoto } from '../storage/compress';
+  import { canonical } from '../survey/canonical';
+  import { arrived } from '../sync/state.svelte';
 
   type Props = {
     evaluationId: string;
@@ -35,6 +38,8 @@
   let values = $state(untrack(() => ({ ...props.answers })));
   let photos = $state.raw(untrack(() => props.photos));
   let photoError = $state('');
+  /** 서버에서 받은 값으로 바뀐 문항. 손댄 입력칸은 값이 따라 바뀌지 않아 새로 그린다. */
+  let renewed = $state<Record<string, number>>({});
   let adding = $state(0);
   const ticket = $derived(values[slot('ticket', 'ticket')] as Ticket | undefined);
   const stages = $derived(visibleStages(survey, ticket, values));
@@ -54,6 +59,19 @@
   // 도중 하차역 제목에는 승차권의 하차역을 붙인다
   const station = $derived(stage.when === 'intermediate' && ticket?.alightedAtTerminus === false ? ticket.to?.trim() : '');
   let title = $state<HTMLHeadingElement>();
+
+  $effect(() => {
+    const news = arrived.value;
+    if (news?.evaluationId !== evaluationId) return;
+    untrack(() => {
+      for (const { slot: key, before, after } of news.changes) {
+        // 화면이 받기 전 값 그대로일 때만 바꾼다. 그사이 입력한 것은 건드리지 않는다.
+        if (canonical(values[key] ?? null) !== canonical(before ?? null)) continue;
+        values[key] = after;
+        renewed[key] = (renewed[key] ?? 0) + 1;
+      }
+    });
+  });
 
   onMount(() => {
     const subscription = liveQuery(() => listPhotos(evaluationId)).subscribe({
@@ -78,7 +96,15 @@
     adding++;
     try {
       // track은 실패해도 던지지 않으므로, 사진 부품이 알 수 있게 여기서 던진다
-      if (!(await save(() => addPhoto(evaluationId, stageId, questionId, file))).ok) throw new Error('photo not saved');
+      // 원본을 저장하는 대로 줄인다. 저장 경고에서 '다시 저장'해도 같이 한다. 실패하면 원본이 남고 다음에 다시 한다.
+      let compressed: Promise<boolean> | undefined;
+      const write = () => {
+        const added = addPhoto(evaluationId, stageId, questionId, file);
+        compressed = added.then(compressPhoto, () => false);
+        return added;
+      };
+      if (!(await save(write)).ok) throw new Error('photo not saved');
+      await compressed;
       // 목록에 새 사진이 보인 뒤에 끝낸다. 읽기 실패는 저장 실패가 아니다.
       await listPhotos(evaluationId).then((list) => (photos = list), (e) => (photoError = String(e)));
     } finally {
@@ -103,6 +129,7 @@
   {#each stage.questions as q (q.id)}
     {const key = $derived(slot(stage.id, q.id))}
     <div id="q-{key}" class="rule" role="group" aria-label={q.label} tabindex="-1">
+      {#key renewed[key]}
       {#if q.type === 'rating'}
         <RatingQuestion id={key} label={q.label} required={q.required} value={values[key] as Rating | undefined} onchange={(v) => change(stage.id, q.id, v)} />
       {:else if q.type === 'ticket'}
@@ -115,6 +142,7 @@
         <PhotoQuestion id={key} label={q.label} required={q.required} photos={photos.filter((p) => p.questionId === q.id && stageFor(survey, q.id, p.stageId) === stage.id)} load={getPhotoBlob}
           onadd={(file) => add(stage.id, q.id, file)} onremove={(id) => save(() => removePhoto(id))} />
       {/if}
+      {/key}
     </div>
   {/each}
 {/key}

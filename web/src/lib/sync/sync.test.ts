@@ -4,6 +4,9 @@ import { survey } from '../survey/schema';
 import { addPhoto, createEvaluation, db, loadAnswers, removePhoto, saveAnswer } from '../storage/db';
 import { batches, deviceId, inspect, markSeen, photoTimeout, syncOnce, Transient, unblock } from './sync';
 
+// node에는 canvas가 없어 압축은 바이트를 그대로 두는 것으로 대신한다
+vi.mock('../storage/encode', () => ({ encode: async (image: Blob) => new Blob([await image.arrayBuffer()], { type: 'image/jpeg' }) }));
+
 type Sent = { method: string; path: string; body: any };
 let sent: Sent[] = [];
 const stored = new Set<string>();
@@ -189,6 +192,38 @@ describe('answers', () => {
 });
 
 describe('photos and deletions', () => {
+  const original = async (photo: string) => (await db.files.get(photo))!.original;
+
+  it('drops the original only after the server confirms the upload', async () => {
+    const photo = await addPhoto(id, 'end', 'ticket-photo', jpeg());
+    override = (r) => (r.path.includes('/photos/') ? refuse(503, 'x') : undefined);
+    await expect(syncOnce()).rejects.toThrow(Transient);
+    expect(new Uint8Array((await original(photo))!)).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 7]));
+    override = () => undefined;
+    await syncOnce();
+    expect(await original(photo)).toBeUndefined();
+    expect((await db.files.get(photo))!.data.byteLength).toBe(4);
+  });
+
+  it('compresses a photo saved before compression existed, before its first upload', async () => {
+    const photo = crypto.randomUUID();
+    await db.files.add({ id: photo, data: new Uint8Array([0xff, 0xd8, 0xff, 1, 2]).buffer });
+    await db.photos.add({ id: photo, evaluationId: id, stageId: 'end', questionId: 'ticket-photo', name: 'old.png', type: 'image/png', size: 5, addedAt: 1, deleted: 0 });
+    await syncOnce();
+    expect(photoPuts()[0].path).toContain('name=old.jpg');
+    expect(await db.photos.get(photo)).toMatchObject({ clean: 1, type: 'image/jpeg' });
+  });
+
+  it('accepts that the server already holds the original of an old photo', async () => {
+    const photo = await addPhoto(id, 'end', 'ticket-photo', jpeg());
+    const digest = await crypto.subtle.digest('SHA-256', (await db.files.get(photo))!.data);
+    const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    override = (r) => (r.path.includes('/photos/') ? refuse(409, 'photo_mismatch') : r.method === 'GET' ? json(200, { photos: [{ id: photo, sha256: hash }] }) : undefined);
+    await syncOnce();
+    expect((await inspect()).problems).toEqual([]);
+    expect((await inspect()).pending).toBe(0);
+  });
+
   it('resends identical bytes after a failure, apart from the answers', async () => {
     await addPhoto(id, 'end', 'ticket-photo', jpeg());
     await saveAnswer(id, 'end', 'opinion', 'a');

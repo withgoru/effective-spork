@@ -15,6 +15,7 @@ const web = fileURLToPath(new URL('..', import.meta.url));
 const server = join(web, '../server');
 const API = 'http://127.0.0.1:8765';
 const APP = 'http://127.0.0.1:4765/effective-spork/';
+const picture = readFileSync(join(web, 'static/icon-512.png'));
 const tmp = mkdtempSync(join(tmpdir(), 'sync-'));
 const env = { ...process.env, DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql+psycopg:///ktx_dev', KTX_INSECURE_DEV_AUTH: '1', FILES_DIR: join(tmp, 'files') };
 const children = [];
@@ -75,6 +76,18 @@ async function until(check) {
   throw last;
 }
 
+/** 휴대폰에 저장한 사진(하나)의 SHA-256 */
+const phonePhoto = (page) => page.evaluate(() => new Promise((resolve) => {
+  indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+    const idb = e.target.result;
+    idb.transaction('files').objectStore('files').getAll().onsuccess = async (got) => {
+      idb.close();
+      const digest = await crypto.subtle.digest('SHA-256', got.target.result[0].data);
+      resolve([...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+    };
+  };
+}));
+
 test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { timeout: 90_000 }, async () => {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -90,13 +103,22 @@ test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { ti
   await page.getByRole('button', { name: '새 평가 시작' }).click();
   await page.getByRole('navigation', { name: '평가 단계' }).getByRole('button', { name: /^마무리 \d/ }).click();
   await opinion.fill('처음 의견');
-  const photo = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
-  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.jpg', mimeType: 'image/jpeg', buffer: photo });
+  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.png', mimeType: 'image/png', buffer: picture });
   const id = await until(async () => {
     const found = (await api('/evaluations')).evaluations.find((e) => !known.has(e.id));
     assert.ok(found);
     assert.equal(await value(found.id), '처음 의견');
-    assert.equal((await api(`/evaluations/${found.id}`)).photos[0]?.sha256, createHash('sha256').update(photo).digest('hex'));
+    // 원본 PNG가 아니라 휴대폰에 저장해 둔 압축본과 같은 바이트를 보낸다
+    const [sent] = (await api(`/evaluations/${found.id}`)).photos;
+    assert.equal(sent?.type, 'image/jpeg');
+    assert.equal(sent.sha256, await phonePhoto(page));
+    // 서버가 받았으니 원본은 지웠다
+    assert.equal(await page.evaluate(() => new Promise((resolve) => {
+      indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+        const idb = e.target.result;
+        idb.transaction('files').objectStore('files').getAll().onsuccess = (got) => (idb.close(), resolve(got.target.result.filter((f) => f.original).length));
+      };
+    })), 0);
     return found.id;
   });
   await mark('서버에 보관됨 · 제출 전');
@@ -186,7 +208,7 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   await stageTab('도중 하차역');
   await rateAll(5);
   await stageTab('마무리');
-  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 9]) });
+  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.png', mimeType: 'image/png', buffer: picture });
   await page.locator('#end\\:opinion').fill('의견 없음');
   await page.getByRole('button', { name: '검수하기' }).click();
   const panel = page.getByRole('region', { name: '제출', exact: true });
@@ -226,7 +248,7 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   await page.getByRole('button', { name: '입력 화면으로' }).click();
   await page.locator('#end\\:opinion').fill('고친 의견');
   await page.getByRole('button', { name: '처음으로' }).click();
-  await page.getByRole('button', { name: /제출 후 수정됨/ }).click();
+  await page.getByRole('button', { name: /제출 후 수정됨/ }).first().click();
   await page.getByRole('button', { name: '검수하기' }).click();
   await panel.getByText('제출 후 수정됨').waitFor();
   // 응답을 잃어도 다시 보내 한 건만 남는다
@@ -262,7 +284,69 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   assert.equal(await panel.getByText(/^\s*제출 완료 ·/).count(), 0);
   await page.getByRole('button', { name: '입력 화면으로' }).click();
   await page.getByRole('button', { name: '처음으로' }).click();
-  await page.getByRole('button', { name: /이어서 작성.*제출 후 수정됨/ }).waitFor();
+  await page.getByRole('button', { name: /이어서 작성.*제출 후 수정됨/ }).first().waitFor();
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+/** 서버가 이 평가를 잃은 것처럼 만든다(이전 시점으로 복구). 시험용 DB에서만. */
+function lose(id) {
+  const where = `evaluation_id = '${id}'`;
+  const statements = [...['submissions', 'deletions', 'photos', 'answer_writes', 'answers'].map((t) => `delete from ${t} where ${where}`), `delete from evaluations where id = '${id}'`];
+  execSync(`psql "${env.DATABASE_URL.replace('+psycopg', '')}" -v ON_ERROR_STOP=1 -q -c "${statements.join('; ')}"`, { stdio: ['ignore', 'ignore', 'inherit'] });
+}
+
+test('두 번째 기기가 받아 가고, 서버가 잃으면 다시 채운다', { timeout: 90_000 }, async () => {
+  const errors = [];
+  const open = async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(APP);
+    return page;
+  };
+  const known = new Set((await api('/evaluations')).evaluations.map((e) => e.id));
+  const first = await open();
+  await first.getByRole('button', { name: '새 평가 시작' }).click();
+  await first.getByRole('navigation', { name: '평가 단계' }).getByRole('button', { name: /^마무리 \d/ }).click();
+  await first.locator('#end\\:opinion').fill('첫 기기의 의견');
+  await first.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.png', mimeType: 'image/png', buffer: picture });
+  const id = await until(async () => {
+    const found = (await api('/evaluations')).evaluations.find((e) => !known.has(e.id));
+    assert.ok(found);
+    const full = await api(`/evaluations/${found.id}`);
+    assert.equal(full.photos.length, 1);
+    assert.equal(full.answers[0]?.value, '첫 기기의 의견');
+    return found.id;
+  });
+
+  // 두 번째 기기: 가장 최근 평가로 받아 오고, 사진 바이트도 같다
+  const second = await open();
+  await second.getByRole('button', { name: /이어서 작성/ }).first().click();
+  const opinion = second.locator('#end\\:opinion');
+  await opinion.waitFor();
+  await until(async () => assert.equal(await opinion.inputValue(), '첫 기기의 의견'));
+  await second.getByText('저장한 사진 1장').waitFor();
+  assert.equal(await phonePhoto(second), (await api(`/evaluations/${id}`)).photos[0].sha256);
+
+  // 열어 둔 화면도 새 값을 받는다. 이전 답은 알림에 남는다.
+  await second.getByRole('button', { name: '지금 보내기' }).click();
+  await first.locator('#end\\:opinion').fill('첫 기기에서 다시 고침');
+  await until(async () => assert.equal((await api(`/evaluations/${id}`)).answers[0].value, '첫 기기에서 다시 고침'));
+  await second.getByRole('button', { name: '지금 보내기' }).click();
+  await until(async () => assert.equal(await opinion.inputValue(), '첫 기기에서 다시 고침'));
+  await second.getByText('이전 답: 첫 기기의 의견').waitFor();
+
+  // 서버가 평가를 잃으면, 아무것도 더 쓰지 않아도 앱을 다시 열 때 다시 보낸다
+  lose(id);
+  await first.reload();
+  await until(async () => {
+    const full = await api(`/evaluations/${id}`);
+    assert.equal(full.answers[0]?.value, '첫 기기에서 다시 고침');
+    assert.equal(full.photos.length, 1);
+  });
+  assert.deepEqual(errors, []);
+  await first.context().close();
+  await second.context().close();
 });

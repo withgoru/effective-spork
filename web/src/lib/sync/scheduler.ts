@@ -1,7 +1,11 @@
-/** 언제 보낼지: 열 때, 다시 돌아올 때, 연결될 때, 입력한 뒤 잠시 뒤, "지금 보내기". */
+/**
+ * 언제 보낼지: 열 때, 다시 돌아올 때, 연결될 때, 입력한 뒤 잠시 뒤, "지금 보내기".
+ * 입력한 뒤를 빼고는 보내기 전에 서버와 비교한다(pull.ts).
+ */
 import { liveQuery } from 'dexie';
+import { pullOnce } from './pull';
 import { link, sync } from './state.svelte';
-import { inspect, syncOnce, Transient, unblock } from './sync';
+import { inspect, syncOnce, takeDoubt, Transient, unblock } from './sync';
 
 export const DEBOUNCE = 2000;
 export const backoff = (failures: number) => Math.min(120_000, 5000 * 2 ** (failures - 1));
@@ -9,6 +13,9 @@ export const backoff = (failures: number) => Math.min(120_000, 5000 * 2 ** (fail
 let failures = 0;
 let running: Promise<void> | undefined;
 let again = false;
+/** 보내기 전에 서버와 비교해야 한다 */
+let stale = true;
+let pullFailures = 0;
 let retry: ReturnType<typeof setTimeout> | undefined;
 
 /** 여러 창이 같은 것을 동시에 보내지 않게 한다. */
@@ -16,6 +23,7 @@ const alone = (task: () => Promise<void>): Promise<void> => (navigator.locks ? n
 
 export function run(manual = false): Promise<void> {
   clearTimeout(retry);
+  if (manual) stale = true;
   if (running) {
     if (manual) return running.then(() => run(true));
     again = true;
@@ -28,12 +36,27 @@ export function run(manual = false): Promise<void> {
   link.sending = true;
   running = alone(async () => {
     if (manual) await unblock();
-    await syncOnce();
+    let failed: unknown;
+    const push = (submit: boolean) => syncOnce({ submit }).catch((e) => void (failed ??= e));
+    if (stale) {
+      stale = false;
+      // 답과 사진은 비교를 기다리지 않고 먼저 보낸다. 제출은 그 평가를 비교한 뒤에 보낸다.
+      await push(false);
+      // 비교(받기)에 실패해도 보내기는 막지 않고 늦추지도 않는다. 받지 못하는 사진 하나가 있을 수 있다.
+      await pullOnce(push).then(
+        () => (pullFailures = 0),
+        () => ((stale = true), pullFailures++)
+      );
+    }
+    await push(true);
+    if (takeDoubt()) stale = again = true;
+    if (failed) throw failed;
   })
     .then(
       () => {
         failures = 0;
         link.error = '';
+        if (pullFailures) retry = setTimeout(run, backoff(pullFailures));
       },
       (e) => {
         failures++;
@@ -64,19 +87,21 @@ export function startSync(): () => void {
     },
     error: () => (link.error = 'local')
   });
-  const resume = () => document.visibilityState === 'visible' && void run();
-  const online = () => ((failures = 0), void run());
+  const resume = () => document.visibilityState === 'visible' && ((stale = true), void run());
+  const online = () => ((failures = 0), (stale = true), void run());
   const offline = () => (link.error = 'offline');
   document.addEventListener('visibilitychange', resume);
   addEventListener('pageshow', resume);
   addEventListener('online', online);
   addEventListener('offline', offline);
+  stale = true;
   void run();
   return () => {
     subscription.unsubscribe();
     clearTimeout(debounce);
     clearTimeout(retry);
     failures = 0;
+    pullFailures = 0;
     document.removeEventListener('visibilitychange', resume);
     removeEventListener('pageshow', resume);
     removeEventListener('online', online);

@@ -5,6 +5,9 @@ import { addPhoto, createEvaluation, db, removePhoto, saveAnswer, type Answer, t
 import { inspect, syncOnce, Transient } from './sync';
 import { contentOf, requestSubmit } from './submit';
 
+// node에는 canvas가 없어 압축은 바이트를 그대로 두는 것으로 대신한다
+vi.mock('../storage/encode', () => ({ encode: async (image: Blob) => new Blob([await image.arrayBuffer()], { type: 'image/jpeg' }) }));
+
 type Sent = { method: string; path: string; body: any };
 let sent: Sent[] = [];
 let override: (r: Sent) => Response | undefined | Promise<Response | undefined>;

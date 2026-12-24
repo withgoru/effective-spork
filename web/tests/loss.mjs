@@ -3,7 +3,7 @@
 // 확인하지 않는 것: 휴대폰의 앱 강제 종료·메모리 회수, 전원 차단, iOS Safari, 실제 한글 키보드.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,7 +87,14 @@ const stored = (page) => page.evaluate(async () => {
     answers: answers.map((a) => ({ evaluationId: a.evaluationId, questionId: a.questionId, value: a.value })).sort((a, b) => (a.evaluationId + a.questionId).localeCompare(b.evaluationId + b.questionId)),
     photos: await Promise.all(photos.filter((p) => !p.deleted).map(async (p) => {
       const file = files.find((f) => f.id === p.id);
-      return { evaluationId: p.evaluationId, name: p.name, size: p.size, sha: file ? await hash(file.data) : null };
+      let color = null;
+      if (file) {
+        const bitmap = await createImageBitmap(new Blob([file.data]));
+        const context = new OffscreenCanvas(1, 1).getContext('2d');
+        context.drawImage(bitmap, 0, 0, 1, 1);
+        color = Math.round(context.getImageData(0, 0, 1, 1).data[0] / 40);
+      }
+      return { evaluationId: p.evaluationId, name: p.name, color, size: p.size, sha: file ? await hash(file.data) : null };
     })).then((list) => list.sort((a, b) => a.name.localeCompare(b.name)))
   };
 });
@@ -254,28 +261,119 @@ test('한 글자씩 친 한글 긴 글과 조합 중인 글자가 그대로', ()
   assert.deepEqual(valueOf(data, 'opinion'), ['한글']);
 }));
 
-const png = readFileSync(new URL('../static/icon-512.png', import.meta.url));
-/** 열리는 PNG 뒤에 임의 바이트를 붙여 서로 다른 약 2MB 사진을 만든다. */
-const photo = (i) => ({ name: `ticket-${i}.png`, mimeType: 'image/png', buffer: Buffer.concat([png, randomBytes(2 * 1024 * 1024)]) });
-const expectedPhoto = ({ name, buffer }) => ({ name, size: buffer.length, sha: createHash('sha256').update(buffer).digest('hex') });
+/** 색이 서로 다른 약 2MB BMP. 앱이 JPEG로 줄여 저장해도 색으로 어느 사진인지 알 수 있다. */
+function photo(i) {
+  const [width, height] = [900, 750];
+  const buffer = Buffer.alloc(54 + width * height * 3);
+  buffer.write('BM');
+  buffer.writeUInt32LE(buffer.length, 2);
+  buffer.writeUInt32LE(54, 10);
+  buffer.writeUInt32LE(40, 14);
+  buffer.writeInt32LE(width, 18);
+  buffer.writeInt32LE(height, 22);
+  buffer.writeUInt16LE(1, 26);
+  buffer.writeUInt16LE(24, 28);
+  buffer.fill(Buffer.from([200, 100, i * 40]), 54); // 파랑, 초록, 빨강
+  buffer.fill(255, 54, 54 + width * 3 * 40); // 한 색뿐인 그림은 잘못 만든 압축본으로 본다
+  return { name: `ticket-${i}.bmp`, mimeType: 'image/bmp', buffer };
+}
+const expectedPhoto = ({ name }) => ({ name: name.replace('.bmp', '.jpg'), color: Number(name.match(/\d+/)[0]) });
+/** 원본 저장에 이어 줄인 사진까지 저장됐다 */
+// waitForFunction은 Promise를 기다리기만 하고 다시 확인하지 않으므로 직접 되풀이한다
+async function shrunk(page) {
+  for (let i = 0; i < 200; i++) {
+    if (await page.evaluate(() => new Promise((resolve) => {
+      indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+        const idb = e.target.result;
+        idb.transaction('photos').objectStore('photos').getAll().onsuccess = (got) => (idb.close(), resolve(got.target.result.every((p) => !p.raw)));
+      };
+    }))) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('사진을 줄이지 않았다');
+}
+/** 저장된 바이트(sha)와 크기를 빼고 어느 사진인지만 본다 */
+const which = (photos) => photos.map(({ size, sha, ...rest }) => rest);
 const withoutOwner = (photos) => photos.map(({ evaluationId, ...rest }) => rest);
 const previews = (page) => page.waitForFunction((n) => {
   const images = [...document.querySelectorAll('#q-end\\:ticket-photo img')];
   return images.length === n && images.every((img) => img.complete && img.naturalWidth > 0);
 }, 5);
 
-test('사진 5장이 바이트 그대로 남는다 (6장을 고르면 5장까지만)', () => inContext(async (context) => {
+test('사진 5장이 줄인 JPEG로 저장되고, 그 바이트가 그대로 남는다 (6장을 고르면 5장까지만)', () => inContext(async (context) => {
   let page = await openApp(context);
   await start(page);
   await go(page, '마무리');
   const files = [1, 2, 3, 4, 5, 6].map(photo);
   await page.locator('#end\\:ticket-photo').setInputFiles(files);
   await page.getByText('저장한 사진 5장').waitFor();
+  await shrunk(page);
   await saved(page);
+  const before = (await stored(page)).photos;
   await page.close();
   page = await openApp(context);
   await previews(page);
-  assert.deepEqual(withoutOwner((await stored(page)).photos), files.slice(0, 5).map(expectedPhoto));
+  assert.deepEqual((await stored(page)).photos, before);
+  assert.deepEqual(which(withoutOwner(before)), files.slice(0, 5).map(expectedPhoto));
+  assert.ok(before.every((p) => p.size < files[0].buffer.length / 10));
+}));
+
+test('사진은 위치정보 없이, 긴 변 2000px로 줄여 저장한다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '마무리');
+  const jpeg = Buffer.from(await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(3000, 1500);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, 3000, 1500);
+    context.fillStyle = '#000';
+    context.fillRect(0, 0, 1500, 800);
+    return [...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())];
+  }));
+  // 시작 표시(SOI) 뒤에 가짜 위치정보가 든 EXIF 구획을 끼운다
+  const exif = Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\0FAKE-GPS');
+  const marker = Buffer.from([0xff, 0xe1, 0, exif.length + 2]);
+  await page.locator('#end\\:ticket-photo').setInputFiles({ name: 'camera.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([jpeg.subarray(0, 2), marker, exif, jpeg.subarray(2)]) });
+  await page.getByText('저장한 사진 1장').waitFor();
+  await shrunk(page);
+  await saved(page);
+  const kept = await page.evaluate(() => new Promise((resolve) => {
+    indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+      const idb = e.target.result;
+      idb.transaction('files').objectStore('files').getAll().onsuccess = async (got) => {
+        idb.close();
+        const [{ data, original }] = got.target.result;
+        const { width, height } = await createImageBitmap(new Blob([data]));
+        const text = (bytes) => new TextDecoder('latin1').decode(bytes);
+        resolve({ width, height, text: text(data), original: text(original) });
+      };
+    };
+  }));
+  assert.deepEqual([kept.width, kept.height], [2000, 1000]);
+  assert.ok(!kept.text.includes('Exif') && !kept.text.includes('FAKE-GPS'));
+  // 서버가 확인하기 전에는 원본도 남는다
+  assert.ok(kept.original.includes('FAKE-GPS'));
+}));
+
+test('압축이 빈 그림을 내놓으면 원본을 그대로 둔다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '마무리');
+  // 큰 canvas에 그리기가 조용히 실패하는 휴대폰
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+      if (this.canvas.width <= 64) return draw.apply(this, args);
+    };
+  });
+  const file = photo(3);
+  await page.locator('#end\\:ticket-photo').setInputFiles(file);
+  await page.getByText('저장한 사진 1장').waitFor();
+  await page.getByText('사진을 저장하고 있습니다').waitFor({ state: 'hidden' });
+  await saved(page);
+  const [kept] = (await stored(page)).photos;
+  assert.deepEqual([kept.name, kept.size, kept.sha], [file.name, file.buffer.length, createHash('sha256').update(file.buffer).digest('hex')]);
 }));
 
 /** 해당 저장소 쓰기만 QuotaExceededError로 실패시킨다. 되돌리는 함수는 window.restoreWrites. */
@@ -340,7 +438,8 @@ test("사진 저장이 실패하면 '저장됨' 없이 경고가 남고, 다시 
   await saved(page);
   await page.reload();
   await page.getByText('저장한 사진 1장').waitFor();
-  assert.deepEqual(withoutOwner((await stored(page)).photos), [expectedPhoto(file)]);
+  await shrunk(page);
+  assert.deepEqual(which(withoutOwner((await stored(page)).photos)), [expectedPhoto(file)]);
 }));
 
 test('작성 중에 앱이 새 버전으로 바뀌어도 초안이 그대로 (저장 구조는 같음)', () => inContext(async (context) => {
@@ -350,9 +449,10 @@ test('작성 중에 앱이 새 버전으로 바뀌어도 초안이 그대로 (�
   const file = photo(1);
   await page.locator('#end\\:ticket-photo').setInputFiles(file);
   await page.getByText('저장한 사진 1장').waitFor();
+  await shrunk(page);
   await saved(page);
   const before = await stored(page);
-  assert.deepEqual(withoutOwner(before.photos), [expectedPhoto(file)]);
+  assert.deepEqual(which(withoutOwner(before.photos)), [expectedPhoto(file)]);
 
   server.setRoot(join(tmp, 'v2'));
   await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
@@ -373,6 +473,7 @@ test('작성 중에 앱이 새 버전으로 바뀌어도 초안이 그대로 (�
   }
   assert.equal(await page.locator('#end\\:opinion').inputValue(), '새 버전 대기 중에 쓴 의견');
   await page.getByText('저장한 사진 1장').waitFor();
+  await shrunk(page);
   await go(page, '운행 중');
   assert.equal(await page.locator('#during\\:during-note').inputValue(), NOTE);
   assert.deepEqual(await stored(page), latest);
@@ -389,6 +490,7 @@ test('초안 두 개의 답과 사진이 섞이지 않는다', () => inContext(a
     await page.locator('#end\\:opinion').fill(draft.note);
     await page.locator('#end\\:ticket-photo').setInputFiles(draft.file);
     await page.getByText('저장한 사진 1장').waitFor();
+    await shrunk(page);
     await saved(page);
     draft.id = (await stored(page)).answers.find((a) => a.value === draft.note).evaluationId;
     await home(page);
@@ -406,7 +508,7 @@ test('초안 두 개의 답과 사진이 섞이지 않는다', () => inContext(a
   const data = await stored(page);
   assert.equal(data.evaluations.length, 2);
   assert.equal(data.answers.length, 4);
-  assert.deepEqual(data.photos, drafts.map((d) => ({ evaluationId: d.id, ...expectedPhoto(d.file) })));
+  assert.deepEqual(which(data.photos), drafts.map((d) => ({ evaluationId: d.id, ...expectedPhoto(d.file) })));
   for (const d of drafts) {
     const own = data.answers.filter((a) => a.evaluationId === d.id);
     assert.deepEqual(own.map((a) => a.questionId), ['during-inquiry', 'opinion']);
@@ -418,6 +520,7 @@ test('초안 두 개의 답과 사진이 섞이지 않는다', () => inContext(a
     await page.locator('#end\\:opinion').waitFor();
     assert.equal(await page.locator('#end\\:opinion').inputValue(), d.note);
     await page.getByText('저장한 사진 1장').waitFor();
+    await shrunk(page);
     await go(page, '운행 중');
     assert.equal(await page.locator('#during\\:during-inquiry').getAttribute('aria-valuetext'), d.label);
     // 옮겨 보기만 한 것은 돌아갈 자리를 바꾸지 않는다
@@ -447,6 +550,7 @@ test('사진 삭제 확인창: 취소와 Esc는 남기고, 삭제하기만 지�
   const files = [photo(1), photo(2)];
   await page.locator('#end\\:ticket-photo').setInputFiles(files);
   await page.getByText('저장한 사진 2장').waitFor();
+  await shrunk(page);
   await saved(page);
   const dialog = page.getByRole('dialog');
   const ask = async () => {
@@ -459,16 +563,18 @@ test('사진 삭제 확인창: 취소와 Esc는 남기고, 삭제하기만 지�
   await ask();
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  assert.deepEqual(withoutOwner((await stored(page)).photos), files.map(expectedPhoto));
+  assert.deepEqual(which(withoutOwner((await stored(page)).photos)), files.map(expectedPhoto));
 
   await ask();
   await dialog.getByRole('button', { name: '삭제하기' }).click();
   await page.getByText('저장한 사진 1장').waitFor();
+  await shrunk(page);
   await saved(page);
   await page.close();
   page = await openApp(context);
   await page.getByText('저장한 사진 1장').waitFor();
-  assert.deepEqual(withoutOwner((await stored(page)).photos), [expectedPhoto(files[1])]);
+  await shrunk(page);
+  assert.deepEqual(which(withoutOwner((await stored(page)).photos)), [expectedPhoto(files[1])]);
 }));
 
 test('짧은 글과 도중 하차역의 답이 새로고침 뒤에도 그대로, 고친 자리로 돌아온다', () => inContext(async (context) => {
@@ -657,6 +763,7 @@ test('검수: 저장된 값을 보여주고, 저장에 실패한 동안에는 �
   await go(page, '마무리');
   await page.locator('#end\\:ticket-photo').setInputFiles(photo(1));
   await page.getByText('저장한 사진 1장').waitFor();
+  await shrunk(page);
   await page.locator('#end\\:opinion').fill(OPINION);
   await saved(page);
 
