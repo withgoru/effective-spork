@@ -28,7 +28,7 @@
   }
   async function issue(account) { target = account; code = String(100000 + Math.floor(Math.random() * 900000)); await tick(); codeDialog.showModal(); }
   async function askOut(account) { target = account; await tick(); outDialog.showModal(); }
-  function out(event) { if (event.submitter?.value === 'ok') announce(`${target.name}의 모든 기기에서 로그아웃했습니다. (시안)`); }
+  function out(event) { if (event.submitter?.value === 'ok') announce(`${target.name}의 로그아웃을 요청했습니다. 휴대폰이 연결되면 내용을 지웁니다. (시안)`); }
 </script>
 
 <Heading>계정</Heading>
@@ -86,8 +86,10 @@
 <dialog bind:this={outDialog} aria-labelledby="out-title" class="sheet wide">
   <h1 id="out-title">{target?.name}의 모든 기기에서 로그아웃할까요?</h1>
   <p>휴대폰을 잃어버렸을 때 씁니다. 다시 쓰려면 새로 로그인해야 합니다.</p>
+  <p>휴대폰에 저장된 내용은 <strong>보내지 않은 것까지 모두 삭제되며 되돌릴 수 없습니다.</strong></p>
+  <p>휴대폰이 서버에 연결될 때 적용됩니다. 오프라인이면 그때까지 내용이 남아 있습니다.</p>
   <form method="dialog" class="flex flex-wrap justify-end gap-2" onsubmit={out}>
     <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">로그아웃</Button>
+    <Button type="submit" value="ok" variant="destructive">삭제하고 로그아웃</Button>
   </form>
 </dialog>
