@@ -5,16 +5,18 @@ from typing import Annotated
 
 from pydantic import AfterValidator, Field
 
+from .validation import invisible
+
 
 def _clean(value: str) -> str:
     value.encode()  # 짝 없는 서로게이트는 저장할 수 없다(UnicodeEncodeError는 ValueError)
-    if not value.strip():
+    if invisible(value):
         raise ValueError("blank")
     return value
 
 
-# 한 줄: 제어 문자 불가. 여러 줄: 탭과 줄바꿈만 허용
-Title = Annotated[str, Field(max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$"), AfterValidator(_clean)]
+# 한 줄: 제어 문자와 줄바꿈 문자(U+0085, U+2028, U+2029) 불가. 여러 줄: 탭과 줄바꿈만 허용
+Title = Annotated[str, Field(max_length=200, pattern=r"^[^\x00-\x1f\x7f\x85\u2028\u2029]+$"), AfterValidator(_clean)]
 
 
 def _body(value: str) -> str:

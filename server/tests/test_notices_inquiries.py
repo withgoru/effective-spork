@@ -38,7 +38,9 @@ def test_notices(app, engine):
     assert admin.put(url, json=NOTICE).status_code == 201
     assert op.put(url, json=NOTICE).status_code == 200  # 재전송
     assert code_of(admin.put(url, json=NOTICE | {"title": "다름"})) == "notice_mismatch"
-    for bad in ({"title": " "}, {"title": "a\nb"}, {"body": "x" * 10001}, {"body": "a\u0000"}, {"title": "x" * 201}):
+    for bad in ({"title": " "}, {"title": "a\nb"}, {"body": "x" * 10001}, {"body": "a\u0000"}, {"title": "x" * 201},
+                {"title": "\u200b\u2060"}, {"title": "\u3164"}, {"body": "\u200b\n\ufeff"},
+                {"title": "a\u2028b"}, {"title": "a\u2029b"}, {"title": "a\x85b"}):
         assert admin.put(f"/api/notices/{uuid4()}", json=NOTICE | bad).status_code == 422
     assert a.get("/api/notices").json()["notices"][0]["readAt"] is None
     assert "readCount" not in a.get("/api/notices").json()["notices"][0]
@@ -85,7 +87,7 @@ def test_inquiry_thread_and_isolation(app, engine):
     assert [(m["from"], m["mine"], m["body"]) for m in seen] == [("evaluator", True, "질문입니다"), ("staff", False, "답변")]
     assert all("authorName" not in m for m in seen)
     assert [m["authorName"] for m in op.get(url).json()["messages"]] == ["a", "admin"]
-    for bad in (" ", "x" * 4001, "a\u0000"):
+    for bad in (" ", "x" * 4001, "a\u0000", "\u200b\u3164"):
         assert a.put(f"{url}/messages/{uuid4()}", json=reply_body(bad)).status_code == 422
 
 
