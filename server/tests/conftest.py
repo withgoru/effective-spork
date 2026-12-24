@@ -18,7 +18,7 @@ SURVEY = {
     "id": "trial", "version": 3, "title": "시험",
     "stages": [{"id": "end", "name": "마무리", "questions": [
         {"id": "opinion", "type": "long", "label": "의견", "required": True},
-        {"id": "ticket-photo", "type": "photo", "label": "사진", "required": True},
+        {"id": "ticket-photo", "type": "photo", "label": "사진", "required": False},
     ]}],
 }
 
