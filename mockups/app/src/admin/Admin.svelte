@@ -45,7 +45,12 @@
   // 이 계정이 쓰다 만 답장·보충 정보·문의·공지
   const unsent = () => Object.entries(drafts.replies).some(([key, text]) => key.startsWith(`${ui.role}:`) && text?.trim())
     || [...document.querySelectorAll('main [data-draft]')].some((field) => field.value.trim());
-  const askLogout = () => (unsent() ? logoutDialog.showModal() : logout());
+  let losing = $state(false);
+  async function askLogout() {
+    losing = unsent();
+    await tick();
+    logoutDialog.showModal();
+  }
   $effect(() => { document.title = `${ui.role ? titles[ui.screen] : '로그인'} | 열차 모니터링 관리자 시안`; });
 </script>
 
@@ -63,9 +68,14 @@
 
 <dialog bind:this={logoutDialog} aria-labelledby="logout-title" class="sheet">
   <h1 id="logout-title">로그아웃할까요?</h1>
-  <p>보내지 않은 내용이 있습니다. 로그아웃하면 <strong>이 기기에서 삭제되며 되돌릴 수 없습니다.</strong></p>
+  {#if losing}
+    <p>보내지 않은 내용이 있습니다. 로그아웃하면 <strong>이 기기에서 삭제되며 되돌릴 수 없습니다.</strong></p>
+  {:else}
+    <p>로그아웃하면 이 기기의 내용은 지워집니다. 서버에 있는 것은 다음에 로그인하면 다시 보입니다.</p>
+    <p>다시 로그인하려면 새 접속 코드가 필요합니다.</p>
+  {/if}
   <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => { if (e.submitter?.value === 'ok') logout(); }}>
     <Button type="submit" value="cancel" size="lg" autofocus>취소</Button>
-    <Button type="submit" value="ok" size="lg" variant="destructive">삭제하고 로그아웃</Button>
+    <Button type="submit" value="ok" size="lg" variant={losing ? 'destructive' : 'outline'}>{losing ? '삭제하고 로그아웃' : '로그아웃'}</Button>
   </form>
 </dialog>

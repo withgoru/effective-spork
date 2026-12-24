@@ -16,10 +16,12 @@
   let wiped = $state(false);
   onMount(() => void (wiped = takeNotice() === 'remote'));
 
+  /** 지워지면 되돌릴 수 없는 것이 있다. 없어도 로그아웃은 항상 확인한다. */
+  const losing = $derived(!!(warn.queued || warn.other || warn.unsaved || warn.unknown));
+
   async function ask() {
     // 읽지 못하면 없다고 하지 않고 묻는다
     warn = await unsent().catch(() => ({ queued: 0, other: 0, unsaved: false, unknown: true }));
-    if (!warn.queued && !warn.other && !warn.unsaved && !warn.unknown) return logOut();
     await tick();
     dialog?.showModal();
   }
@@ -51,11 +53,16 @@
       {#if warn.other}<p>작성 중이거나 보내지 않은 내용이 있는 평가가 <strong>{warn.other}건</strong> 있습니다.</p>{/if}
       {#if warn.unsaved}<p>아직 휴대폰에도 저장하지 못한 입력이 있습니다.</p>{/if}
       {#if warn.unknown}<p>보내지 않은 내용이 있는지 확인하지 못했습니다.</p>{/if}
-      <p>로그아웃하면 <strong>이 휴대폰에서 삭제되며 되돌릴 수 없습니다.</strong></p>
+      {#if losing}
+        <p>로그아웃하면 <strong>이 휴대폰에서 삭제되며 되돌릴 수 없습니다.</strong></p>
+      {:else}
+        <p>로그아웃하면 이 휴대폰의 내용은 지워집니다. 서버에 있는 것은 다음에 로그인하면 다시 보입니다.</p>
+        <p>다시 로그인하려면 새 접속 코드가 필요합니다.</p>
+      {/if}
     </div>
     <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && logOut()}>
       <Button type="submit" value="cancel" size="lg" autofocus>취소</Button>
-      <Button type="submit" value="ok" size="lg" variant="destructive">삭제하고 로그아웃</Button>
+      <Button type="submit" value="ok" size="lg" variant={losing ? 'destructive' : 'outline'}>{losing ? '삭제하고 로그아웃' : '로그아웃'}</Button>
     </form>
   </dialog>
 {/if}
