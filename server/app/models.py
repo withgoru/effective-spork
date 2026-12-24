@@ -232,3 +232,44 @@ class Audit(Base):
     target: Mapped[str]
     detail: Mapped[dict]
     at: Mapped[datetime] = received()
+
+
+class Notice(Base):
+    """보낸 공지. 고치거나 지우지 않는다."""
+
+    __tablename__ = "notices"
+    id: Mapped[UUID] = mapped_column(primary_key=True)  # 기기가 만든다
+    title: Mapped[str]
+    body: Mapped[str]
+    important: Mapped[bool]
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = received()
+
+
+class NoticeRead(Base):
+    __tablename__ = "notice_reads"
+    notice_id: Mapped[UUID] = mapped_column(ForeignKey("notices.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    read_at: Mapped[datetime] = received()
+
+
+class Inquiry(Base):
+    """문의 스레드: 평가자 한 사람과 관리자·운영자 사이의 대화."""
+
+    __tablename__ = "inquiries"
+    id: Mapped[UUID] = mapped_column(primary_key=True)  # 기기가 만든다
+    evaluator_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str]
+    created_at: Mapped[datetime] = received()
+
+
+class InquiryMessage(Base):
+    __tablename__ = "inquiry_messages"
+    id: Mapped[UUID] = mapped_column(primary_key=True)  # 기기가 만든다
+    inquiry_id: Mapped[UUID] = mapped_column(ForeignKey("inquiries.id"), index=True)
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    from_staff: Mapped[bool]  # 쓴 때의 입장. 역할이 바뀌어도 그대로다
+    body: Mapped[str]
+    # 순서를 정하는 값. 트랜잭션 시작이 아니라 잠금을 얻고 넣는 순간이어야 한다
+    received_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())

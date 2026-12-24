@@ -3,7 +3,7 @@
 서버에는 두 가지 모드가 있습니다.
 
 - **로그인 모드**(기본): 아래 [로그인과 세션](#로그인과-세션)의 쿠키가 필요합니다. 평가·답·사진·제출은 **로그인한 사람의 것만** 보이고 저장됩니다.
-- **개발 모드**(`KTX_INSECURE_DEV_AUTH=1`, 시험용): 인증 없이 모든 요청을 하나의 소유자(`INSECURE-DEV-CLIENT`)로 처리하고 응답에 `X-Insecure-Dev-Auth: 1`이 붙습니다. `Host`가 `localhost`/`127.0.0.1`인 loopback 요청만 받습니다. 로그인·계정·기수 API는 없습니다(`404`). 배포 환경에서는 시작하지 않습니다.
+- **개발 모드**(`KTX_INSECURE_DEV_AUTH=1`, 시험용): 인증 없이 모든 요청을 하나의 소유자(`INSECURE-DEV-CLIENT`)로 처리하고 응답에 `X-Insecure-Dev-Auth: 1`이 붙습니다. `Host`가 `localhost`/`127.0.0.1`인 loopback 요청만 받습니다. 로그인·계정·기수·공지·문의 API는 없습니다(`404`). 배포 환경에서는 시작하지 않습니다.
 
 - 경로는 `/api`로 시작합니다. CORS 헤더는 없으므로 같은 출처(개발 서버의 `/api` 프록시)로 부르세요.
 - 로그인 모드에서 `GET`이 아닌 **모든 요청**(로그인, 사진 업로드 포함)에는 `X-KTX-Request: 1` 헤더가 필요합니다. 없거나 `Sec-Fetch-Site`가 다른 사이트면 `403 csrf_check_failed`. `fetch`는 `credentials: 'same-origin'`(기본값)이면 됩니다.
@@ -304,6 +304,35 @@
 
 `GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). 열은 평가마다 자기 설문 버전의 정의에서 만들고 `설문 버전` 열이 있습니다. 그 버전에 없는 문항은 빈 칸이며, 단계 이름이나 문항 문구를 고치면 열이 나뉩니다. 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
 
+## 공지
+
+공지·문의의 시각(`createdAt`, `lastMessageAt`, `readAt`)은 **서버 시각**(ms)입니다. 로그인 모드에만 있습니다.
+
+| 요청 | 권한 | 내용 |
+|---|---|---|
+| `GET /api/notices` | 로그인 | 새 것부터 `{"notices": [{id, title, body, important, createdAt, readAt}]}`. `readAt`은 내가 확인한 시각(안 했으면 `null`). 관리자·운영자에게는 `readCount`, `audienceCount`(활성 평가자 기준)를 더함 |
+| `PUT /api/notices/{id}` `{"title", "body", "important"}` | 관리자·운영자 | `id`는 기기가 만든 UUID. `201`, 같은 내용의 재전송은 `200`, 다르면 `409 notice_mismatch`. 보낸 공지는 고치거나 지울 수 없음 |
+| `PUT /api/notices/{id}/read` | 로그인 | `204`. "확인했습니다". 다시 보내도 처음 시각 유지. `404 unknown_notice` |
+| `GET /api/notices/{id}/reads` | 관리자·운영자 | `{"users": [{userId, name, readAt}]}` 활성 평가자 전원 |
+
+`title`은 한 줄 200자, `body`는 10000자 이하(공백만 불가). 공지는 모든 계정에 보입니다(기수별 대상 없음).
+
+## 문의
+
+평가자 한 사람과 관리자·운영자 사이의 대화이며 **익명이 아닙니다**. 평가자는 자기 것만 보고 씁니다(남의 것은 `404 unknown_inquiry`). 관리자·운영자는 전부 봅니다.
+
+| 요청 | 권한 | 내용 |
+|---|---|---|
+| `GET /api/inquiries` | 로그인 | 최근에 글이 온 것부터 `{"inquiries": [{id, title, createdAt, lastMessageAt, awaiting}]}`. `awaiting`은 답할 차례(`staff`·`evaluator`). 관리자·운영자에게는 `evaluatorId`, `evaluatorName`을 더함 |
+| `GET /api/inquiries/{id}` | 로그인 | 위 항목 + `messages: [{id, from, mine, body, createdAt}]`(서버에 도착한 순서). `from`은 `evaluator`·`staff`. `authorName`은 관리자·운영자에게만 |
+| `PUT /api/inquiries/{id}` `{"title", "message": {"id", "body", "createdAt"}, "evaluatorId"?}` | 로그인 | 스레드와 첫 글. 두 `id`는 기기가 만든 UUID. 관리자·운영자는 `evaluatorId` 필수(`422 evaluator_required`, `422 not_an_evaluator`, `409 user_inactive`), 평가자가 보내면 `403` |
+| `PUT /api/inquiries/{id}/messages/{messageId}` `{"body", "createdAt"}` | 로그인 | 답장 |
+
+- 두 `PUT`은 `201`(새로 저장), 그대로 재전송하면 `200`이며 응답은 `GET /api/inquiries/{id}`와 같습니다. 같은 ID에 다른 내용은 `409 inquiry_mismatch`·`message_mismatch`. 답장은 스레드를 서버가 받은 뒤에 보냅니다.
+- 여기의 `createdAt`(요청)은 기기 시각이며, 비활성 계정이 비활성화 뒤에 쓴 글을 거절하는 데만 씁니다(`409 account_inactive_new_content`).
+- `title`은 한 줄 200자, `body`는 4000자 이하(공백만 불가). 글은 고치거나 지울 수 없습니다.
+- 휴대폰의 보내지 않은 글은 로그아웃·원격 로그아웃 때 지웁니다(위 [삭제 지시](#삭제-지시와-그-밖의-401)). 원격 로그아웃한 세션의 요청은 저장되지 않습니다.
+
 ## 아직 없음
 
-메일 발송, 기한 표시, 보충 정보와 대화, 기수 종료 후 도착분 보류.
+푸시 알림, 메일 발송, 기한 표시, 보충 정보와 대화, 기수 종료 후 도착분 보류.

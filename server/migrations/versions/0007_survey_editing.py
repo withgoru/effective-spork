@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = '0007'
-down_revision = '0005'  # 0006(#94)과 병렬로 만들었다. 합칠 때 '0006'으로 바꾼다.
+down_revision = '0006'
 
 SURVEY_ID = 'monitoring'
 
