@@ -48,6 +48,8 @@ IP별 제한은 기본으로 접속한 주소를 씁니다. 프록시 뒤에서�
 - 실제보다 크게 잡으면 IP를 지어낼 수 있습니다. 프록시를 거치지 않고 서버에 닿는 길이 있으면 0으로 두세요.
 - `uvicorn --forwarded-allow-ips='*'`는 쓰지 마세요.
 
+앱과 함께 손으로 써 보려면 `KTX_ALLOWED_HOSTS=localhost,127.0.0.1`과 `KTX_MAIL_OUTBOX`를 두고 실행한 뒤 `web/`에서 `KTX_SYNC=1 npm run dev`를 실행합니다(Chrome의 `http://localhost`). `npm run test:sync`는 로그인 없는 모드와 로그인 모드를 모두 시험합니다.
+
 ## 시험
 
 시험은 DB의 `public` 스키마를 **지우고** 다시 만듭니다. 이름이 `_test`로 끝나는 DB만 받습니다.

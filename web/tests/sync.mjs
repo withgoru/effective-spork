@@ -38,6 +38,7 @@ const built = () => readdirSync(join(web, 'build'), { recursive: true }).filter(
 before(async () => {
   build('');
   assert.ok(!built().includes('ktx-sync') && !built().includes('/evaluations/'), '기본 빌드에 전송 코드가 있다');
+  for (const word of ['session_revoked_wipe', '/login/code', '삭제하고 로그아웃', 'x-ktx-request', 'effective-spork-account']) assert.ok(!built().includes(word), `기본 빌드에 로그인 코드가 있다: ${word}`);
   build('1');
   execSync('uv run alembic upgrade head', { cwd: server, env, stdio: ['ignore', 'ignore', 'inherit'] });
   start('uv', ['run', 'uvicorn', 'app.main:create_app', '--factory', '--port', '8765'], server);

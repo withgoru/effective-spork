@@ -26,6 +26,7 @@
 
   // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
+  const accountBar = __SYNC__ ? import('../lib/account/AccountBar.svelte') : undefined;
   let syncPanel = $state<{ reveal(): void }>();
   const submitLabels = { none: '제출 전', queued: '제출 대기', done: '제출 완료', changed: '제출 후 수정됨', failed: '제출하지 못함' };
   // 아주 좁은 화면에서는 아이콘을 빼서 경고 버튼이 두 줄을 넘지 않게 한다
@@ -239,6 +240,11 @@
     </div>
   </div>
 </header>
+{#if __SYNC__}
+  {#await accountBar then module}
+    {#if module}<module.default />{/if}
+  {/await}
+{/if}
 
 <main class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
   <SaveWarning bind:this={warning} {drafts} ondiscard={discarded} />
@@ -285,6 +291,10 @@
               <span class="flex min-w-0 flex-col">
                 <span>{when(draft.createdAt)}에 시작</span>
                 <span class="text-sm font-normal text-muted-foreground">이어서 작성 · 마지막 수정 {when(draft.updatedAt)}</span>
+                {const review = $derived(__SYNC__ ? sync.value?.reviews.get(draft.id) : undefined)}
+                {#if review}
+                  <span class="text-sm">{review.status === 'confirmed' ? '확정' : '불인정 · 눌러서 확인'}</span>
+                {/if}
                 {#if state}
                   <span class="with-icon text-sm">{#if submitIcons[state]}<Icon svg={submitIcons[state]} />{/if}{submitLabels[state]}</span>
                 {/if}

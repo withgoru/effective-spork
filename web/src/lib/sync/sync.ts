@@ -3,8 +3,10 @@
  * "어디까지 보냈는지"만 적는다(답은 ackedRev·baseServerRev, 나머지는 meta의 sync:* 항목).
  * 서버가 받았다고 확인한 것만 보낸 것으로 적는다. 서버 값을 받아 오는 것은 pull.ts.
  */
+import { unauthorized } from '../account/session';
+import { readAccount } from '../account/store';
 import { compressPhoto } from '../storage/compress';
-import { db, type Answer, type Evaluation, type Photo } from '../storage/db';
+import { db, ownerId, type Answer, type Evaluation, type Photo } from '../storage/db';
 import { stageFor } from '../survey/schema';
 import { canonical, contentOf, currentContent, sameContent, submitKey, submitStatus, type Slot, type Submission, type SubmitStatus } from './submit';
 
@@ -12,10 +14,16 @@ export type Problem = { key: string; evaluationId: string; code: string; stageId
 export type Conflict = { key: string; evaluationId: string; stageId: string; questionId: string; /** overwritten이면 value는 서버의 답, mine은 휴대폰의 답 */
   kind: 'displaced' | 'overwritten' | 'superseded' | 'pulled'; value: unknown; mine?: unknown; seen: boolean };
 type Work = { evaluation: Evaluation; remove: boolean; put: boolean; answers: Answer[]; uploads: Photo[]; removals: Photo[]; submit?: string };
-export type Snapshot = { total: number; pending: number; signature: string; work: Work[]; problems: Problem[]; conflicts: Conflict[]; submissions: Map<string, SubmitStatus> };
+/** 관리자·운영자의 확정·불인정 */
+export type Review = { status: 'confirmed' | 'rejected'; submissionId: string; reasonCode: string | null; reason: string | null; at: number };
+export type Snapshot = { reviews: Map<string, Review>; total: number; pending: number; signature: string; work: Work[]; problems: Problem[]; conflicts: Conflict[]; submissions: Map<string, SubmitStatus> };
 
 /** 나중에 같은 요청을 다시 보내면 될 수 있는 실패 */
 export class Transient extends Error {}
+/** 다시 로그인해야 보낼 수 있다. 아무것도 지우지 않는다. */
+export class Unauthenticated extends Transient {}
+/** 서버가 이 계정의 요청을 받지 않는다(403). 내용은 그대로 두고 나중에 다시 한다. */
+export class Forbidden extends Transient {}
 /** 같은 요청을 다시 보내도 소용없는 거절 */
 export class Rejected extends Error {
   constructor(readonly status: number, readonly code: string, readonly slots?: Slot[]) {
@@ -112,7 +120,8 @@ export function inspect(): Promise<Snapshot> {
       work.push(item);
     }
     const conflicts = entries.filter((e) => e.key.startsWith('sync:conflict:')).map((e) => ({ ...(e.value as Omit<Conflict, 'key'>), key: e.key })).filter((c) => !c.seen);
-    return { total: evaluations.filter((e) => !e.deleted).length, pending, signature: signature.join('|'), work, problems, conflicts, submissions };
+    const reviews = new Map(entries.filter((e) => e.key.startsWith('sync:review:')).map((e) => [e.key.slice('sync:review:'.length), e.value as Review]));
+    return { reviews, total: evaluations.filter((e) => !e.deleted).length, pending, signature: signature.join('|'), work, problems, conflicts, submissions };
   });
 }
 
@@ -144,9 +153,13 @@ export function takeDoubt(): boolean {
 
 /** 2xx면 [본문, 상태] */
 export async function call(method: string, path: string, body?: BodyInit, type = 'application/json', timeout = 30_000): Promise<[unknown, number]> {
+  // 다른 창에서 계정이 바뀌었으면 이 창의 내용을 보내지 않는다
+  if (readAccount()?.userId !== ownerId) throw new Transient('account changed');
   let response: Response, text: string;
+  const headers: Record<string, string> = method === 'GET' ? {} : { 'x-ktx-request': '1' };
+  if (body !== undefined) headers['content-type'] = type;
   try {
-    response = await fetch(`/api${path}`, { method, body, headers: body === undefined ? {} : { 'content-type': type }, cache: 'no-store', signal: AbortSignal.timeout(timeout) });
+    response = await fetch(`/api${path}`, { method, body, headers, cache: 'no-store', signal: AbortSignal.timeout(timeout) });
     text = await response.text();
   } catch (e) {
     throw new Transient(String(e));
@@ -161,7 +174,14 @@ export async function call(method: string, path: string, body?: BodyInit, type =
     if (method === 'DELETE' ? response.status !== 204 : !data) throw new Transient(`unexpected ${response.status}`);
     return [data, response.status];
   }
-  const { code, answers: slots } = (data as { detail?: { code?: string; answers?: Slot[] } } | undefined)?.detail ?? {};
+  if (response.status === 401) {
+    // 같은 휴대폰을 쓰던 다른 계정의 삭제 지시도 여기로 온다. 따른 뒤에는 곧 다시 보낸다.
+    if (await unauthorized(401, data)) throw new Transient('wipe');
+    throw new Unauthenticated('401');
+  }
+  const { code, answers, items } = (data as { detail?: { code?: string; answers?: Slot[]; items?: Slot[] } } | undefined)?.detail ?? {};
+  if (response.status === 403) throw new Forbidden(code ?? '403');
+  const slots = answers ?? items?.map(({ stageId, questionId }) => ({ stageId, questionId }));
   if (PERMANENT.includes(response.status) || code === 'unknown_photo' || code === 'unknown_evaluation') throw new Rejected(response.status, code ?? String(response.status), slots);
   throw new Transient(`${response.status}`);
 }
