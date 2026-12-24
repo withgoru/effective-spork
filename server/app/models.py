@@ -149,7 +149,7 @@ class LoginSession(Base):
     created_at: Mapped[datetime] = received()
     last_used_at: Mapped[datetime] = received()
     revoked_at: Mapped[datetime | None]
-    revoked_reason: Mapped[str | None]  # logout | remote | replaced | role_changed
+    revoked_reason: Mapped[str | None]  # logout | remote | replaced | role_changed | totp_reset
     wiped_at: Mapped[datetime | None]  # 원격 로그아웃한 기기가 삭제를 알려 온 시각
 
 
@@ -174,6 +174,7 @@ class LoginFailure(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email_key: Mapped[str] = mapped_column(index=True)
     ip: Mapped[str] = mapped_column(index=True)
+    kind: Mapped[str] = mapped_column(server_default="email")  # 틀린 코드의 종류: email | operator
     at: Mapped[datetime] = received()
 
 

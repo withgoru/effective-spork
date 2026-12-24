@@ -4,7 +4,10 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .common import check_not_deleted, check_not_reviewed, current_client, fail, link_cohort, live_evaluation, lock, session
+from .common import (
+    Principal, check_not_deleted, check_not_reviewed, check_written_before_deactivation, current_client, fail, link_cohort,
+    live_evaluation, lock, principal, session,
+)
 from .models import Answer, AnswerWrite, Deletion, Evaluation, Photo, Review, SurveyVersion
 from .schemas import (
     AnswerIn, AnswerOut, AnswerResult, AnswersIn, AnswersOut, Conflict, Displaced, EvaluationFull,
@@ -34,7 +37,8 @@ def photo_out(p: Photo) -> PhotoOut:
 
 
 @router.put("/{evaluation_id}")
-def put_evaluation(evaluation_id: UUID, body: EvaluationIn, response: Response, s: Session = Depends(session), client: str = Depends(current_client)) -> EvaluationOut:
+def put_evaluation(evaluation_id: UUID, body: EvaluationIn, response: Response, s: Session = Depends(session), who: Principal = Depends(principal)) -> EvaluationOut:
+    client = who.id
     lock(s, f"evaluation:{evaluation_id}")
     check_not_deleted(s, "evaluation", evaluation_id)
     e = s.get(Evaluation, evaluation_id)
@@ -46,6 +50,7 @@ def put_evaluation(evaluation_id: UUID, body: EvaluationIn, response: Response, 
         if body.updatedAt >= e.updated_at and not e.review_status:
             e.updated_at, e.last_stage, e.last_question = body.updatedAt, body.lastStage, body.lastQuestion
     else:
+        check_written_before_deactivation(who, body.createdAt)
         if not s.get(SurveyVersion, (body.surveyId, body.surveyVersion)):
             raise fail(422, "unknown_survey")
         e = Evaluation(id=evaluation_id, owner_id=client, survey_id=body.surveyId, survey_version=body.surveyVersion,
@@ -105,7 +110,7 @@ def result_of(w: AnswerWrite) -> AnswerResult:
                         status=w.status, displaced=displaced)
 
 
-def apply_answer(s: Session, evaluation: Evaluation, device_id: UUID, item: AnswerIn) -> AnswerResult:
+def apply_answer(s: Session, evaluation: Evaluation, device_id: UUID, item: AnswerIn, who: Principal) -> AnswerResult:
     evaluation_id = evaluation.id
     slot = (evaluation_id, item.stageId, item.questionId)
     # 재전송: 다시 적용하지 않고 처음 결과를 돌려준다. 그사이 다른 기기가 쓴 값을 덮지 않는다.
@@ -128,6 +133,7 @@ def apply_answer(s: Session, evaluation: Evaluation, device_id: UUID, item: Answ
     elif current and canonical(current.value) == canonical(item.value):
         write.status = "unchanged"
     else:
+        check_written_before_deactivation(who, item.updatedAt)
         write.status = "applied"
         if not current:
             current = Answer(evaluation_id=evaluation_id, stage_id=item.stageId, question_id=item.questionId, server_rev=0)
@@ -148,9 +154,9 @@ def apply_answer(s: Session, evaluation: Evaluation, device_id: UUID, item: Answ
 
 
 @router.put("/{evaluation_id}/answers")
-def put_answers(evaluation_id: UUID, body: AnswersIn, s: Session = Depends(session), client: str = Depends(current_client)) -> AnswersOut:
+def put_answers(evaluation_id: UUID, body: AnswersIn, s: Session = Depends(session), who: Principal = Depends(principal)) -> AnswersOut:
     lock(s, f"evaluation:{evaluation_id}")
-    evaluation = live_evaluation(s, evaluation_id, client)
-    results = [apply_answer(s, evaluation, body.deviceId, item) for item in body.answers]
+    evaluation = live_evaluation(s, evaluation_id, who.id)
+    results = [apply_answer(s, evaluation, body.deviceId, item, who) for item in body.answers]
     s.commit()
     return AnswersOut(results=results)

@@ -20,6 +20,9 @@ def user_by(s: Session, email: str) -> User:
 
 
 def enroll_totp(s: Session, secret: str, user: User) -> str:
+    if user.totp_version:  # 재등록: 옛 인증 수단으로 만든 세션을 끝낸다(삭제 지시 아님)
+        s.execute(update(LoginSession).where(LoginSession.user_id == user.id, LoginSession.revoked_at.is_(None))
+                  .values(revoked_at=func.now(), revoked_reason="totp_reset"))
     user.totp_version, user.totp_step = user.totp_version + 1, 0
     audit(s, "cli", "totp_enrolled", user.id)
     return "Add to an authenticator app (shown once): " + totp_uri(totp_secret(secret, user.id, user.totp_version), user.email)

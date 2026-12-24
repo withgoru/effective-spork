@@ -91,7 +91,7 @@ def test_required_items_are_checked(app, engine):
     _, a, _, _ = setup(app, engine)
     p = Phone(a)
     p.create()
-    bad = {("ticket", "ticket"): TICKET | {"route": " "}, ("during", "crew-name"): " \u200b\u3000",
+    bad = {("ticket", "ticket"): TICKET | {"route": " "}, ("during", "crew-name"): " \u00a0\u3000",
            ("during", "score"): {"score": None, "notApplicable": True, "reason": "  "}, ("end", "opinion"): None}
     p.write(bad)
     r = p.submit(photos=[])

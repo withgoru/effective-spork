@@ -6,7 +6,10 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .common import check_not_deleted, check_not_reviewed, current_client, fail, live_evaluation, lock, session
+from .common import (
+    Principal, check_not_deleted, check_not_reviewed, check_written_before_deactivation, current_client, fail, live_evaluation,
+    lock, principal, session,
+)
 from .evaluations import photo_out
 from .models import Deletion, Photo, Submission
 from .schemas import Millis, PhotoOut
@@ -45,8 +48,9 @@ def put_photo(
     name: Annotated[str, Query(max_length=255, pattern=r"^[^\x00-\x1f\x7f]*$")] = "",
     data: bytes = Depends(raw_body),
     s: Session = Depends(session),
-    client: str = Depends(current_client),
+    who: Principal = Depends(principal),
 ) -> PhotoOut:
+    client = who.id
     content_type = request.headers.get("content-type", "").lower()
     if content_type not in SIGNATURES or not SIGNATURES[content_type](data):
         raise fail(415, "unsupported_type")
@@ -64,6 +68,7 @@ def put_photo(
             raise fail(409, "photo_mismatch")
     else:
         check_not_reviewed(evaluation)
+        check_written_before_deactivation(who, added_at)
         count = s.scalar(select(func.count()).select_from(Photo).where(
             Photo.evaluation_id == evaluation_id, Photo.id.not_in(select(Deletion.id).where(Deletion.kind == "photo"))))
         if count >= MAX_PHOTOS:

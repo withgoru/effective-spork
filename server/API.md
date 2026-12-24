@@ -113,7 +113,7 @@
 - 답마다 이 기기의 `localRev` 쓰기가 받은 `serverRev`가 **지금 서버의 값**이어야 합니다. 아니면 `409 revision_mismatch`이고 `detail.answers`에 해당 `{stageId, questionId}`가 옵니다. 서버에 없거나 지운 사진이 있으면 `409 missing_photo`. 거절되면 아무것도 남지 않습니다.
 - `201`이면 바뀌지 않는 제출본을 새로 남깁니다. 같은 ID와 같은 본문의 재전송은 그 뒤에 답이 바뀌었어도 `200`, 본문이 다르면 `409 submission_mismatch`. **재전송에는 처음 본문을 그대로 보내세요.**
 - 응답: `{"id", "receivedAt", "firstReceivedAt", "latestReceivedAt"}`(서버 도착 시각, ms). `submittedAt`(기기 시각)은 참고용입니다. 2xx를 받기 전에는 '제출 완료'가 아닙니다.
-- 새 제출은 필수 항목을 서버에서도 검사합니다(앱의 `missingItems`와 같은 규칙: 보이는 단계의 필수 문항, 승차권의 모든 칸, 필수 사진, 점검불가의 사유. 공백·폭 없는 문자만 있으면 빈 것). 빠지면 `422 missing_required`와 `detail.items: [{stageId, questionId, problem: "empty"|"reason"}]`. 아무것도 남지 않습니다.
+- 새 제출은 필수 항목을 서버에서도 검사합니다(앱의 `missingItems`와 같은 규칙: 보이는 단계의 필수 문항, 승차권의 모든 칸, 필수 사진, 점검불가의 사유. JavaScript `trim()`으로 지우고 남는 것이 없으면 빈 것. 폭 없는 공백 U+200B 등은 글자로 봅니다). 빠지면 `422 missing_required`와 `detail.items: [{stageId, questionId, problem: "empty"|"reason"}]`. 아무것도 남지 않습니다.
 - 제출본에 든 사진의 파일은 사진을 지워도 남습니다.
 
 `GET /api/evaluations/{id}/submissions` — `{"firstReceivedAt", "latestReceivedAt", "submissions": [{"id", "receivedAt", "submittedAt", "answers": [{stageId, questionId, value, serverRev}], "photos": […]}]}`
@@ -126,7 +126,7 @@
 |---|---|---|
 | 404 | `unknown_evaluation` | 평가를 먼저 `PUT` |
 | 410 | `evaluation_deleted`, `photo_deleted` | 그만 보냄. **미전송 내용은 휴대폰에서 지우지 말고 이용자에게 알림** |
-| 409 / 422 | `survey_immutable`, `survey_mismatch`, `local_rev_reused`, `photo_mismatch`, `too_many_photos`, `unknown_survey`, `revision_mismatch`, `missing_photo`, `submission_mismatch`, `invalid_request`, `missing_required`, `evaluation_reviewed` 등 | 같은 요청의 재시도로 해결되지 않음. 내용은 휴대폰에 보존. 답 묶음은 나눠서 다시 보냄 |
+| 409 / 422 | `account_inactive_new_content`, `survey_immutable`, `survey_mismatch`, `local_rev_reused`, `photo_mismatch`, `too_many_photos`, `unknown_survey`, `revision_mismatch`, `missing_photo`, `submission_mismatch`, `invalid_request`, `missing_required`, `evaluation_reviewed` 등 | 같은 요청의 재시도로 해결되지 않음. 내용은 휴대폰에 보존. 답 묶음은 나눠서 다시 보냄 |
 | 413 / 415 | `too_large`, `unsupported_type` | 위와 같음 |
 | 5xx, 연결 실패 | | 나중에 같은 요청 |
 
@@ -134,7 +134,7 @@
 
 직접 가입은 없습니다. 운영자 계정은 서버의 명령(`app.cli`)으로만 지정합니다.
 
-`POST /api/login/code` `{"email"}` — 항상 `202 {}`. 등록 여부를 알려주지 않습니다. 이메일당 60초에 한 번·시간당 5번, IP당 시간당 30번을 넘으면 `429 too_many_requests`(등록 여부와 무관). 코드는 6자리, 10분, 1회용이고 새 코드를 만들면 이전 메일 코드는 못 씁니다. 메일 발송기는 아직 없습니다.
+`POST /api/login/code` `{"email"}` — 항상 `202 {}`. 등록 여부를 알려주지 않습니다. 이메일당 60초에 한 번·시간당 5번, IP당 시간당 30번을 넘으면 `429 too_many_requests`(등록 여부와 무관). 메일 코드는 6자리, 10분, 1회용이고 새 코드를 만들면 이전 메일 코드는 못 씁니다. 메일 발송기는 아직 없습니다.
 
 `POST /api/login`
 
@@ -142,9 +142,10 @@
 {"email": "…", "code": "123456", "deviceId": "uuid", "totp": "123456", "wipedSessionIds": []}
 ```
 
-- `code`는 메일 코드 또는 운영자 발급 코드(같은 입력창). `deviceId`는 답 전송의 것과 같습니다. `totp`는 관리자·운영자만, `wipedSessionIds`는 삭제 지시를 따른 뒤에만 보냅니다.
+- `code`는 메일 코드(6자리) 또는 운영자 발급 코드(8자리). 같은 입력창이며 6자리나 8자리를 받습니다. `deviceId`는 답 전송의 것과 같습니다. `totp`는 관리자·운영자만, `wipedSessionIds`는 삭제 지시를 따른 뒤에만 보냅니다.
 - `200`: `{"userId", "email", "name", "role": "evaluator|admin|operator", "active", "sessionId", "expiresAt"}`와 세션 쿠키(`__Host-ktx_session`; HttpOnly, Secure, SameSite=Strict). 토큰은 본문에 없고 앱이 읽거나 저장하지 않습니다.
-- `401 invalid_code`(틀림·만료·사용함·5번 초과·미등록을 구분하지 않음), `429 too_many_attempts`(이메일당 하루 20번, IP당 시간당 50번 실패).
+- `401 invalid_code`(틀림·만료·사용함·5번 초과·미등록을 구분하지 않음), `429 too_many_attempts`.
+- 실패는 코드 종류마다 따로 셉니다. 메일 코드: 이메일당 하루 20번, IP당 시간당 50번, 코드당 5번. 운영자 코드: IP당 시간당 50번만(이메일별·코드별 한도가 없어 남이 틀려도 막히지 않습니다). 운영자 코드를 맞힌 뒤의 TOTP 실패는 그 코드에 5번까지입니다.
 - 관리자·운영자: 코드가 맞으면 `401 totp_required`(같은 코드에 `totp`를 더해 다시 보냄), `401 invalid_totp`, `403 totp_not_enrolled`(서버에서 `app.cli totp` 필요).
 - **다른 `userId`의 휴대폰 내용을 새 로그인으로 보내지 마세요.** 만료 후 다른 사람이 로그인하면 `userId`가 다릅니다.
 
@@ -165,7 +166,7 @@
 |---|---|---|
 | `session_revoked_wipe` | 운영자의 원격 로그아웃 | `userId`의 내용을 보내지 않은 것까지 삭제 |
 | `session_expired` | 기간 만료 | **지우지 않음.** 다시 로그인 |
-| `session_invalid` | 로그아웃·대체·역할 변경·모르는 토큰 | **지우지 않음.** 다시 로그인 |
+| `session_invalid` | 로그아웃·대체·역할 변경·TOTP 재등록·모르는 토큰 | **지우지 않음.** 다시 로그인 |
 | `login_required` | 쿠키 없음 | **지우지 않음** |
 | `account_inactive` | 비활성 계정(유예 지남) | **지우지 않음** |
 
@@ -183,7 +184,7 @@
 | `GET /api/users` | 관리자·운영자 | `{"users": [{id, name, email, role, active}]}` |
 | `POST /api/users` `{"users": [{name, email, role?}]}` | 운영자 | 1~200명, `role`은 `evaluator`(기본)·`admin`. 전부 등록(`201`)하거나 하나도 안 함. `409 email_taken`(`emails`), `422 duplicate_item`. 확인 화면은 앱에서 만듭니다 |
 | `PATCH /api/users/{id}` `{name?, role?, active?}` | 운영자 | 역할을 바꾸면 그 계정은 다시 로그인(삭제 지시 아님). 운영자 계정은 `403 operator_is_server_managed` |
-| `POST /api/users/{id}/login-code` | 운영자 | `201 {"code", "expiresAt"}`. 1회용, 10분. 운영자 계정 대상은 `403`, 비활성은 `409 user_inactive` |
+| `POST /api/users/{id}/login-code` | 운영자 | `201 {"code", "expiresAt"}`. 8자리, 1회용, 10분. 운영자 계정 대상은 `403`, 비활성은 `409 user_inactive` |
 | `GET /api/users/{id}/sessions` | 운영자 | `{"sessions": [{id, deviceId, userAgent, state, createdAt, lastUsedAt}]}`. `state`: `active`·`expired`·`wipe_pending`·`wiped`. 직접 로그아웃한 세션은 없음 |
 | `POST /api/users/{id}/sessions/{sessionId}/revoke` | 운영자 | 원격 로그아웃(삭제 지시). 되돌릴 수 없음. 만료된 세션에도 됨. 그 계정의 안 쓴 접속 코드도 무효. `404 unknown_session`, `409 session_already_ended` |
 
@@ -202,9 +203,11 @@
 | `GET /api/cohorts/{id}/unresolved` | 관리자·운영자 | `{"members": [{userId, name, hasDraft, submitted, lastSeenAt}]}`. 초안은 존재만 알립니다 |
 | `POST /api/cohorts/{id}/end` `{"force": false}` | 관리자·운영자, `force`는 운영자 | 미해결이 있으면 `409 unresolved_evaluations`(`members`). 종료하면 다른 진행 중(준비·운영) 기수가 없는 평가자를 비활성화합니다. `409 cohort_not_running` |
 
-- 평가를 처음 받을 때(그때 없었으면 제출할 때) 평가자의 **운영 중 기수가 하나뿐이면** 그 기수에 연결합니다. 없거나 여럿이면 비워 두고 관리자가 정합니다(아래 확정·불인정).
+- 평가를 처음 받을 때(그때 없었으면 제출할 때) 평가자의 **운영 중 기수가 하나뿐이면** 그 기수에 연결합니다. 없거나 여럿이면 비워 두고 관리자가 정합니다(아래 확정·불인정). 늦게 온 것일 수 있어도 비워 둡니다: 평가자의 종료한 기수 중 평가를 만든 뒤(기기 시각과 서버 도착 시각 중 이른 쪽)에 끝났거나 끝난 지 14일이 안 된 것이 있는 경우.
 - 미해결: 그 기수에 연결된 구성원의 평가 중 삭제하지 않았고 확정·불인정하지 않은 것. 기수가 비어 있는 평가는 기수를 만든 뒤 도착했으면 걸치는 모든 기수에서 셉니다.
-- 비활성화된 평가자는 새로 로그인할 수 없지만, 기존 세션으로 **14일 동안** 자기 평가를 보낼 수 있습니다. 그 뒤에는 `401 account_inactive`.
+- 비활성화된 평가자는 새로 로그인할 수 없지만, 기존 세션으로 **14일 동안** 비활성화 전에 써 둔 것을 보낼 수 있습니다. 그 뒤에는 `401 account_inactive`.
+  - 서버는 한 번도 받지 않은 내용을 알 수 없으므로 **기기 시각**으로 가릅니다(1시간 여유): 새 평가의 `createdAt`, 값이 바뀌는 답의 `updatedAt`, 새 사진의 `addedAt`이 비활성화보다 뒤면 `409 account_inactive_new_content`. 휴대폰 내용은 지우지 마세요. 운영자가 계정을 다시 활성화하면 보낼 수 있습니다.
+  - 이미 받은 것의 재전송, 기존 평가의 갱신, 제출, 삭제는 막지 않습니다.
 
 ## 확정·불인정 (관리자·운영자)
 
@@ -218,7 +221,7 @@
 | `POST …/{id}/confirm` `{"submissionId"}` | 관리자·운영자 | |
 | `POST …/{id}/reject` `{"submissionId", "reasonCode", "reason"}` | 관리자·운영자 | `reasonCode`: `no_receipt`·`late`·`duplicate_ticket`·`missing_items`·`other`. `reason`은 필수(공백만이면 `422`, 2000자 이하) |
 | `POST …/{id}/undo` `{"submissionId", "reason"}` | **운영자** | 확정·불인정 해제. 사유 필수 |
-| `PUT …/{id}/cohort` `{"cohortId"}` | 관리자·운영자, 이미 정한 것을 옮기면 운영자 | 평가자가 구성원인 끝나지 않은 기수. `422 not_a_member`, `409 cohort_ended`, `404 unknown_cohort` |
+| `PUT …/{id}/cohort` `{"cohortId"}` | 관리자·운영자, 이미 정한 것을 옮기면 운영자 | 평가자가 구성원인 기수. 종료한 기수로, 또는 종료한 기수에서 옮기는 것은 운영자만(`409 cohort_ended`). `422 not_a_member`, `404 unknown_cohort` |
 
 - `submissionId`는 판정하는 제출본입니다. 그사이 새 제출본이 왔으면 `409 submission_outdated`. 이미 다른 판정이 있으면 `409 already_reviewed`. 해제할 판정이 없으면 `409 not_reviewed`. 같은 요청의 재전송은 `200`입니다. 응답은 위 상세와 같습니다.
 - 판정·해제·기수 지정은 감사 기록에 남습니다.

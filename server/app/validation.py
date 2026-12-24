@@ -8,8 +8,17 @@ TICKET_FLAGS = ("boardedAtOrigin", "alightedAtTerminus")
 INVISIBLE = "\u115f\u1160\u2800\u3164\uffa0"
 
 
+# JavaScript의 String.trim()이 지우는 문자. 답의 빈 값은 앱의 missingItems와 똑같이 판정한다.
+JS_SPACE = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+
 def blank(value: object) -> bool:
-    """글자가 아니거나, 공백·제어·폭 없는 문자만 있는 값."""
+    """답이 비었는지: 글자가 아니거나 공백만 있는 값."""
+    return not isinstance(value, str) or not value.strip(JS_SPACE)
+
+
+def invisible(value: object) -> bool:
+    """글자가 아니거나, 공백·제어·폭 없는 문자만 있는 값. 판정 사유처럼 남이 읽을 글에 쓴다."""
     return not isinstance(value, str) or all(unicodedata.category(c)[0] in "ZC" or c in INVISIBLE for c in value)
 
 

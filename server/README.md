@@ -30,6 +30,7 @@ KTX_INSECURE_DEV_AUTH=1 uv run uvicorn app.main:create_app --factory
 | `KTX_SECRET_KEY` | 필수, 32자 이상 난수. 바꾸면 접속 코드와 TOTP 등록이 모두 무효 |
 | `KTX_ALLOWED_HOSTS` | 필수, 쉼표로 구분 |
 | `KTX_MAIL_OUTBOX` | 개발용. 메일 대신 이 폴더에 코드를 파일로 씀(Cloud Run 금지). 없으면 메일을 보내지 않음 |
+| `KTX_TRUSTED_PROXY_HOPS` | 앞에 둔 신뢰하는 프록시의 수(0~5, 기본 0). 아래 참고 |
 | `KTX_STAFF_TOTP` | `off`면 관리자·운영자의 추가 인증(TOTP)을 끔 |
 | `KTX_SESSION_COOKIE` | 쿠키 이름(기본 `__Host-ktx_session`) |
 
@@ -41,7 +42,11 @@ uv run python -m app.cli totp admin@example.com                        # 관리�
 uv run python -m app.cli login-code you@example.com                    # 메일 없이 로그인할 1회용 코드
 ```
 
-IP별 제한은 접속한 주소를 씁니다. 프록시(Cloud Run) 뒤에서는 `uvicorn --proxy-headers --forwarded-allow-ips`를 맞게 설정해야 합니다.
+IP별 제한은 기본으로 접속한 주소를 씁니다. 프록시 뒤에서는 모든 사람이 같은 IP로 보여 한 사람의 실패가 모두를 막을 수 있으므로, `KTX_TRUSTED_PROXY_HOPS`에 `X-Forwarded-For`에 주소를 덧붙이는 프록시의 수를 넣습니다. 서버는 그 헤더의 **뒤에서** 그 번째 주소를 씁니다(앞쪽은 보낸 사람이 지어낼 수 있습니다).
+
+- Cloud Run을 직접 열면 `1`일 것으로 예상합니다. 앞에 Firebase Hosting이나 부하 분산기를 두면 더 커집니다. **배포 후 실제 헤더로 확인하세요**(`login_failures.ip`에 자기 공인 IP가 남는지).
+- 실제보다 크게 잡으면 IP를 지어낼 수 있습니다. 프록시를 거치지 않고 서버에 닿는 길이 있으면 0으로 두세요.
+- `uvicorn --forwarded-allow-ips='*'`는 쓰지 마세요.
 
 ## 시험
 

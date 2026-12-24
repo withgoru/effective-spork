@@ -22,6 +22,8 @@ class Settings:
     cookie_name: str = "__Host-ktx_session"
     mail_outbox: Path | None = None
     staff_totp: bool = True
+    # 앞에 둔 신뢰하는 프록시의 수. 0이면 접속한 주소를 그대로 쓴다.
+    proxy_hops: int = 0
 
 
 def load_settings() -> Settings:
@@ -43,9 +45,12 @@ def load_settings() -> Settings:
     outbox = env.get("KTX_MAIL_OUTBOX")
     if outbox and deployed:
         raise RuntimeError("KTX_MAIL_OUTBOX writes login codes to files. Not allowed in a deployment.")
+    hops = env.get("KTX_TRUSTED_PROXY_HOPS", "0")
+    if not hops.isdecimal() or int(hops) > 5:
+        raise RuntimeError("KTX_TRUSTED_PROXY_HOPS must be a number from 0 to 5.")
     return Settings(
         database_url=env["DATABASE_URL"], secret_key=secret, allowed_hosts=hosts,
         cookie_name=env.get("KTX_SESSION_COOKIE", Settings.cookie_name),
         mail_outbox=Path(outbox) if outbox else None,
-        staff_totp=env.get("KTX_STAFF_TOTP") != "off", **common,
+        staff_totp=env.get("KTX_STAFF_TOTP") != "off", proxy_hops=int(hops), **common,
     )
