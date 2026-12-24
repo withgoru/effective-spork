@@ -9,13 +9,14 @@
   type Props = {
     id: string;
     label: string;
+    hint?: string;
     required: boolean;
     photos: { id: string; size: number; type: string }[];
     load: (id: string) => Promise<Blob | undefined>;
     onadd: (file: File) => Promise<void>;
     onremove: (id: string) => void;
   };
-  let { id, label, required, photos, load, onadd, onremove }: Props = $props();
+  let { id, label, hint, required, photos, load, onadd, onremove }: Props = $props();
 
   const MAX = 5;
   let busy = $state(false);
@@ -91,6 +92,7 @@
 
 <div class="flex flex-col gap-3">
   <p class="m-0 text-lg font-semibold" id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{:else}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</p>
+  {#if hint}<p class="m-0 text-sm text-muted-foreground">{hint}</p>{/if}
   <!-- 파일 입력칸의 버튼 글자는 브라우저 언어를 따르므로 숨기고 한국어 버튼으로 연다 -->
   <input {id} type="file" accept="image/*" multiple hidden bind:this={picker} onchange={pick} />
   <Button bind:ref={trigger} size="lg" variant="outline" disabled={busy || photos.length >= MAX} aria-describedby="{id}-label {id}-count" onclick={() => picker.click()}><Icon svg={cameraIcon} />사진 고르기</Button>

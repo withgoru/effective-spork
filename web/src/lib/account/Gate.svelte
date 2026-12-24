@@ -3,6 +3,7 @@
   import { onMount, type Snippet } from 'svelte';
   import Staff from '../staff/Shell.svelte';
   import { db } from '../storage/db';
+  import { pruneDrafts } from './drafts';
   import Login from './Login.svelte';
   import Talk from '../talk/Shell.svelte';
   import { finishDeletes, probe, settle } from './session';
@@ -34,6 +35,7 @@
       }
       if (!session.account) await probe();
       void settle();
+      pruneDrafts(session.account?.userId);
       ready = true;
     })().catch(() => (stuck = true));
     return () => {

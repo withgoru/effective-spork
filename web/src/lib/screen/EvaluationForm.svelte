@@ -3,16 +3,15 @@
   import { liveQuery } from 'dexie';
   import { onMount, tick, untrack } from 'svelte';
   import { Button } from '../ui/button';
+  import Field from '../questions/Field.svelte';
   import RatingQuestion from '../questions/RatingQuestion.svelte';
-  import LongQuestion from '../questions/LongQuestion.svelte';
-  import ShortQuestion from '../questions/ShortQuestion.svelte';
   import TicketQuestion from '../questions/TicketQuestion.svelte';
   import PhotoQuestion from '../questions/PhotoQuestion.svelte';
   import StageNav from './StageNav.svelte';
   import Icon from '../ui/icon/icon.svelte';
   import arrowLeft from 'iconoir/icons/regular/arrow-left.svg?raw';
   import arrowRight from 'iconoir/icons/regular/arrow-right.svg?raw';
-  import { slot, stageFor, type Rating, type Survey } from '../survey/schema';
+  import { answerable, slot, stageFor, type Rating, type Survey } from '../survey/schema';
   import { missingItems, visibleStages } from '../survey/stages';
   import type { Ticket } from '../survey/ticket';
   import { addPhoto, getPhotoBlob, listPhotos, removePhoto, saveAnswer, type Photo } from '../storage/db';
@@ -50,9 +49,10 @@
   const missing = $derived(missingItems(survey, values, photos));
   const items = $derived(
     stages.map((s) => {
-      const total = s.questions.filter((q) => q.required).length;
+      const required = answerable(s.questions).filter((q) => q.required);
+      const total = required.length;
       // 선택 문항의 빠진 것(점검불가 사유)은 필수 항목 수에 넣지 않는다
-      const left = missing.filter((m) => m.stageId === s.id && s.questions.some((q) => q.id === m.questionId && q.required)).length;
+      const left = missing.filter((m) => m.stageId === s.id && required.some((q) => q.id === m.questionId)).length;
       return { id: s.id, name: s.name, total, done: total - left };
     })
   );
@@ -116,6 +116,7 @@
 <Button variant="ghost" class="-ms-3 self-start" disabled={adding > 0} onclick={props.onhome}><Icon svg={arrowLeft} />처음으로</Button>
 {#if adding > 0}<p class="m-0 font-bold">사진을 저장하고 있습니다. 잠시 기다려 주세요.</p>{/if}
 <h1 class="m-0" tabindex="-1">{survey.title}</h1>
+{#if survey.description}<p class="m-0 whitespace-pre-line">{survey.description}</p>{/if}
 <p class="m-0 text-sm text-muted-foreground">시험판이라 <strong>{__SYNC__ ? '정식 제출은 아닙니다' : '제출되지 않습니다'}</strong>. <strong>가짜 내용만</strong> 입력해 주세요. (선택) 표시가 없는 항목은 필수입니다.</p>
 {#if photoError}<p class="m-0 font-bold text-destructive" role="alert">사진 목록을 불러오지 못했습니다. ({photoError})</p>{/if}
 
@@ -128,22 +129,35 @@
 {#key stage.id}
   {#each stage.questions as q (q.id)}
     {const key = $derived(slot(stage.id, q.id))}
-    <div id="q-{key}" class="rule" role="group" aria-label={q.label} tabindex="-1">
-      {#key renewed[key]}
-      {#if q.type === 'rating'}
-        <RatingQuestion id={key} label={q.label} required={q.required} value={values[key] as Rating | undefined} onchange={(v) => change(stage.id, q.id, v)} />
-      {:else if q.type === 'ticket'}
-        <TicketQuestion id={key} value={values[key] as Ticket | undefined} onchange={(v) => change(stage.id, q.id, v)} />
-      {:else if q.type === 'short'}
-        <ShortQuestion id={key} label={q.label} hint={q.hint} required={q.required} value={values[key] as string | undefined} onchange={(v) => change(stage.id, q.id, v)} />
-      {:else if q.type === 'long'}
-        <LongQuestion id={key} label={q.label} required={q.required} value={values[key] as string | undefined} onchange={(v) => change(stage.id, q.id, v)} />
-      {:else}
-        <PhotoQuestion id={key} label={q.label} required={q.required} photos={photos.filter((p) => p.questionId === q.id && stageFor(survey, q.id, p.stageId) === stage.id)} load={getPhotoBlob}
-          onadd={(file) => add(stage.id, q.id, file)} onremove={(id) => save(() => removePhoto(id))} />
-      {/if}
-      {/key}
-    </div>
+    {#if q.type === 'group'}
+      <div class="rule flex flex-col gap-5">
+        <h3 class="m-0">{q.label}{#if !q.required}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</h3>
+        {#if q.hint}<p class="m-0 text-sm text-muted-foreground">{q.hint}</p>{/if}
+        {#each q.items ?? [] as item (item.id)}
+          {const itemKey = $derived(slot(stage.id, item.id))}
+          <div id="q-{itemKey}" role="group" aria-label="{q.label} - {item.label}" tabindex="-1">
+            {#key renewed[itemKey]}
+              <RatingQuestion id={itemKey} label={item.label} required={q.required} value={values[itemKey] as Rating | undefined} onchange={(v) => change(stage.id, item.id, v)} />
+            {/key}
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <div id="q-{key}" class="rule" role="group" aria-label={q.label || '안내'} tabindex="-1">
+        {#key renewed[key]}
+        {#if q.type === 'ticket'}
+          <TicketQuestion id={key} value={values[key] as Ticket | undefined} onchange={(v) => change(stage.id, q.id, v)} />
+        {:else if q.type === 'photo'}
+          <PhotoQuestion id={key} label={q.label} hint={q.hint} required={q.required} photos={photos.filter((p) => p.questionId === q.id && stageFor(survey, q.id, p.stageId) === stage.id)} load={getPhotoBlob}
+            onadd={(file) => add(stage.id, q.id, file)} onremove={(id) => save(() => removePhoto(id))} />
+        {:else}
+          <Field id={key} {q} value={values[key]} onchange={(v) => change(stage.id, q.id, v)} />
+        {/if}
+        {/key}
+      </div>
+    {/if}
+  {:else}
+    <p class="rule m-0">이 단계에는 문항이 없습니다.</p>
   {/each}
 {/key}
 
