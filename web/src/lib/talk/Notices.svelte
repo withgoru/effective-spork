@@ -6,6 +6,7 @@
   import { announcer, startHere } from '../staff/ui.svelte';
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
+  import PushSetting from '../push/PushSetting.svelte';
   import Fresh from './Fresh.svelte';
   import { live } from './live.svelte';
   import { confirmRead, fetchNotices, notices, shortTime } from './store';
@@ -21,6 +22,7 @@
 
 <h1 class="m-0" tabindex="-1" {@attach startHere}>공지사항</h1>
 <Fresh fetch={fetchNotices} every={60_000} />
+<PushSetting />
 <ul class="m-0 flex list-none flex-col border-t border-[var(--silver)] p-0" role="list">
   {#each list.value ?? [] as n (n.id)}
     <li class="border-b border-[var(--silver)] py-4">

@@ -259,6 +259,10 @@ test('편집하고 배포해 지정한 설문을 평가자가 쓰고 제출한�
   await home(evaluator).waitFor();
   await until(async () => {
     await evaluator.reload();
+    // 새 버전을 받기 전에 시작했으면 옛 버전의 평가가 다시 열린다. 처음 화면으로 나와 다시 한다.
+    const back = evaluator.getByRole('button', { name: '처음으로' });
+    await home(evaluator).or(back).first().waitFor();
+    if (await back.isVisible()) await back.click();
     await home(evaluator).click();
     await evaluator.getByText('두 번째 버전').waitFor({ timeout: 2000 });
   });

@@ -3,13 +3,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import Field
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from .common import Principal, audit, fail, now, operator, principal, session, staff
-from .models import Cohort, CohortMember, Deletion, Evaluation, LoginSession, Survey, SurveyVersion, User
+from .models import Cohort, CohortMember, Deletion, Evaluation, LoginSession, PushSubscription, Survey, SurveyVersion, User
+from .push import drop, notify
 from .schemas import Slug, Strict, Version
 from .users import Name
 
@@ -75,6 +76,12 @@ def unresolved(s: Session, cohort: Cohort, users: list[User]) -> list[dict]:
     return result
 
 
+def push_survey(s: Session, request: Request, background: BackgroundTasks, cohort_id: UUID) -> None:
+    """기수의 평가자에게 새 설문을 알린다. 요청을 저장한 뒤에 나간다."""
+    ids = [u.id for u in members(s, cohort_id)]
+    background.add_task(notify, request.app.state.sessions, request.app.state.push, "survey", None, ids)
+
+
 @router.get("")
 def list_cohorts(who: Principal = Depends(principal), s: Session = Depends(session)) -> dict:
     query = select(Cohort).order_by(Cohort.created_at)
@@ -129,12 +136,16 @@ def remove_member(cohort_id: UUID, user_id: UUID, who: Principal = Depends(staff
 
 
 @router.put("/{cohort_id}/survey")
-def set_survey(cohort_id: UUID, body: SurveyRef, who: Principal = Depends(staff), s: Session = Depends(session)) -> dict:
+def set_survey(cohort_id: UUID, body: SurveyRef, request: Request, background: BackgroundTasks,
+               who: Principal = Depends(staff), s: Session = Depends(session)) -> dict:
     """이 기수에서 새로 만드는 평가의 설문. 이미 만든 평가는 자기 버전을 그대로 쓴다."""
     cohort = find(s, cohort_id, open_only=True)
     if not s.get(Survey, body.surveyId) or not s.get(SurveyVersion, (body.surveyId, body.version)):
         raise fail(422, "unknown_survey")
     if (cohort.survey_id, cohort.survey_version) != (body.surveyId, body.version):
+        # 같은 설문의 새 버전(고쳐 배포)은 '새 설문'이 아니다. 준비 중인 기수는 시작할 때 알린다.
+        if cohort.status == "running" and cohort.survey_id != body.surveyId:
+            push_survey(s, request, background, cohort.id)
         cohort.survey_id, cohort.survey_version = body.surveyId, body.version
         audit(s, who.id, "cohort_survey_set", cohort.id, surveyId=body.surveyId, version=body.version)
     result = cohort_out(cohort)
@@ -143,11 +154,14 @@ def set_survey(cohort_id: UUID, body: SurveyRef, who: Principal = Depends(staff)
 
 
 @router.post("/{cohort_id}/start")
-def start(cohort_id: UUID, who: Principal = Depends(staff), s: Session = Depends(session)) -> dict:
+def start(cohort_id: UUID, request: Request, background: BackgroundTasks, who: Principal = Depends(staff),
+          s: Session = Depends(session)) -> dict:
     cohort = find(s, cohort_id, open_only=True)
     if cohort.status == "preparing":
         cohort.status = "running"
         audit(s, who.id, "cohort_started", cohort.id)
+        if cohort.survey_id:
+            push_survey(s, request, background, cohort.id)
     result = cohort_out(cohort)
     s.commit()
     return result
@@ -177,6 +191,7 @@ def end(cohort_id: UUID, body: End, who: Principal = Depends(staff), s: Session 
                 CohortMember.user_id == user.id, Cohort.status != "ended").limit(1))
             if not other and user.active and user.role == "evaluator":
                 user.active, user.deactivated_at = False, now()
+                drop(s, PushSubscription.user_id == user.id)
                 audit(s, who.id, "deactivated", user.id, cohortId=str(cohort_id))
         audit(s, who.id, "cohort_ended", cohort.id, forced=cohort.forced)
     result = cohort_out(cohort)

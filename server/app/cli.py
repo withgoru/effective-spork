@@ -2,13 +2,19 @@
 
 import argparse
 import os
+from base64 import urlsafe_b64encode
 
+from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, generate_private_key
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from sqlalchemy import create_engine, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from .auth import issue_code, normalize_email
 from .common import audit
-from .models import LoginSession, User
+from .config import load_settings
+from .main import push_sender
+from .models import LoginSession, PushSubscription, User
+from .push import drop, send_due
 from .security import keyed, totp_secret, totp_uri
 
 
@@ -41,6 +47,7 @@ def run(s: Session, secret: str, command: str, email: str, name: str | None = No
             s.execute(update(LoginSession).where(LoginSession.user_id == user.id, LoginSession.revoked_at.is_(None))
                       .values(revoked_at=func.now(), revoked_reason="role_changed"))
             user.role, user.active, user.deactivated_at = "operator", True, None
+            drop(s, PushSubscription.user_id == user.id)
         s.flush()
         audit(s, "cli", "operator_assigned", user.id)
         out = enroll_totp(s, secret, user)
@@ -55,12 +62,34 @@ def run(s: Session, secret: str, command: str, email: str, name: str | None = No
     return out
 
 
+def vapid_keys() -> str:
+    """새 VAPID 키 쌍. 저장소에 넣지 말고 서버의 비밀 설정에 둔다."""
+    key = generate_private_key(SECP256R1())
+    public = key.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    private = key.private_numbers().private_value.to_bytes(32, "big")
+    encode = lambda raw: urlsafe_b64encode(raw).rstrip(b"=").decode()  # noqa: E731
+    return f"KTX_VAPID_PUBLIC_KEY={encode(public)}\nKTX_VAPID_PRIVATE_KEY={encode(private)}"
+
+
+def push_due() -> str:
+    """발행 시각이 된 공지를 알린다. 정기 작업이 1분~몇 분마다 부른다."""
+    settings = load_settings()
+    sessions = sessionmaker(create_engine(settings.database_url))
+    return f"Notices pushed: {send_due(sessions, push_sender(settings))}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
-    parser.add_argument("command", choices=["create-operator", "totp", "login-code"])
-    parser.add_argument("email")
+    parser.add_argument("command", choices=["create-operator", "totp", "login-code", "vapid-keys", "push-due"])
+    parser.add_argument("email", nargs="?")
     parser.add_argument("--name")
     args = parser.parse_args()
+    if args.command == "vapid-keys":
+        return print(vapid_keys())
+    if args.command == "push-due":
+        return print(push_due())
+    if not args.email:
+        parser.error("email is required")
     secret = os.environ.get("KTX_SECRET_KEY", "")
     if len(secret) < 32:
         raise SystemExit("Set KTX_SECRET_KEY to the server's key (32+ characters).")

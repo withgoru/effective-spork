@@ -26,6 +26,16 @@
     void go('');
   }
 
+  // 푸시 알림을 눌렀다(service-worker.js). 같은 화면이면 그대로 둔다.
+  $effect(() => {
+    const open = ({ data }: MessageEvent) => {
+      if (data?.type === 'open' && typeof data.hash === 'string' && data.hash !== route.hash) void go(data.hash);
+    };
+    navigator.serviceWorker?.addEventListener('message', open);
+    navigator.serviceWorker?.startMessages();
+    return () => navigator.serviceWorker?.removeEventListener('message', open);
+  });
+
   // 공지·문의 화면에 있는 동안에도 계속 보낸다. 평가 화면은 스스로 보낸다.
   const away = $derived(!!screen);
   $effect(() => {

@@ -28,6 +28,7 @@
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   const accountBar = __SYNC__ ? import('../lib/account/AccountBar.svelte') : undefined;
   const important = __SYNC__ ? import('../lib/talk/Important.svelte') : undefined;
+  const push = __SYNC__ ? import('../lib/push/PushSetting.svelte') : undefined;
   const assigned = __SYNC__ ? import('../lib/survey/assigned') : undefined;
   /** 기수에 지정된 설문. 없으면 앱에 담긴 설문을 쓴다 */
   let choices = $state.raw<{ survey: Survey; cohortName: string }[]>([]);
@@ -327,6 +328,11 @@
     {:else}
       {#if choices.length}<p class="m-0">이번 설문: <strong>{choices[0].survey.title}</strong></p>{/if}
       <Button size="lg" disabled={busy} onclick={() => start()}>새 평가 시작</Button>
+    {/if}
+    {#if __SYNC__}
+      {#await push then module}
+        {#if module}<module.default compact />{/if}
+      {/await}
     {/if}
     {#if drafts.length}
       <h2 class="m-0">{__SYNC__ ? '내 평가' : '작성 중인 평가'}</h2>

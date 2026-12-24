@@ -13,7 +13,8 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .common import Principal, cookie_session, expires_at, fail, lock, now, principal, session, wipe
-from .models import LoginCode, LoginFailure, LoginSession, User
+from .models import LoginCode, LoginFailure, LoginSession, PushSubscription, User
+from .push import drop
 from .schemas import Strict
 from .security import keyed, token_hash, totp_secret, totp_step
 
@@ -189,6 +190,9 @@ def log_in(body: LoginIn, request: Request, response: Response, s: Session = Dep
         LoginSession.user_id == user.id, LoginSession.revoked_at.is_(None),
         (LoginSession.device_id == body.deviceId) | (LoginSession.id == (presented and presented.id)))
         .values(revoked_at=func.now(), revoked_reason="replaced"))
+    # 이 브라우저의 앞 로그인(다른 계정 포함)에 남은 푸시 구독은 지운다
+    drop(s, PushSubscription.session_id.in_(select(LoginSession.id).where(
+        (LoginSession.device_id == body.deviceId) | (LoginSession.id == (presented and presented.id)))))
     token = secrets.token_urlsafe(32)
     login = LoginSession(user_id=user.id, token_hash=token_hash(token), device_id=body.deviceId,
                          user_agent=request.headers.get("user-agent", "")[:200].replace("\x00", ""))
@@ -217,7 +221,8 @@ def log_out(request: Request, response: Response, s: Session = Depends(session))
             raise wipe(login)
         if not login.revoked_at or login.revoked_reason in ("role_changed", "totp_reset"):
             login.revoked_at, login.revoked_reason = now(), "logout"
-            s.commit()
+        drop(s, PushSubscription.session_id == login.id)
+        s.commit()
     clear_cookie(request, response)
 
 

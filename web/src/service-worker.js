@@ -16,6 +16,41 @@ const OCR_CACHE = PREFIX + 'ocr';
 const ocr = new Set(all.filter((f) => f.startsWith(url('ocr/'))));
 const files = all.filter((f) => !ocr.has(f));
 
+// 웹 푸시(server/app/push.py). 서버가 있는 빌드에만 들어간다.
+// 푸시에는 종류와 ID만 오고 문구는 여기에 있다. 잠금 화면에 제목·내용·이름이 뜨지 않는다.
+if (__SYNC__) {
+  const kinds = {
+    notice: ['새 공지가 있습니다', () => 'notices'],
+    inquiry: ['문의에 새 글이 왔습니다', (id) => (/^[0-9a-f-]{36}$/.test(id) ? `inquiries/${id}` : 'inquiries')],
+    survey: ['새 설문이 있습니다', () => '']
+  };
+
+  self.addEventListener('push', (event) => {
+    let data;
+    try {
+      data = event.data.json();
+    } catch {}
+    const [title, hash] = kinds[data?.kind] ?? ['새 알림이 있습니다', () => ''];
+    // 받은 푸시는 꼭 보여야 한다(아니면 브라우저가 구독을 끊는다)
+    event.waitUntil(self.registration.showNotification(title, {
+      body: '눌러서 확인해 주세요.', lang: 'ko', icon: url('icon-192.png'),
+      tag: `${data?.kind}:${data?.id ?? ''}`, renotify: true, data: { hash: hash(data?.id) }
+    }));
+  });
+
+  self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const { hash = '' } = event.notification.data ?? {};
+    event.waitUntil((async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = windows.find((w) => w.url.startsWith(self.registration.scope));
+      if (!open) return self.clients.openWindow(hash ? `${SHELL}#${hash}` : SHELL);
+      open.postMessage({ type: 'open', hash });
+      await open.focus().catch(() => {});
+    })());
+  });
+}
+
 self.addEventListener('install', (event) => {
   // HTTP 캐시(GitHub Pages는 10분)에 남은 이전 파일이 새 캐시에 섞이지 않게 다시 확인한다.
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(files.map((f) => new Request(f, { cache: 'no-cache' })))));

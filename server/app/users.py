@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from .auth import Email, client_ip, email_key, issue_code
 from .common import Principal, audit, expires_at, fail, lock, now, operator, session, staff
-from .models import LoginCode, LoginSession, User
+from .models import LoginCode, LoginSession, PushSubscription, User
+from .push import drop
 from .schemas import Strict
 
 router = APIRouter(prefix="/api/users")
@@ -86,9 +87,12 @@ def change_user(user_id: UUID, body: UserPatch, who: Principal = Depends(operato
         # 평가자 세션이 그대로 관리자 권한을 얻지 않게 다시 로그인하게 한다(삭제 지시 아님)
         s.execute(update(LoginSession).where(LoginSession.user_id == user.id, LoginSession.revoked_at.is_(None))
                   .values(revoked_at=func.now(), revoked_reason="role_changed"))
+        drop(s, PushSubscription.user_id == user.id)
     if body.active is not None and body.active != user.active:
         audit(s, who.id, "activated" if body.active else "deactivated", user.id)
         user.active, user.deactivated_at = body.active, None if body.active else now()
+        if not body.active:
+            drop(s, PushSubscription.user_id == user.id)
     result = user_out(user)
     s.commit()
     return result
@@ -144,6 +148,7 @@ def revoke(user_id: UUID, session_id: UUID, who: Principal = Depends(operator), 
         raise fail(409, "session_already_ended")
     if login.revoked_reason != "remote":
         login.revoked_at, login.revoked_reason = now(), "remote"
+        drop(s, PushSubscription.session_id == login.id)
         s.execute(update(LoginCode).where(LoginCode.user_id == user_id, LoginCode.used_at.is_(None)).values(used_at=func.now()))
         audit(s, who.id, "remote_logout", session_id, userId=str(user_id))
     result = session_out(login, s.get(User, user_id).role)
