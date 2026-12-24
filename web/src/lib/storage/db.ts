@@ -11,7 +11,7 @@ import { keyed } from './keys';
 
 export type Evaluation = { id: string; surveyId: string; surveyVersion: number; createdAt: number; updatedAt: number; lastStage?: string; lastQuestion?: string; deleted: 0 | 1 };
 export type Answer = { evaluationId: string; stageId: string; questionId: string; value: unknown; localRev: number; ackedRev: number; baseServerRev: number; updatedAt: number };
-export type Photo = { id: string; evaluationId: string; stageId?: string; questionId: string; name: string; type: string; size: number; addedAt: number; deleted: 0 | 1 };
+export type Photo = { id: string; evaluationId: string; stageId?: string; questionId: string; name: string; type: string; size: number; addedAt: number; deleted: 0 | 1; /** 아직 압축하지 않은 원본(compress.ts) */ raw?: 1 };
 
 // strict: 디스크에 내려간 뒤에 완료를 알리도록 요청한다. Chrome의 기본값(relaxed)은 그 전에 알린다.
 export const db = new Dexie('ktx-monitoring', { chromeTransactionDurability: 'strict' }) as Dexie & {
@@ -69,14 +69,14 @@ export function saveAnswer(evaluationId: string, stageId: string, questionId: st
   return keyed(`answer:${JSON.stringify([evaluationId, stageId, questionId])}`, write());
 }
 
-/** 고른 즉시 원본을 저장한다. 파일 읽기는 트랜잭션 밖에서 끝낸다. 새 사진의 ID를 돌려준다. */
+/** 고른 즉시 원본을 저장한다. 압축은 저장한 뒤에 compress.ts가 한다. 파일 읽기는 트랜잭션 밖에서 끝낸다. 새 사진의 ID를 돌려준다. */
 export function addPhoto(evaluationId: string, stageId: string, questionId: string, file: File): Promise<string> {
   const write = async () => {
     const data = await file.arrayBuffer();
     const id = crypto.randomUUID(), now = Date.now();
     await db.transaction('rw', db.photos, db.files, db.evaluations, async () => {
       await db.files.add({ id, data });
-      await db.photos.add({ id, evaluationId, stageId, questionId, name: file.name, type: file.type, size: file.size, addedAt: now, deleted: 0 });
+      await db.photos.add({ id, evaluationId, stageId, questionId, name: file.name, type: file.type, size: file.size, addedAt: now, deleted: 0, raw: 1 });
       await touch(evaluationId, now, stageId, questionId);
     });
     return id;

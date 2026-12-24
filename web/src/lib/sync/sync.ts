@@ -3,6 +3,7 @@
  * "어디까지 보냈는지"만 적는다(답은 ackedRev·baseServerRev, 나머지는 meta의 sync:* 항목).
  * 서버가 받았다고 확인한 것만 보낸 것으로 적는다. 서버 값을 받아 와 덮어쓰지는 않는다.
  */
+import { compressPhoto } from '../storage/compress';
 import { db, type Answer, type Evaluation, type Photo } from '../storage/db';
 import { stageFor } from '../survey/schema';
 import { canonical, contentOf, currentContent, sameContent, submitKey, submitStatus, type Slot, type Submission, type SubmitStatus } from './submit';
@@ -336,6 +337,11 @@ async function uploadPhoto(photo: Photo): Promise<void> {
   const [row, file, evaluation] = await Promise.all([db.photos.get(photo.id), db.files.get(photo.id), db.evaluations.get(photo.evaluationId)]);
   if (!row || row.deleted || !evaluation) return; // 그사이 지웠다
   if (!file) throw new Rejected(422, 'missing_file');
+  // 압축본을 저장하기 전에는 보내지 않는다. 원본에는 위치정보가 있을 수 있다.
+  if (row.raw) {
+    if (!(await compressPhoto(row.id))) throw new Rejected(422, 'unreadable_photo');
+    return uploadPhoto(photo);
+  }
   let stageId = row.stageId;
   if (!stageId) {
     const survey = await db.surveys.get([evaluation.surveyId, evaluation.surveyVersion]);

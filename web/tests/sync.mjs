@@ -15,6 +15,7 @@ const web = fileURLToPath(new URL('..', import.meta.url));
 const server = join(web, '../server');
 const API = 'http://127.0.0.1:8765';
 const APP = 'http://127.0.0.1:4765/effective-spork/';
+const picture = readFileSync(join(web, 'static/icon-512.png'));
 const tmp = mkdtempSync(join(tmpdir(), 'sync-'));
 const env = { ...process.env, DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql+psycopg:///ktx_dev', KTX_INSECURE_DEV_AUTH: '1', FILES_DIR: join(tmp, 'files') };
 const children = [];
@@ -75,6 +76,18 @@ async function until(check) {
   throw last;
 }
 
+/** 휴대폰에 저장한 사진(하나)의 SHA-256 */
+const phonePhoto = (page) => page.evaluate(() => new Promise((resolve) => {
+  indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+    const idb = e.target.result;
+    idb.transaction('files').objectStore('files').getAll().onsuccess = async (got) => {
+      idb.close();
+      const digest = await crypto.subtle.digest('SHA-256', got.target.result[0].data);
+      resolve([...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+    };
+  };
+}));
+
 test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { timeout: 90_000 }, async () => {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -90,13 +103,15 @@ test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { ti
   await page.getByRole('button', { name: '새 평가 시작' }).click();
   await page.getByRole('navigation', { name: '평가 단계' }).getByRole('button', { name: /^마무리 \d/ }).click();
   await opinion.fill('처음 의견');
-  const photo = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
-  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.jpg', mimeType: 'image/jpeg', buffer: photo });
+  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.png', mimeType: 'image/png', buffer: picture });
   const id = await until(async () => {
     const found = (await api('/evaluations')).evaluations.find((e) => !known.has(e.id));
     assert.ok(found);
     assert.equal(await value(found.id), '처음 의견');
-    assert.equal((await api(`/evaluations/${found.id}`)).photos[0]?.sha256, createHash('sha256').update(photo).digest('hex'));
+    // 원본 PNG가 아니라 휴대폰에 저장해 둔 압축본과 같은 바이트를 보낸다
+    const [sent] = (await api(`/evaluations/${found.id}`)).photos;
+    assert.equal(sent?.type, 'image/jpeg');
+    assert.equal(sent.sha256, await phonePhoto(page));
     return found.id;
   });
   await mark('서버에 보관됨 · 제출 전');
@@ -186,7 +201,7 @@ test('오프라인에서 제출하고, 서버가 확인한 뒤에만 제출 완�
   await stageTab('도중 하차역');
   await rateAll(5);
   await stageTab('마무리');
-  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 9]) });
+  await page.locator('input[type=file][accept="image/*"][multiple]').setInputFiles({ name: '표.png', mimeType: 'image/png', buffer: picture });
   await page.locator('#end\\:opinion').fill('의견 없음');
   await page.getByRole('button', { name: '검수하기' }).click();
   const panel = page.getByRole('region', { name: '제출', exact: true });

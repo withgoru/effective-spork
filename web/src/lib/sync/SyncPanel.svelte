@@ -63,6 +63,7 @@
   const reasons: Record<string, string> = {
     evaluation_deleted: '서버에서 삭제된 평가라 더 보내지 않습니다.',
     photo_deleted: '서버에서 삭제된 사진이라 보내지 않습니다.',
+    unreadable_photo: '이 사진은 열 수 없어 줄이거나 위치정보를 지우지 못했습니다. 그래서 보내지 않습니다. 지우고 JPG 사진을 다시 넣어 주세요.',
     too_large: '크기가 너무 커서 보낼 수 없습니다.',
     unsupported_type: '보낼 수 없는 사진 형식입니다.',
     too_many_photos: '이 평가의 사진이 너무 많아 보낼 수 없습니다.'

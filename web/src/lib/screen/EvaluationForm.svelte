@@ -17,6 +17,7 @@
   import type { Ticket } from '../survey/ticket';
   import { addPhoto, getPhotoBlob, listPhotos, removePhoto, saveAnswer, type Photo } from '../storage/db';
   import { save } from './writes';
+  import { compressPhoto } from '../storage/compress';
 
   type Props = {
     evaluationId: string;
@@ -78,7 +79,15 @@
     adding++;
     try {
       // track은 실패해도 던지지 않으므로, 사진 부품이 알 수 있게 여기서 던진다
-      if (!(await save(() => addPhoto(evaluationId, stageId, questionId, file))).ok) throw new Error('photo not saved');
+      // 원본을 저장하는 대로 줄인다. 저장 경고에서 '다시 저장'해도 같이 한다. 실패하면 원본이 남고 다음에 다시 한다.
+      let compressed: Promise<boolean> | undefined;
+      const write = () => {
+        const added = addPhoto(evaluationId, stageId, questionId, file);
+        compressed = added.then(compressPhoto, () => false);
+        return added;
+      };
+      if (!(await save(write)).ok) throw new Error('photo not saved');
+      await compressed;
       // 목록에 새 사진이 보인 뒤에 끝낸다. 읽기 실패는 저장 실패가 아니다.
       await listPhotos(evaluationId).then((list) => (photos = list), (e) => (photoError = String(e)));
     } finally {

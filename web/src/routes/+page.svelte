@@ -11,6 +11,7 @@
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
   import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
+  import { compressPending } from '../lib/storage/compress';
   import { visibleStages } from '../lib/survey/stages';
   import type { Ticket } from '../lib/survey/ticket';
   import ReviewScreen from '../lib/screen/ReviewScreen.svelte';
@@ -182,6 +183,7 @@
     (async () => {
       try {
         await db.open();
+        compressPending().catch(() => {});
         subscription = liveQuery(listDrafts).subscribe({ next: (list) => (drafts = list), error: (e) => (readError = message(e)) });
         const counted = await save(countLoad);
         if (counted.ok) {
