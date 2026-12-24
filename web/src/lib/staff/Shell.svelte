@@ -2,6 +2,7 @@
   // 관리자·운영자 화면의 틀. 화면은 주소의 #로 고른다. '평가 작성'은 평가자와 같은 화면이다.
   import type { Snippet } from 'svelte';
   import AccountBar from '../account/AccountBar.svelte';
+  import SaveWarning from '../screen/SaveWarning.svelte';
   import { startSync } from '../sync/scheduler';
   import { follow, go, read, route } from '../talk/route.svelte';
   import { isOperator } from './api';
@@ -44,6 +45,8 @@
 {:else}
   <AccountBar width="max-w-6xl" class={operator ? 'op-bar' : ''} />
   <main class="staff mx-auto flex max-w-6xl flex-col gap-4 px-4 pt-4 pb-24">
+    <!-- 공지·문의의 글을 저장하지 못하면 여기에서 다시 저장한다 -->
+    <SaveWarning drafts={[]} ondiscard={() => {}} />
     {#if screen === 'detail'}
       {#key parts[1]}<Detail id={parts[1]} />{/key}
     {:else if screen === 'inquiries'}

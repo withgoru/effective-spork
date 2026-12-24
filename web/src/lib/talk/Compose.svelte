@@ -1,3 +1,12 @@
+<script lang="ts" module>
+  import type { Ids } from './store';
+
+  /** '보내기'를 눌렀으나 아직 저장하지 못한 것의 ID. 화면을 옮겼다 와도 같은 것을 쓴다 */
+  const unqueued = new Map<string, Ids>();
+  /** 지금 떠 있는 글 칸. 저장이 되면 그 칸을 비운다 */
+  const boxes = new Map<string, (ids: Ids, written: string) => void>();
+</script>
+
 <script lang="ts">
   // 쓰는 글은 입력할 때마다 계정의 저장소에 둔다. 화면을 옮기거나 앱이 꺼져도 남는다.
   import { onMount, tick } from 'svelte';
@@ -13,7 +22,7 @@
   import { Label } from '../ui/label';
   import { NativeSelect } from '../ui/native-select';
   import { Textarea } from '../ui/textarea';
-  import { getDraft, saveDraft, type Draft, type Person } from './store';
+  import { getDraft, newIds, saveDraft, type Draft, type Person } from './store';
 
   type Props = {
     /** 저장하는 이름. 계정의 저장소 안에서 글 하나를 가리킨다 */
@@ -28,8 +37,8 @@
     /** 보내기 전에 묻는다. false면 그만둔다 */
     confirm?: () => Promise<boolean>;
     /** 보낼 것으로 옮기는 쓰기를 시작해 그 Promise(storage/keys.ts의 keyed)를 돌려준다 */
-    onsend: (draft: Required<Draft>) => Promise<unknown>;
-    onsent?: () => void;
+    onsend: (draft: Required<Draft>, ids: Ids) => Promise<unknown>;
+    onsent?: (ids: Ids) => void;
   };
   let { name, label = '내용', titled = false, importantLabel, people, max = 4000, rows = 5, send = '보내기', confirm, onsend, onsent }: Props = $props();
   const uid = $props.id();
@@ -37,10 +46,12 @@
   let title = $state(''), body = $state(''), important = $state(false), evaluatorId = $state('');
   /** 저장해 둔 글. 칸에는 defaultValue로만 채워 한글 조합을 건드리지 않는다 */
   let initial = $state.raw<Draft>({});
-  let ready = $state(false), busy = $state(false);
+  let ready = $state(false), busy = $state(false), unread = $state(false);
   let form: HTMLFormElement;
 
-  onMount(() => {
+  /** 저장해 둔 글을 읽기 전에는 칸을 잠근다. 빈 칸에 쓰면 저장해 둔 글을 덮는다 */
+  function load() {
+    unread = false;
     getDraft(name).then((draft) => {
       initial = draft ?? {};
       title = draft?.title ?? '';
@@ -48,11 +59,29 @@
       important = !!draft?.important;
       evaluatorId = draft?.evaluatorId ?? '';
       ready = true;
-    }, () => (ready = true));
+    }, () => (unread = true));
+  }
+  onMount(() => {
+    load();
+    const box = async (ids: Ids, written: string) => {
+      // 그사이 더 쓴 글은 비우지 않는다
+      if (JSON.stringify(values()) !== written) return;
+      title = body = '';
+      important = false;
+      initial = {};
+      await tick();
+      form?.reset();
+      onsent?.(ids);
+    };
+    boxes.set(name, box);
+    return () => {
+      if (boxes.get(name) === box) boxes.delete(name);
+    };
   });
 
   const values = () => ({ title, body, important, evaluatorId });
   function keep() {
+    if (!ready) return;
     const draft = values();
     void save(() => saveDraft(name, draft));
   }
@@ -69,22 +98,38 @@
     }
     if (busy || (confirm && !(await confirm()))) return;
     busy = true;
-    const written = values();
-    const queued = await save(() => onsend(written));
+    await queue(name, values(), unqueued.get(name) ?? newIds(), onsend);
     busy = false;
-    if (!queued.ok) return void announcer.say('휴대폰에 저장하지 못했습니다. 글은 지우지 마세요.');
-    title = body = '';
-    important = false;
-    initial = {};
-    await tick();
-    form.reset();
-    announcer.say(navigator.onLine ? '보내는 중입니다.' : '휴대폰에 저장했습니다. 연결되면 보냅니다.');
-    void run();
-    onsent?.();
+  }
+
+  /**
+   * 보낼 것으로 옮긴다. 실패하면 저장 경고의 '다시 저장'이 같은 쓰기를 다시 하므로,
+   * 성공했을 때 할 일은 쓰기에 붙여 둔다. 그때 이 칸은 없을 수도 있다.
+   */
+  async function queue(box: string, written: Required<Draft>, ids: Ids, onsend: Props['onsend']) {
+    unqueued.set(box, ids);
+    const write = () => {
+      const writing = onsend(written, ids);
+      writing.then(() => {
+        unqueued.delete(box);
+        boxes.get(box)?.(ids, JSON.stringify(written));
+        announcer.say(navigator.onLine ? '보내는 중입니다.' : '휴대폰에 저장했습니다. 연결되면 보냅니다.');
+        void run();
+      }, () => announcer.say('휴대폰에 저장하지 못했습니다. 글은 지우지 마세요.'));
+      return writing;
+    };
+    await save(write);
   }
 </script>
 
 <form bind:this={form} class="flex flex-col gap-4" onsubmit={submit} oninput={keep}>
+  <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
+  <div role="alert" class="empty:sr-only">
+    {#if unread}
+      <p class="m-0 font-bold text-destructive">쓰던 글을 읽지 못했습니다. 글을 덮지 않도록 칸을 잠갔습니다.</p>
+      <Button variant="outline" class="mt-2" onclick={load}>다시 읽기</Button>
+    {/if}
+  </div>
   {#if people}
     <div class="flex flex-col gap-2">
       <label class="font-bold" for="{uid}-to">받는 사람 (필수)</label>
@@ -106,7 +151,7 @@
   </div>
   {#if importantLabel}
     <div class="check-row">
-      <Checkbox id="{uid}-important" bind:checked={important} onCheckedChange={keep} />
+      <Checkbox id="{uid}-important" disabled={!ready} bind:checked={important} onCheckedChange={keep} />
       <Label for="{uid}-important">{importantLabel}</Label>
     </div>
   {/if}

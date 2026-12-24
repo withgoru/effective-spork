@@ -25,8 +25,6 @@
   const people = live(() => evaluators);
   /** 되돌린 글을 글 칸이 다시 읽게 한다 */
   let reload = $state(0);
-  /** 방금 보내기를 누른 새 문의 */
-  let opened = '';
   const awaitingMe = (q: Inquiry) => q.awaiting === (staff ? 'staff' : 'evaluator');
   const sorted = $derived(staff ? [...(list.value ?? [])].sort((a, b) => Number(awaitingMe(b)) - Number(awaitingMe(a))) : (list.value ?? []));
   const status = (q: Inquiry) =>
@@ -65,12 +63,8 @@
       {#if staff}<Fresh fetch={fetchEvaluators} />{/if}
       {#key reload}
         <Compose name="new" titled people={staff ? (people.value ?? []) : undefined}
-          onsend={({ title, body, evaluatorId }) => {
-            const asked = ask('new', title, body, staff ? { id: evaluatorId, name: people.value?.find((p) => p.id === evaluatorId)?.name ?? '평가자' } : undefined);
-            opened = asked.inquiryId;
-            return asked.done;
-          }}
-          onsent={() => void go(`inquiries/${opened}`, true)} />
+          onsend={({ title, body, evaluatorId }, ids) => ask('new', title, body, staff ? { id: evaluatorId, name: people.value?.find((p) => p.id === evaluatorId)?.name ?? '평가자' } : undefined, ids).done}
+          onsent={(ids) => void go(`inquiries/${ids.id}`, true)} />
       {/key}
     {:else}
       <Fresh fetch={() => fetchThread(id)} />
@@ -90,7 +84,7 @@
           {/each}
         </ol>
         {#key `${id} ${reload}`}
-          <Compose name="reply:{id}" label="답장" rows={3} onsend={({ body }) => reply(`reply:${id}`, id, body)} />
+          <Compose name="reply:{id}" label="답장" rows={3} onsend={({ body }, ids) => reply(`reply:${id}`, id, body, ids)} />
         {/key}
       {:else}
         <h1 class="m-0" tabindex="-1" {@attach startHere}>문의</h1>
