@@ -18,7 +18,7 @@
 
 ## 설문 정의
 
-`PUT /api/surveys/{id}/versions/{version}` — 편집기 이전부터 있는 등록 방법입니다. [편집기의 설문](#설문-편집배포-관리자운영자)에는 같은 배포본의 재전송만 됩니다(다른 내용은 `409 survey_immutable`, 없는 버전은 `409 survey_managed`). 로그인 모드에서 **새 정의는 관리자·운영자만** 저장합니다(평가자는 `403 forbidden`). 이미 있는 것과 같은 정의를 다시 보내면 누구나 `200`이므로 앱의 전송 순서는 그대로입니다. 평가자가 쓰기 전에 관리자가 먼저 등록해야 합니다. 본문은 `schema.ts`의 `Survey`(문항 유형은 `rating`·`short`·`long`·`photo`·`ticket`). `201` 새로 저장, `200` 같은 내용. 내용이 다르면 `409 survey_immutable`(버전을 올려야 합니다). 최대 512KB.
+`PUT /api/surveys/{id}/versions/{version}` — 편집기 이전부터 있는 등록 방법입니다. [편집기의 설문](#설문-편집배포-관리자운영자)에는 같은 배포본의 재전송만 됩니다(다른 내용은 `409 survey_immutable`, 없는 버전은 `409 survey_managed`). 로그인 모드에서 **새 정의는 관리자·운영자만** 저장합니다(평가자는 `403 forbidden`). 이미 있는 것과 같은 정의를 다시 보내면 누구나 `200`이므로 앱의 전송 순서는 그대로입니다. 평가자가 쓰기 전에 관리자가 먼저 등록해야 합니다. 본문은 `schema.ts`의 `Survey`(문항 유형은 `rating`·`short`·`long`·`photo`·`ticket`). `201` 새로 저장, `200` 같은 내용. 내용이 다르면 `409 survey_immutable`(버전을 올려야 합니다). 최대 512KB(`422 definition_too_large`).
 `GET` 같은 경로 — 정의 또는 `404 unknown_survey`.
 
 ## 설문 편집·배포 (관리자·운영자)
@@ -30,7 +30,7 @@
 | `GET /api/surveys` | `{"surveys": [{id, title, rev, publishedRev, latestVersion, updatedAt}]}`. `rev != publishedRev`면 배포하지 않은 수정이 있습니다. `title`은 임시 저장본의 것 |
 | `POST /api/surveys` `{"title"?, "copyFrom"?: {"id", "version"}}` | `201`. 빈 양식, 또는 배포본의 복사(문항 ID 유지). ID는 서버가 만듭니다. 재전송하면 하나 더 생깁니다. `404 unknown_survey` |
 | `GET /api/surveys/{id}` | 위 목록 항목 + `draft`, `versions: [{version, publishedAt}]` |
-| `PUT /api/surveys/{id}/draft` `{"baseRev", "draft"}` | 전체를 바꿉니다. 내용이 같으면 그대로 `200`(재전송). `baseRev`가 지금 `rev`가 아니면 `409 draft_outdated`(`detail.rev`). `422 invalid_definition`(`fields`), `422 fixed_structure`. 500KB 이하 |
+| `PUT /api/surveys/{id}/draft` `{"baseRev", "draft"}` | 전체를 바꿉니다. 내용이 같으면 그대로 `200`(재전송). `baseRev`가 지금 `rev`가 아니면 `409 draft_outdated`(`detail.rev`). `422 invalid_definition`(`fields`), `422 fixed_structure`, `422 definition_too_large`(500KB 초과) |
 | `POST /api/surveys/{id}/publish` `{"rev"}` | 그 `rev`의 임시 저장본을 새 버전으로 배포합니다. `201` 새 버전, `200` 재전송이거나 마지막 배포본과 같음. 응답은 상세(`latestVersion`). `409 draft_outdated`, `422 not_publishable`(`errors: [{code, stageId, questionId}]`) |
 | `PUT /api/cohorts/{id}/survey` `{"surveyId", "version"}` | 기수에서 새 평가에 쓸 배포본. `422 unknown_survey`, `409 cohort_ended` |
 
@@ -58,7 +58,7 @@
 
 문항(`info`·`ticket` 제외)에는 `hint?`(500자), `sensitive?`(불리언; 내보내기에서 기본 제외. ID가 `crew-`로 시작해도 같음)를 둘 수 있습니다.
 
-| `type` | 추가 필드 | 답 `value` | `required`가 채워진 것으로 보는 값 |
+| `type` | 추가 필드 | 답 `value` | 모양이 맞는 값(`required`가 채워진 것) |
 |---|---|---|---|
 | `short`, `long` | | 글자 | 공백이 아닌 글자 |
 | `number` | | JSON 수. 비었으면 `null` | 수(글자 `"3"`은 아님) |
@@ -73,7 +73,18 @@
 | `info` | `text`(5000자). `required`는 `false`, `label`은 제목(비어도 됨) | 없음 | |
 | `ticket` | | `ticket.ts`의 `Ticket` | 모든 칸 |
 
-`other`(직접 입력)는 문항의 `other: true`일 때만 글자이고, 고르지 않았으면 `null`입니다. 고르고 비워 두면 빠진 것입니다. 선택지에 없는 ID가 섞인 답도 빠진 것으로 봅니다.
+`other`(직접 입력)는 문항의 `other: true`일 때만 글자이고, 고르지 않았으면 `null`입니다.
+
+#### 제출 때의 답 검사 (휴대폰도 같게)
+
+제출에 들어가는 보이는 단계의 문항(평가 묶음은 항목마다)에만 합니다. **답 저장(`PUT …/answers`)은 검사하지 않으므로** 쓰는 중인 값은 무엇이든 저장됩니다. 위에서부터 처음 맞는 것이 결과입니다.
+
+1. `info`는 검사하지 않습니다. `photo`는 `required`인데 사진이 없으면 `empty`, `ticket`은 `required`인데 안 채운 칸이 있으면 `empty`.
+2. `rating`에서 `notApplicable`이 `true`면 `reason`이 빈 글자(또는 글자가 아님)일 때 `reason`, 아니면 통과(`score`는 보지 않음).
+3. **빈 답**이면 `required`일 때만 `empty`. 빈 답: 답 행이 없음, `null`, 공백만 있는 글자(JavaScript `trim()` 기준), `rating`의 `score`가 `null`(또는 없음)이고 `notApplicable`이 `false`(또는 없음), 선택 문항의 `selected`가 `[]`(또는 `null`·없음)이고 `other`가 `null`(또는 없음).
+4. 비어 있지 않은데 위 표의 모양이 아니면 **`required`가 아니어도** `invalid`. 예: `2026-02-30`, `25:00`, 범위 밖·정수가 아닌 척도, 글자로 보낸 수, `other: ""`(기타를 켜고 비움), `other: false`인 문항의 `other`, 없는 선택지 ID, 겹친 ID, `single`에 두 개, `notApplicable`이 불리언이 아닌 `rating`.
+
+선택 문항의 모양: `selected`는 선택지 ID의 겹치지 않는 배열(`other`만 골라도 `[]`를 보냄), `other`는 `null`이거나 공백이 아닌 글자. `date`의 연도는 `0001`~`9999`.
 
 임시 저장은 모양만 검사해서 빈 `label`·`name`, 빈 `options`·`items`, 겹친 ID도 저장합니다. 배포할 때 검사하는 `errors[].code`: `title_required`, `stage_name_required`, `label_required`, `info_empty`(`info`의 제목과 내용이 모두 빔), `options_required`, `items_required`, `entry_label_required`, `duplicate_id`, `type_changed`.
 
@@ -185,7 +196,7 @@
 - 답마다 이 기기의 `localRev` 쓰기가 받은 `serverRev`가 **지금 서버의 값**이어야 합니다. 아니면 `409 revision_mismatch`이고 `detail.answers`에 해당 `{stageId, questionId}`가 옵니다. 서버에 없거나 지운 사진이 있으면 `409 missing_photo`. 거절되면 아무것도 남지 않습니다.
 - `201`이면 바뀌지 않는 제출본을 새로 남깁니다. 같은 ID와 같은 본문의 재전송은 그 뒤에 답이 바뀌었어도 `200`, 본문이 다르면 `409 submission_mismatch`. **재전송에는 처음 본문을 그대로 보내세요.**
 - 응답: `{"id", "receivedAt", "firstReceivedAt", "latestReceivedAt"}`(서버 도착 시각, ms). `submittedAt`(기기 시각)은 참고용입니다. 2xx를 받기 전에는 '제출 완료'가 아닙니다.
-- 새 제출은 필수 항목을 서버에서도 검사합니다(앱의 `missingItems`와 같은 규칙: 보이는 단계의 필수 문항, 승차권의 모든 칸, 필수 사진, 점검불가의 사유. JavaScript `trim()`으로 지우고 남는 것이 없으면 빈 것. 폭 없는 공백 U+200B 등은 글자로 봅니다). 빠지면 `422 missing_required`와 `detail.items: [{stageId, questionId, problem: "empty"|"reason"}]`. 아무것도 남지 않습니다.
+- 새 제출은 필수 항목을 서버에서도 검사합니다(앱의 `missingItems`와 같은 규칙: 보이는 단계의 필수 문항, 승차권의 모든 칸, 필수 사진, 점검불가의 사유, 그리고 [답의 모양](#제출-때의-답-검사-휴대폰도-같게). JavaScript `trim()`으로 지우고 남는 것이 없으면 빈 것. 폭 없는 공백 U+200B 등은 글자로 봅니다). 빠지면 `422 missing_required`와 `detail.items: [{stageId, questionId, problem: "empty"|"reason"|"invalid"}]`. 아무것도 남지 않습니다.
 - 제출본에 든 사진의 파일은 사진을 지워도 남습니다.
 
 `GET /api/evaluations/{id}/submissions` — `{"firstReceivedAt", "latestReceivedAt", "submissions": [{"id", "receivedAt", "submittedAt", "answers": [{stageId, questionId, value, serverRev}], "photos": […]}]}`
@@ -302,7 +313,7 @@
 
 ## 내보내기 (관리자·운영자)
 
-`GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). 열은 평가마다 자기 설문 버전의 정의에서 만들고 `설문 버전` 열이 있습니다. 그 버전에 없는 문항은 빈 칸이며, 단계 이름이나 문항 문구를 고치면 열이 나뉩니다. 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
+`GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). 선택 문항은 알아볼 수 있는 선택지와 비어 있지 않은 기타 글을 적습니다. 최신 배포본에서 민감한 문항은 이전 버전의 답도 `includeCrew=true`일 때만 넣습니다(최신본에서 지운 문항은 각 버전의 표시를 따름). 열은 평가마다 자기 설문 버전의 정의에서 만들고 `설문 버전` 열이 있습니다. 그 버전에 없는 문항은 빈 칸이며, 단계 이름이나 문항 문구를 고치면 열이 나뉩니다. 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
 
 ## 공지
 

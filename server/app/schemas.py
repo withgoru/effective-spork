@@ -29,6 +29,10 @@ def canonical(value: Any) -> str:
     return json.dumps(json.loads(text, parse_float=_number), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
+class TooLarge(ValueError):
+    pass
+
+
 def storable(value: Any, limit: int = MAX_VALUE_BYTES) -> Any:
     """PostgreSQL JSONB에 넣을 수 있고 크기가 제한 안인 값."""
     try:
@@ -37,7 +41,7 @@ def storable(value: Any, limit: int = MAX_VALUE_BYTES) -> Any:
     except (ValueError, RecursionError) as e:
         raise ValueError("not a storable JSON value") from e
     if size > limit:
-        raise ValueError(f"value is larger than {limit} bytes")
+        raise TooLarge(f"value is larger than {limit} bytes")
     if re.search(r"(?<!\\)(?:\\\\)*\\u0000", text):
         raise ValueError("NUL characters are not allowed")
     return value

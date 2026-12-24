@@ -20,7 +20,7 @@ from .common import Principal, audit, fail, lock, operator, session, staff, uuid
 from .models import Cohort, CohortMember, Deletion, Evaluation, Review, Submission, SurveyVersion, User
 from .schemas import Strict
 from .submissions import millis
-from .validation import answerable, choice, invisible
+from .validation import CHOICES, answerable, chosen_labels, invisible
 
 router = APIRouter(prefix="/api/review")
 
@@ -281,9 +281,8 @@ def cell_value(question: dict, value: object, photos: int) -> object:
             return f"점검불가 (사유: {value.get('reason', '')})"
         score = value.get("score")
         return SCALE[int(score) - 1] if score in (1, 2, 3, 4, 5) else None
-    if question["type"] in ("single", "multi", "dropdown"):
-        chosen = choice(question, value)
-        return None if chosen is None else ", ".join(chosen)
+    if question["type"] in CHOICES and isinstance(value, dict):
+        return ", ".join(chosen_labels(question, value)) or None
     if question["type"] in ("number", "scale") and type(value) in (int, float) and abs(value) < 10**15:
         return value
     return value if value is None or isinstance(value, str) else str(value)
@@ -294,14 +293,20 @@ def question_columns(s: Session, rows: list[Row], include_crew: bool) -> tuple[l
     columns: dict[tuple, None] = {}
     values = []
     surveys: dict[tuple, dict] = {}
+    # 최신 배포본에서 민감한 문항은 그 전 버전의 답도 뺀다
+    hidden: dict[str, set[str]] = {}
     for row in rows:
         key = (row.evaluation.survey_id, row.evaluation.survey_version)
         definition = surveys.setdefault(key, s.get(SurveyVersion, key).definition)
+        if key[0] not in hidden:
+            latest = s.scalar(select(SurveyVersion.definition).where(SurveyVersion.id == key[0])
+                              .order_by(SurveyVersion.version.desc()).limit(1))
+            hidden[key[0]] = {q["id"] for stage in latest["stages"] for q in answerable(stage["questions"]) if sensitive(q)}
         answers, cells = row.answers(), {}
         for stage in definition["stages"]:
             stage_id = f"{stage['id']}-1" if stage.get("repeatable") else stage["id"]
             for q in answerable(stage["questions"]):
-                if q["type"] == "ticket" or (sensitive(q) and not include_crew):
+                if q["type"] == "ticket" or (not include_crew and (sensitive(q) or q["id"] in hidden[key[0]])):
                     continue
                 column = (stage_id, q["id"], f"{stage['name']} - {q['label']}")
                 columns[column] = None
