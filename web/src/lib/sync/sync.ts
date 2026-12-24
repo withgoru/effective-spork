@@ -349,7 +349,8 @@ async function uploadPhoto(photo: Photo): Promise<void> {
   if (!row || row.deleted || !evaluation) return; // 그사이 지웠다
   if (!file) throw new Rejected(422, 'missing_file');
   // 압축본을 저장하기 전에는 보내지 않는다. 원본에는 위치정보가 있을 수 있다.
-  if (row.raw) {
+  // 이 표시가 생기기 전에 저장한 사진도 여기서 압축한다
+  if (!row.clean) {
     if (!(await compressPhoto(row.id))) throw new Rejected(422, 'unreadable_photo');
     return uploadPhoto(photo);
   }
@@ -359,10 +360,33 @@ async function uploadPhoto(photo: Photo): Promise<void> {
     stageId = survey ? stageFor(survey, row.questionId) : '';
   }
   const query = new URLSearchParams({ stageId, questionId: row.questionId, addedAt: String(row.addedAt), name: row.name.replace(/[\x00-\x1f\x7f]/g, '').slice(0, 255) });
-  const [data] = await call('PUT', `/evaluations/${row.evaluationId}/photos/${row.id}?${query}`, file.data, typeOf(row.type, file.data), photoTimeout(file.data.byteLength));
-  const stored = data as { id?: string; size?: number };
-  confirm(stored.id === row.id && stored.size === file.data.byteLength);
-  await setMeta(key.photo(row.id), 'sent');
+  try {
+    const [data] = await call('PUT', `/evaluations/${row.evaluationId}/photos/${row.id}?${query}`, file.data, typeOf(row.type, file.data), photoTimeout(file.data.byteLength));
+    const stored = data as { id?: string; size?: number };
+    confirm(stored.id === row.id && stored.size === file.data.byteLength);
+  } catch (e) {
+    // 압축하기 전의 원본을 이미 받았는데 응답을 잃었던 경우
+    if (!(e instanceof Rejected && e.code === 'photo_mismatch' && file.original && (await holds(row.evaluationId, row.id, file.original)))) throw e;
+  }
+  await received(row.id);
+}
+
+/** 서버가 받았다고 확인했다. 이제 원본을 지운다. */
+function received(id: string): Promise<void> {
+  return db.transaction('rw', db.files, db.meta, async () => {
+    await setMeta(key.photo(id), 'sent');
+    await db.files.where('id').equals(id).modify((file) => void delete file.original);
+  });
+}
+
+export async function sha256(data: ArrayBuffer): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function holds(evaluationId: string, photoId: string, data: ArrayBuffer): Promise<boolean> {
+  const [full] = await call('GET', `/evaluations/${evaluationId}`);
+  const hash = await sha256(data);
+  return !!(full as { photos?: { id: string; sha256: string }[] }).photos?.some((p) => p.id === photoId && p.sha256 === hash);
 }
 
 /** 평가 하나의 삭제, 또는 설문 정의 → 평가 → 답. 서버에 평가가 있어 사진을 보낼 수 있으면 'photos', 처음부터 다시 보내야 하면 'again'. */
@@ -465,8 +489,8 @@ export async function unblock(): Promise<void> {
   await db.meta.where('key').startsWith('sync:block:').delete();
 }
 
-/** 지금 보낼 것을 한 번 보낸다. 연결 문제면 Transient를 던진다. */
-export async function syncOnce(mayRepeat = true): Promise<void> {
+/** 지금 보낼 것을 한 번 보낸다. 연결 문제면 Transient를 던진다. submit이 false면 제출은 남겨 둔다. */
+export async function syncOnce({ submit = true, mayRepeat = true } = {}): Promise<void> {
   const { work } = await inspect();
   if (!work.length) return;
   const device = await deviceId();
@@ -480,8 +504,8 @@ export async function syncOnce(mayRepeat = true): Promise<void> {
     if (next === 'photos') ready.push(item);
     else if (next === 'again') again = true;
   }
-  for (const item of ready) await attempt(sendPhotos(item).then(() => sendSubmission(item.evaluation, device)));
+  for (const item of ready) await attempt(sendPhotos(item).then(() => (submit ? sendSubmission(item.evaluation, device) : undefined)));
   // 서버가 잃은 평가는 되돌린 기록으로 다시 읽어 이어서 보낸다
-  if (again && mayRepeat) await attempt(syncOnce(false));
+  if (again && mayRepeat) await attempt(syncOnce({ submit, mayRepeat: false }));
   if (failed) throw failed;
 }

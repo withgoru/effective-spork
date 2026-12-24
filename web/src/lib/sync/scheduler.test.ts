@@ -70,3 +70,12 @@ it('keeps sending while the comparison with the server fails', async () => {
   await vi.waitFor(async () => expect(await sent()).toBe(true), { timeout: DEBOUNCE + 2000 });
   expect(link.error).toBe('');
 }, 10_000);
+
+it('pushes without waiting for the comparison of other evaluations', async () => {
+  const send = globalThis.fetch;
+  vi.stubGlobal('fetch', (path: string, init: RequestInit) => (init.method === 'GET' ? new Promise<Response>(() => {}) : send(path, init)));
+  const id = await createEvaluation(survey);
+  await saveAnswer(id, 'end', 'opinion', 'a');
+  stop = startSync();
+  await vi.waitFor(async () => expect(await sent()).toBe(true), { timeout: 2000 });
+});

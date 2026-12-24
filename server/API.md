@@ -110,7 +110,7 @@
 
 **보낼 바이트를 먼저 휴대폰에 저장하세요.** 압축하면 그 결과를 저장한 뒤 보내고, 재시도에도 같은 바이트를 보냅니다. 다시 압축해 바이트가 달라지면 `409 photo_mismatch`가 됩니다.
 
-본문은 파일 바이트 그대로(multipart 아님), `Content-Type`은 `image/jpeg|png|webp|heic|heif`(HEIC·HEIF의 `ftyp` 주 브랜드는 `heic`, `heix`, `hevc`, `heim`, `mif1`, `msf1`). 최대 10MB, 평가당 50장(넘으면 `409 too_many_photos`). `201` 새로 저장, `200` 재전송. 응답은 위 `photos` 항목입니다. 같은 `photoId`로 내용·위치가 다르면 `409 photo_mismatch`, 삭제한 ID면 `410 photo_deleted`. `stageId`가 없는 옛 로컬 기록은 `stageFor()`로 정해서 보내세요. `name`은 255자 이하, 제어 문자 불가. 서버는 EXIF(위치정보)를 지우지 않습니다. 앱은 사진을 JPEG로 새로 만들어(긴 변 2000px, 가로는 720px 밑으로 줄이지 않음) 위치정보를 없앤 뒤에만 보냅니다.
+본문은 파일 바이트 그대로(multipart 아님), `Content-Type`은 `image/jpeg|png|webp|heic|heif`(HEIC·HEIF의 `ftyp` 주 브랜드는 `heic`, `heix`, `hevc`, `heim`, `mif1`, `msf1`). 최대 10MB, 평가당 50장(넘으면 `409 too_many_photos`). `201` 새로 저장, `200` 재전송. 응답은 위 `photos` 항목입니다. 같은 `photoId`로 내용·위치가 다르면 `409 photo_mismatch`, 삭제한 ID면 `410 photo_deleted`. `stageId`가 없는 옛 로컬 기록은 `stageFor()`로 정해서 보내세요. `name`은 255자 이하, 제어 문자 불가. 서버는 EXIF(위치정보)를 지우지 않습니다. 앱은 사진을 JPEG로 새로 만들어(긴 변 2000px, 가로는 720px 밑으로 줄이지 않음) 위치정보를 없앤 뒤에만 보냅니다. 휴대폰의 원본은 서버가 `2xx`로 확인한 뒤에 지웁니다.
 
 `GET …/photos/{photoId}/content` — 파일.
 `DELETE …/photos/{photoId}` — `204`. 업로드 전에 지운 ID도 기록해서 늦은 업로드를 막습니다. 파일은 서버에서도 지웁니다. 다른 평가의 사진이면 `404 unknown_photo`.

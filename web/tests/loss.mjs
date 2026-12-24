@@ -274,6 +274,7 @@ function photo(i) {
   buffer.writeUInt16LE(1, 26);
   buffer.writeUInt16LE(24, 28);
   buffer.fill(Buffer.from([200, 100, i * 40]), 54); // 파랑, 초록, 빨강
+  buffer.fill(255, 54, 54 + width * 3 * 40); // 한 색뿐인 그림은 잘못 만든 압축본으로 본다
   return { name: `ticket-${i}.bmp`, mimeType: 'image/bmp', buffer };
 }
 const expectedPhoto = ({ name }) => ({ name: name.replace('.bmp', '.jpg'), color: Number(name.match(/\d+/)[0]) });
@@ -323,7 +324,11 @@ test('사진은 위치정보 없이, 긴 변 2000px로 줄여 저장한다', () 
   await go(page, '마무리');
   const jpeg = Buffer.from(await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(3000, 1500);
-    canvas.getContext('2d').fillRect(0, 0, 100, 100);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, 3000, 1500);
+    context.fillStyle = '#000';
+    context.fillRect(0, 0, 1500, 800);
     return [...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())];
   }));
   // 시작 표시(SOI) 뒤에 가짜 위치정보가 든 EXIF 구획을 끼운다
@@ -338,14 +343,37 @@ test('사진은 위치정보 없이, 긴 변 2000px로 줄여 저장한다', () 
       const idb = e.target.result;
       idb.transaction('files').objectStore('files').getAll().onsuccess = async (got) => {
         idb.close();
-        const [{ data }] = got.target.result;
+        const [{ data, original }] = got.target.result;
         const { width, height } = await createImageBitmap(new Blob([data]));
-        resolve({ width, height, text: new TextDecoder('latin1').decode(data) });
+        const text = (bytes) => new TextDecoder('latin1').decode(bytes);
+        resolve({ width, height, text: text(data), original: text(original) });
       };
     };
   }));
   assert.deepEqual([kept.width, kept.height], [2000, 1000]);
   assert.ok(!kept.text.includes('Exif') && !kept.text.includes('FAKE-GPS'));
+  // 서버가 확인하기 전에는 원본도 남는다
+  assert.ok(kept.original.includes('FAKE-GPS'));
+}));
+
+test('압축이 빈 그림을 내놓으면 원본을 그대로 둔다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  await start(page);
+  await go(page, '마무리');
+  // 큰 canvas에 그리기가 조용히 실패하는 휴대폰
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+      if (this.canvas.width <= 64) return draw.apply(this, args);
+    };
+  });
+  const file = photo(3);
+  await page.locator('#end\\:ticket-photo').setInputFiles(file);
+  await page.getByText('저장한 사진 1장').waitFor();
+  await page.getByText('사진을 저장하고 있습니다').waitFor({ state: 'hidden' });
+  await saved(page);
+  const [kept] = (await stored(page)).photos;
+  assert.deepEqual([kept.name, kept.size, kept.sha], [file.name, file.buffer.length, createHash('sha256').update(file.buffer).digest('hex')]);
 }));
 
 /** 해당 저장소 쓰기만 QuotaExceededError로 실패시킨다. 되돌리는 함수는 window.restoreWrites. */

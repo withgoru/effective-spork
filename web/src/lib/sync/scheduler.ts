@@ -36,16 +36,21 @@ export function run(manual = false): Promise<void> {
   link.sending = true;
   running = alone(async () => {
     if (manual) await unblock();
-    // 비교(받기)에 실패해도 보내기는 막지 않고 늦추지도 않는다. 받지 못하는 사진 하나가 있을 수 있다.
+    let failed: unknown;
+    const push = (submit: boolean) => syncOnce({ submit }).catch((e) => void (failed ??= e));
     if (stale) {
       stale = false;
-      await pullOnce().then(
+      // 답과 사진은 비교를 기다리지 않고 먼저 보낸다. 제출은 그 평가를 비교한 뒤에 보낸다.
+      await push(false);
+      // 비교(받기)에 실패해도 보내기는 막지 않고 늦추지도 않는다. 받지 못하는 사진 하나가 있을 수 있다.
+      await pullOnce(push).then(
         () => (pullFailures = 0),
         () => ((stale = true), pullFailures++)
       );
     }
-    await syncOnce();
+    await push(true);
     if (takeDoubt()) stale = again = true;
+    if (failed) throw failed;
   })
     .then(
       () => {

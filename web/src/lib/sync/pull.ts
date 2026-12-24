@@ -8,7 +8,7 @@ import { canonical } from '../survey/canonical';
 import { slot, type Survey } from '../survey/schema';
 import { arrived, type Arrived } from './state.svelte';
 import { submitKey, type Submission } from './submit';
-import { addConflict, call, confirm, forget, getMeta, giveUp, key, photoTimeout, Rejected, setMeta, Transient, type Conflict } from './sync';
+import { addConflict, call, confirm, forget, getMeta, giveUp, key, photoTimeout, Rejected, setMeta, sha256, Transient, type Conflict } from './sync';
 
 type ServerEvaluation = Omit<Evaluation, 'deleted' | 'lastStage' | 'lastQuestion'> & { lastStage: string | null; lastQuestion: string | null };
 type ServerPhoto = { id: string; stageId: string; questionId: string; name: string; type: string; size: number; addedAt: number; sha256: string };
@@ -112,13 +112,12 @@ async function download(evaluationId: string, photo: ServerPhoto): Promise<void>
     throw new Transient(String(e));
   }
   confirm(response.ok && data.byteLength === photo.size);
-  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  confirm(hash === photo.sha256);
+  confirm((await sha256(data)) === photo.sha256);
   const { id, stageId, questionId, name, type, size, addedAt } = photo;
   await db.transaction('rw', db.photos, db.files, db.meta, async () => {
     if (await db.photos.get(id)) return;
     await db.files.put({ id, data });
-    await db.photos.add({ id, evaluationId, stageId, questionId, name, type, size, addedAt, deleted: 0 });
+    await db.photos.add({ id, evaluationId, stageId, questionId, name, type, size, addedAt, deleted: 0, clean: 1 });
     await setMeta(key.photo(id), 'sent');
   });
 }
@@ -209,8 +208,12 @@ async function compare(evaluation: Evaluation): Promise<void> {
   }
 }
 
-/** 한 평가의 실패가 다른 평가를 막지 않게 끝까지 해 보고, 실패가 있었으면 던진다. */
-export async function pullOnce(): Promise<void> {
+/**
+ * 한 평가의 실패가 다른 평가를 막지 않게 끝까지 해 보고, 실패가 있었으면 던진다.
+ * 보내기가 비교를 기다리지 않게, 평가 사이마다 between을 부른다. 제출이 대기 중인 평가를 먼저 비교하며,
+ * 그것들을 다 비교한 뒤에는 between(true)다(제출해도 된다).
+ */
+export async function pullOnce(between: (submit: boolean) => Promise<void> = async () => {}): Promise<void> {
   const [data] = await call('GET', '/evaluations');
   const { evaluations, deletedIds } = data as { evaluations?: ServerEvaluation[]; deletedIds?: string[] };
   confirm(Array.isArray(evaluations) && Array.isArray(deletedIds));
@@ -218,10 +221,15 @@ export async function pullOnce(): Promise<void> {
   const deleted = new Set(deletedIds);
   const locals = await db.evaluations.toArray();
   const have = new Set(locals.map((e) => e.id));
-  let failed: unknown;
+  const queued = new Set<string>();
+  for (const { id } of locals) if ((await getMeta<Submission>(submitKey(id)))?.queued) queued.add(id);
+  locals.sort((a, b) => Number(queued.has(b.id)) - Number(queued.has(a.id)) || b.updatedAt - a.updatedAt);
+  let failed: unknown, waiting = queued.size;
   const attempt = <T>(task: Promise<T>) => task.catch((e) => void (failed ??= e));
   for (const local of locals) {
     const { id } = local;
+    await between(waiting === 0);
+    if (queued.has(id)) waiting--;
     const sent = await getMeta<{ deleted?: true }>(key.evaluation(id));
     if (local.deleted) {
       // 지운 평가가 서버에 되살아났으면 삭제를 다시 보낸다
@@ -230,6 +238,10 @@ export async function pullOnce(): Promise<void> {
     else if (deleted.has(id)) await setMeta(key.gone(id), true);
     else if (listed.has(id) || sent || (await db.answers.where('evaluationId').equals(id).filter((a) => a.ackedRev > 0).count())) await attempt(compare(local));
   }
-  for (const id of listed) if (!have.has(id) && !deleted.has(id)) await attempt(bring(id));
+  for (const id of listed) {
+    if (have.has(id) || deleted.has(id)) continue;
+    await between(true);
+    await attempt(bring(id));
+  }
   if (failed) throw failed;
 }

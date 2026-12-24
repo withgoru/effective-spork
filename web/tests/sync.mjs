@@ -112,6 +112,13 @@ test('보내기, 오프라인, 충돌, 사진 삭제, 서버에서 삭제', { ti
     const [sent] = (await api(`/evaluations/${found.id}`)).photos;
     assert.equal(sent?.type, 'image/jpeg');
     assert.equal(sent.sha256, await phonePhoto(page));
+    // 서버가 받았으니 원본은 지웠다
+    assert.equal(await page.evaluate(() => new Promise((resolve) => {
+      indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+        const idb = e.target.result;
+        idb.transaction('files').objectStore('files').getAll().onsuccess = (got) => (idb.close(), resolve(got.target.result.filter((f) => f.original).length));
+      };
+    })), 0);
     return found.id;
   });
   await mark('서버에 보관됨 · 제출 전');
