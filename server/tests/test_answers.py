@@ -110,3 +110,13 @@ def test_literal_backslash_u0000_is_text(client, evaluation):
 def test_validates_types(client, evaluation, change):
     r = send(client, evaluation, A, {**answer("a"), **change})
     assert r.status_code == 422 and "input" not in r.text
+
+
+# JSONB는 지수 표기의 큰 수를 정수로 풀어서 돌려준다
+@pytest.mark.parametrize("value", [1e21, -1e21, 1.2345678901234567e25, 1e300, {"n": [1e21]}])
+def test_large_number_resend_is_the_same_value(client, evaluation, value):
+    first = one(client, evaluation, A, value)
+    assert one(client, evaluation, A, value) == first
+    assert one(client, evaluation, B, value)["status"] == "unchanged"
+    stored = state(client, evaluation)["answers"][0]["value"]
+    assert (float(stored["n"][0]) == 1e21) if isinstance(value, dict) else (float(stored) == value)

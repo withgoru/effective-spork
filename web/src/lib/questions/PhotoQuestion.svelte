@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
@@ -22,6 +22,7 @@
   let notice = $state('');
   let count: HTMLElement;
   let picker: HTMLInputElement;
+  let trigger = $state<HTMLElement | null>(null);
 
   async function pick(e: Event & { currentTarget: HTMLInputElement }) {
     const input = e.currentTarget;
@@ -45,6 +46,9 @@
       ignored && `사진은 ${MAX}장까지입니다. 고른 ${files.length}장 중 ${ignored}장은 넣지 않았습니다.`,
       failed && `${failed}장을 저장하지 못했습니다. 다시 골라 주세요.`
     ].filter(Boolean).join(' ');
+    // 고르기 버튼은 저장하는 동안 꺼져 초점을 잃는다. 그사이 다른 곳으로 옮기지 않았으면 결과로 옮긴다
+    await tick();
+    if ([null, document.body, trigger].includes(document.activeElement as HTMLElement | null)) count.focus();
   }
 
   let dialog: HTMLDialogElement;
@@ -89,7 +93,7 @@
   <p class="m-0 text-lg font-semibold" id="{id}-label">{label}{#if required}<span class="visually-hidden"> (필수)</span>{:else}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</p>
   <!-- 파일 입력칸의 버튼 글자는 브라우저 언어를 따르므로 숨기고 한국어 버튼으로 연다 -->
   <input {id} type="file" accept="image/*" multiple hidden bind:this={picker} onchange={pick} />
-  <Button size="lg" variant="outline" disabled={busy || photos.length >= MAX} aria-describedby="{id}-label {id}-count" onclick={() => picker.click()}><Icon svg={cameraIcon} />사진 고르기</Button>
+  <Button bind:ref={trigger} size="lg" variant="outline" disabled={busy || photos.length >= MAX} aria-describedby="{id}-label {id}-count" onclick={() => picker.click()}><Icon svg={cameraIcon} />사진 고르기</Button>
   <p id="{id}-count" class="m-0" tabindex="-1" bind:this={count}>저장한 사진 {photos.length}장 (최대 {MAX}장)</p>
   <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
   <p class="m-0 font-bold text-destructive empty:sr-only" role="status">{notice}</p>

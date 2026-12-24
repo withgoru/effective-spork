@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+import pytest
+
 from conftest import SURVEY
 
 BODY = {"surveyId": "trial", "surveyVersion": 3, "createdAt": 1, "updatedAt": 1}
@@ -71,6 +73,13 @@ def test_photo_delete_before_upload_and_wrong_evaluation(client, evaluation):
     assert client.delete(f"{other}/photos/{photo}").status_code == 404
     assert client.get(f"{other}/photos/{photo}/content").status_code == 404
     assert put_photo(client, f"{other}/photos/{photo}").status_code == 409
+
+
+@pytest.mark.parametrize("brand", [b"heic", b"heix", b"hevc", b"heim", b"mif1", b"msf1"])
+def test_accepts_heif_brands(client, evaluation, brand):
+    data = b"\0\0\0\x18ftyp" + brand + b"\0" * 12
+    for type in ("image/heic", "image/heif"):
+        assert put_photo(client, f"{evaluation}/photos/{uuid4()}", data=data, type=type).status_code == 201
 
 
 def test_photo_validation(client, evaluation):
