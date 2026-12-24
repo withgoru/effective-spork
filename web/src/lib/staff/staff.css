@@ -23,7 +23,9 @@
 @media (forced-colors: active) { .admin-bar { border-block-end: 2px solid CanvasText; } }
 .admin-chip { display: inline-block; padding: 0 0.5rem; border-radius: 0.375rem; background: #fff; color: #16191c; }
 /* 좁은 화면에서는 이름 쪽이 줄바꿈한다. 넓은지 재는 동안(.is-wide)에는 한 줄 */
-.admin-bar:not(.is-wide) .brand { flex-shrink: 1; min-width: 0; white-space: normal; }
+.admin-bar:not(.is-wide) .brand { flex-shrink: 1; min-width: min-content; white-space: normal; }
+/* 아주 좁은 화면의 큰 글자에서는 버튼이 다음 줄로 간다. 이름표가 가려지지 않는다 */
+.admin-bar:not(.is-wide) > div { flex-wrap: wrap; }
 /* 운영자 화면: 노란 띠와 이름표. 색만이 아니라 '운영자' 글자로도 알린다 */
 .admin-bar.op { border-block-end: 4px solid #ffd166; }
 .admin-bar.op .admin-chip { background: #ffd166; }

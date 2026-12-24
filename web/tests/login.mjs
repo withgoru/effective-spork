@@ -140,6 +140,8 @@ test('로그아웃: 보내지 않은 것을 알리고 취소가 기본, 오프�
   await dialog(page).getByRole('button', { name: '삭제하고 로그아웃' }).click();
   // 서비스워커가 없는 시험이라 오프라인에서는 화면을 다시 열 수 없다. 삭제는 그 전에 끝난다.
   await until(async () => assert.equal(await page.evaluate(() => localStorage.getItem('effective-spork-account')).catch(() => null), null));
+  // 로그아웃이 스스로 다시 여는 것이 끝난 뒤에 연결한다. 겹치면 아래의 이동이 멈춘다.
+  await page.getByText('로그아웃했습니다. 이 휴대폰의 내용은 삭제했습니다.').waitFor();
   await context.setOffline(false);
   await page.goto(APP);
   await page.getByRole('heading', { name: '로그인' }).waitFor();
