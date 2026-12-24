@@ -3,9 +3,10 @@
  * 입력한 뒤를 빼고는 보내기 전에 서버와 비교한다(pull.ts).
  */
 import { liveQuery } from 'dexie';
+import { checkSession } from '../account/session';
 import { pullOnce } from './pull';
 import { link, sync } from './state.svelte';
-import { inspect, syncOnce, takeDoubt, Transient, unblock } from './sync';
+import { Forbidden, inspect, syncOnce, takeDoubt, Transient, unblock, Unauthenticated } from './sync';
 
 export const DEBOUNCE = 2000;
 export const backoff = (failures: number) => Math.min(120_000, 5000 * 2 ** (failures - 1));
@@ -35,6 +36,11 @@ export function run(manual = false): Promise<void> {
   }
   link.sending = true;
   running = alone(async () => {
+    // 쿠키의 주인이 이 저장소의 주인일 때만 보낸다. 원격 로그아웃도 여기서 알게 된다.
+    const who = await checkSession();
+    if (who === 'login') throw new Unauthenticated('login');
+    if (who === 'denied') throw new Forbidden('session');
+    if (who === 'server') throw new Transient('session');
     if (manual) await unblock();
     let failed: unknown;
     const push = (submit: boolean) => syncOnce({ submit }).catch((e) => void (failed ??= e));
@@ -60,8 +66,9 @@ export function run(manual = false): Promise<void> {
       },
       (e) => {
         failures++;
-        link.error = navigator.onLine === false ? 'offline' : e instanceof Transient ? 'server' : 'local';
-        retry = setTimeout(run, backoff(failures));
+        link.error = navigator.onLine === false ? 'offline' : e instanceof Unauthenticated ? 'login' : e instanceof Forbidden ? 'denied' : e instanceof Transient ? 'server' : 'local';
+        // 로그인이 필요하면 두드리지 않는다. 로그인하면 화면과 함께 다시 시작한다.
+        if (link.error !== 'login') retry = setTimeout(run, backoff(failures));
       }
     )
     .finally(() => {

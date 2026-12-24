@@ -80,7 +80,7 @@ export function requestSubmit(evaluationId: string): Promise<void> {
     const { queued, done, error } = ((await db.meta.get(key))?.value ?? {}) as Submission;
     if (queued && sameContent(queued.content, content)) return;
     // 서버에 다른 답이 있어 거절됐는데 다시 제출한다면, 그 문항은 휴대폰의 답을 다시 보낸다
-    for (const s of error?.slots ?? []) {
+    for (const s of (error?.code === 'revision_mismatch' ? error.slots : undefined) ?? []) {
       await db.answers.where('[evaluationId+stageId+questionId]').equals([evaluationId, s.stageId, s.questionId]).modify((a) => void a.localRev++);
     }
     // 서버에서 받은 답은 이 기기가 보낸 기록이 없어 그대로는 제출할 수 없다. 지금 보이는 값을 한 번 보낸다.

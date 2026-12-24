@@ -8,7 +8,8 @@
   import { stageOf, type Survey } from '../survey/schema';
   import { when } from '../screen/time';
   import { run } from './scheduler';
-  import { link, submissionOf } from './state.svelte';
+  import { link, submissionOf, sync } from './state.svelte';
+  import { reviewText } from './review';
   import { requestSubmit } from './submit';
 
   type Props = {
@@ -27,17 +28,23 @@
   let error = $state('');
   const current = $derived(submissionOf(evaluationId));
   const mismatch = $derived(current.state === 'failed' && current.code === 'revision_mismatch');
+  const listed = $derived(mismatch || (current.state === 'failed' && current.code === 'missing_required'));
+  const review = $derived(sync.value?.reviews.get(evaluationId));
 
   const reasons: Record<string, string> = {
     changed: '제출을 누른 뒤에 답이나 사진을 고쳐 보내지 않았습니다. 내용을 확인하고 다시 제출해 주세요.',
     revision_mismatch: '서버의 답이 휴대폰과 달라 제출하지 못했습니다. 다른 기기에서 고쳤을 수 있습니다. 아래 문항을 확인해 주세요. 다시 제출하면 이 휴대폰의 답이 적용되고, 서버의 답도 보관됩니다.',
     missing_photo: '서버에 없는 사진이 있어 제출하지 못했습니다. 다른 기기에서 지웠을 수 있습니다. 그 사진을 지우고 다시 넣은 뒤 제출해 주세요.',
     server_lost: '서버에 이전 제출이 남아 있지 않습니다. 다시 제출해 주세요.',
-    evaluation_deleted: '서버에서 삭제된 평가라 제출할 수 없습니다. 내용은 휴대폰에 남아 있습니다.'
+    evaluation_deleted: '서버에서 삭제된 평가라 제출할 수 없습니다. 내용은 휴대폰에 남아 있습니다.',
+    missing_required: '빠진 필수 항목이 있습니다. 아래 문항을 채운 뒤 다시 제출해 주세요.',
+    evaluation_reviewed: '확정·불인정이 끝난 평가라 새로 제출할 수 없습니다. 고친 내용은 휴대폰에 남아 있습니다.',
+    account_inactive_new_content: '계정이 비활성화된 뒤에 쓴 내용이라 받지 않았습니다. 운영자에게 알려 주세요. 내용은 휴대폰에 남아 있습니다.'
   };
   const text = $derived(
     current.state === 'queued'
       ? current.blocked ? '제출 대기 · 보내지 못한 내용이 있어 제출하지 못하고 있습니다. 아래 전송 안내를 확인해 주세요.'
+      : link.error === 'login' ? '제출 대기 · 휴대폰에 저장했습니다. 다시 로그인하면 보냅니다.'
       : link.error === 'offline' ? '제출 대기 · 휴대폰에 저장했습니다. 인터넷이 연결되면 보냅니다.'
       : link.error ? '제출 대기 · 휴대폰에 저장했습니다. 서버에 연결하지 못해 잠시 뒤 다시 보냅니다.'
       : '제출 대기 · 보내는 중입니다.'
@@ -53,7 +60,7 @@
     const question = stage?.questions.find((q) => q.id === s.questionId);
     return question ? `${stage!.name} · ${question.label}` : s.questionId;
   };
-  const offered = $derived(complete && current.state !== 'queued' && current.state !== 'done' && current.code !== 'evaluation_deleted');
+  const offered = $derived(complete && !review && current.state !== 'queued' && current.state !== 'done' && current.code !== 'evaluation_deleted');
 
   async function submit() {
     if (busy || unsaved) return;
@@ -80,11 +87,12 @@
   {:else if current.state !== 'done' && current.receivedAt}
     <p class="m-0">이전 제출은 {when(current.receivedAt)}에 서버가 받았습니다.</p>
   {/if}
-  {#if mismatch && current.slots?.length}
+  {#if listed && current.slots?.length}
     <ul class="m-0">
       {#each current.slots as s (`${s.stageId}:${s.questionId}`)}<li>{label(s)}</li>{/each}
     </ul>
   {/if}
+  {#if review}<p class="rule m-0 font-bold">{reviewText(review)}</p>{/if}
   {#if error}<p class="m-0 font-bold text-destructive" role="alert">{error}</p>{/if}
   {#if !complete}
     <p class="m-0">위의 빠진 필수 항목을 채우면 제출할 수 있습니다.</p>

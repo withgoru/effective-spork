@@ -16,7 +16,7 @@ class Incoming {
   value = $state.raw<Arrived | undefined>(undefined);
 }
 export const arrived = new Incoming();
-export const link = $state({ sending: false, error: '' as '' | 'offline' | 'server' | 'local' });
+export const link = $state({ sending: false, error: '' as '' | 'offline' | 'server' | 'local' | 'login' | 'denied' });
 
 /**
  * 화면에 보여줄 제출 상태. 제출한 뒤에 고친 것이 저장에 실패하면, 저장소의 내용은 제출한 것과 같아도

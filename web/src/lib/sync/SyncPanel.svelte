@@ -21,6 +21,8 @@
     : !snapshot || !snapshot.total && !snapshot.pending && !troubled ? '보낼 내용이 없습니다.'
     : link.sending && snapshot.pending ? '휴대폰에 저장됨 · 보내는 중…'
     : snapshot.pending && link.error === 'offline' ? '휴대폰에 저장됨 · 인터넷이 연결되면 보냅니다.'
+    : link.error === 'login' ? '휴대폰에 저장됨 · 다시 로그인하면 보냅니다.'
+    : link.error === 'denied' ? '휴대폰에 저장됨 · 서버가 이 계정의 요청을 받지 않았습니다. 담당자에게 알려 주세요.'
     : snapshot.pending && link.error === 'server' ? '휴대폰에 저장됨 · 서버에 연결하지 못했습니다. 잠시 뒤 다시 보냅니다.'
     : link.error === 'local' ? '휴대폰 저장 공간을 읽지 못해 보내지 못했습니다. 앱을 닫았다가 다시 열어 주세요.'
     : snapshot.pending ? '휴대폰에 저장됨 · 곧 보냅니다.'
@@ -67,7 +69,10 @@
     unreadable_photo: '이 사진은 줄여 저장하지 못해 위치정보를 지우지 못했습니다. 그래서 보내지 않습니다. 「지금 보내기」로도 안 되면 지우고 JPG 사진을 다시 넣어 주세요.',
     too_large: '크기가 너무 커서 보낼 수 없습니다.',
     unsupported_type: '보낼 수 없는 사진 형식입니다.',
-    too_many_photos: '이 평가의 사진이 너무 많아 보낼 수 없습니다.'
+    too_many_photos: '이 평가의 사진이 너무 많아 보낼 수 없습니다.',
+    missing_required: '빠진 필수 항목이 있어 서버가 받지 않았습니다.',
+    evaluation_reviewed: '확정·불인정이 끝난 평가라 고친 내용은 서버에 반영되지 않습니다.',
+    account_inactive_new_content: '계정이 비활성화된 뒤에 쓴 내용이라 받지 않았습니다. 운영자가 계정을 다시 활성화하면 「지금 보내기」로 보낼 수 있습니다.'
   };
   const reason = (p: Problem) => reasons[p.code] ?? `서버가 받지 않았습니다. (${p.code})`;
 

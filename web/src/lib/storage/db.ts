@@ -7,6 +7,7 @@
  */
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Survey } from '../survey/schema';
+import { dbName, readAccount } from '../account/store';
 import { keyed } from './keys';
 
 export type Evaluation = { id: string; surveyId: string; surveyVersion: number; createdAt: number; updatedAt: number; lastStage?: string; lastQuestion?: string; deleted: 0 | 1 };
@@ -15,8 +16,14 @@ export type Photo = { id: string; evaluationId: string; stageId?: string; questi
 /** data가 보여주고 보내는 바이트. original은 서버가 받았다고 확인할 때까지 두는 원본 */
 export type StoredFile = { id: string; data: ArrayBuffer; original?: ArrayBuffer };
 
+/**
+ * 로그인한 계정의 저장소를 연다. 계정이 바뀌면 화면을 처음부터 다시 연다(account/session.ts).
+ * 서버가 없는 빌드와 로그인 없는 개발 서버는 이름이 그대로다.
+ */
+export const ownerId = typeof __SYNC__ !== 'undefined' && __SYNC__ ? readAccount()?.userId : undefined;
+
 // strict: 디스크에 내려간 뒤에 완료를 알리도록 요청한다. Chrome의 기본값(relaxed)은 그 전에 알린다.
-export const db = new Dexie('ktx-monitoring', { chromeTransactionDurability: 'strict' }) as Dexie & {
+export const db = new Dexie(dbName(ownerId), { chromeTransactionDurability: 'strict' }) as Dexie & {
   surveys: Table<Survey, [string, number]>;
   evaluations: EntityTable<Evaluation, 'id'>;
   answers: Table<Answer, [string, string, string]>;

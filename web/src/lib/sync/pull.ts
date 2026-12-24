@@ -2,13 +2,14 @@
  * 서버와 비교한다. 서버의 새 값은 받아 넣고, 서버가 잃은 것(이전 시점으로 복구, 새로 만든 DB)은 다시 보내게 적는다.
  * 지키는 것: 아직 보내지 않은 입력은 덮지 않는다. 답을 바꿀 때는 이전 답을 알림에 남긴다. 휴대폰의 것을 지우지 않는다.
  */
+import { unauthorized } from '../account/session';
 import { unsavedAnswers } from '../screen/writes';
 import { db, type Answer, type Evaluation } from '../storage/db';
 import { canonical } from '../survey/canonical';
 import { slot, type Survey } from '../survey/schema';
 import { arrived, type Arrived } from './state.svelte';
 import { submitKey, type Submission } from './submit';
-import { addConflict, call, confirm, forget, getMeta, giveUp, key, photoTimeout, Rejected, setMeta, sha256, Transient, type Conflict } from './sync';
+import { addConflict, call, confirm, forget, getMeta, giveUp, key, photoTimeout, Rejected, setMeta, sha256, Transient, type Conflict, type Review } from './sync';
 
 type ServerEvaluation = Omit<Evaluation, 'deleted' | 'lastStage' | 'lastQuestion'> & { lastStage: string | null; lastQuestion: string | null };
 type ServerPhoto = { id: string; stageId: string; questionId: string; name: string; type: string; size: number; addedAt: number; sha256: string };
@@ -17,6 +18,8 @@ type Full = {
   answers: { stageId: string; questionId: string; value: unknown; serverRev: number; updatedAt: number }[];
   photos: ServerPhoto[];
   deletedPhotoIds: string[];
+  /** 로그인 모드에만 있다 */
+  review?: Review | null;
 };
 type Snapshot = { id: string; receivedAt: number; answers: { stageId: string; questionId: string; value: unknown }[]; photos: { id: string }[] };
 
@@ -40,7 +43,7 @@ async function mergeAnswers({ evaluation: server, answers }: Full): Promise<bool
     const unsaved = unsavedAnswers(id);
     const submission = await getMeta<Submission>(submitKey(id));
     // 제출이 거절돼 이용자가 정해야 하는 문항은 휴대폰의 답을 둔다
-    const disputed = new Set(submission?.error?.slots?.map((s) => slot(s.stageId, s.questionId)));
+    const disputed = new Set((submission?.error?.code === 'revision_mismatch' ? submission.error.slots : undefined)?.map((s) => slot(s.stageId, s.questionId)));
     const theirs = new Map(answers.map((a) => [slot(a.stageId, a.questionId), a]));
     const local = new Set<string>();
     const update = async (row: Answer, patch: Partial<Answer>) => {
@@ -111,6 +114,13 @@ async function download(evaluationId: string, photo: ServerPhoto): Promise<void>
   } catch (e) {
     throw new Transient(String(e));
   }
+  if (response.status === 401) {
+    let body: unknown;
+    try {
+      body = JSON.parse(new TextDecoder().decode(data));
+    } catch {}
+    await unauthorized(401, body);
+  }
   confirm(response.ok && data.byteLength === photo.size);
   confirm((await sha256(data)) === photo.sha256);
   const { id, stageId, questionId, name, type, size, addedAt } = photo;
@@ -172,6 +182,10 @@ async function merge(full: Full): Promise<void> {
   const [data] = await call('GET', `/evaluations/${id}/submissions`);
   const { submissions } = data as { submissions?: Snapshot[] };
   confirm(Array.isArray(submissions));
+  if (full.review !== undefined) {
+    if (full.review) await setMeta(`sync:review:${id}`, full.review);
+    else await db.meta.delete(`sync:review:${id}`);
+  }
   const rewritten = await mergeAnswers(full);
   await mergeSubmissions(id, submissions!, rewritten);
   await mergePhotos(full);

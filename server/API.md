@@ -88,7 +88,7 @@
 - `localRev > ackedRev`인 행(미전송 수정)은 **절대 덮어쓰지 마세요.** 그 행의 `baseServerRev`도 올리지 않아야 다음 전송에서 충돌을 알 수 있습니다.
 - 그 밖의 행은 값을 받아 넣고 `baseServerRev = serverRev`로 둡니다. 휴대폰에 있던 답을 바꿀 때는 이전 답을 알림에 남깁니다.
 
-앱(`web/src/lib/sync/pull.ts`)은 열 때, 돌아올 때, 연결될 때, "지금 보내기"에서 보내기 전에 `GET /api/evaluations`, 평가별 `GET`과 `GET …/submissions`로 비교합니다.
+앱(`web/src/lib/sync/pull.ts`)은 열 때, 돌아올 때, 연결될 때, "지금 보내기"에서 `GET /api/evaluations`, 평가별 `GET`과 `GET …/submissions`로 비교합니다. 답과 사진은 비교를 기다리지 않고 **먼저 보내고**, 제출은 그 평가를 비교한 뒤에 보냅니다.
 
 - 휴대폰에 없는 평가·답·사진은 받아 넣습니다.
 - 다른 기기에서 지운 사진은 휴대폰에 남기고 알립니다.
@@ -158,7 +158,7 @@
 {"email": "…", "code": "123456", "deviceId": "uuid", "totp": "123456", "wipedSessionIds": []}
 ```
 
-- `code`는 메일 코드(6자리) 또는 운영자 발급 코드(8자리). 같은 입력창이며 6자리나 8자리를 받습니다. `deviceId`는 답 전송의 것과 같습니다. `totp`는 관리자·운영자만, `wipedSessionIds`는 삭제 지시를 따른 뒤에만 보냅니다.
+- `code`는 메일 코드(6자리) 또는 운영자 발급 코드(8자리). 같은 입력창이며 6자리나 8자리를 받습니다. `deviceId`는 이 휴대폰에서 계속 같은 값이며, 서버는 이 값으로 아직 따르지 않은 삭제 지시를 찾습니다. 답 전송의 `deviceId`(IndexedDB를 지우면 새로 만듦)와 달라도 됩니다. `totp`는 관리자·운영자만, `wipedSessionIds`는 삭제 지시를 따른 뒤에만 보냅니다.
 - `200`: `{"userId", "email", "name", "role": "evaluator|admin|operator", "active", "sessionId", "expiresAt"}`와 세션 쿠키(`__Host-ktx_session`; HttpOnly, Secure, SameSite=Strict). 토큰은 본문에 없고 앱이 읽거나 저장하지 않습니다.
 - `401 invalid_code`(틀림·만료·사용함·5번 초과·미등록을 구분하지 않음), `429 too_many_attempts`.
 - 실패는 코드 종류마다 따로 셉니다. 메일 코드: 이메일당 하루 20번, IP당 시간당 50번, 코드당 5번. 운영자 코드: IP당 시간당 50번만(이메일별·코드별 한도가 없어 남이 틀려도 막히지 않습니다). 운영자 코드를 맞힌 뒤의 TOTP 실패는 그 코드에 5번까지입니다.
