@@ -4,6 +4,7 @@
   import Staff from '../staff/Shell.svelte';
   import { db } from '../storage/db';
   import Login from './Login.svelte';
+  import Talk from '../talk/Shell.svelte';
   import { finishDeletes, probe, settle } from './session';
   import { session } from './state.svelte';
   import { ACCOUNT, readAccount, wiping } from './store';
@@ -52,6 +53,8 @@
   <Login />
 {:else if session.account.userId && session.account.role !== 'evaluator'}
   <Staff {children} />
+{:else if session.account.userId}
+  <Talk {children} />
 {:else}
   {@render children()}
 {/if}

@@ -4,6 +4,8 @@
   import listIcon from 'iconoir/icons/regular/clipboard-check.svg?raw';
   import downloadIcon from 'iconoir/icons/regular/download.svg?raw';
   import editIcon from 'iconoir/icons/regular/edit-pencil.svg?raw';
+  import chatIcon from 'iconoir/icons/regular/chat-bubble.svg?raw';
+  import megaphoneIcon from 'iconoir/icons/regular/megaphone.svg?raw';
   import surveyIcon from 'iconoir/icons/regular/page-edit.svg?raw';
   import menuIcon from 'iconoir/icons/regular/menu.svg?raw';
   import userIcon from 'iconoir/icons/regular/user.svg?raw';
@@ -14,7 +16,7 @@
   /** 평가 작성 화면에는 그 화면의 머리글이 따로 있어, 따라다니지 않고 밝기 버튼도 두지 않는다 */
   let { screen, operator }: { screen: string; operator: boolean } = $props();
   const writing = $derived(screen === 'write');
-  const links = [['list', listIcon, '평가 목록'], ['surveys', surveyIcon, '설문'], ['export', downloadIcon, '내보내기'], ['cohorts', calendarIcon, '기수'], ['accounts', userIcon, '계정'], ['write', editIcon, '평가 작성']];
+  const links = [['list', listIcon, '평가 목록'], ['surveys', surveyIcon, '설문'], ['inquiries', chatIcon, '문의'], ['export', downloadIcon, '내보내기'], ['notices', megaphoneIcon, '공지'], ['cohorts', calendarIcon, '기수'], ['accounts', userIcon, '계정'], ['write', editIcon, '평가 작성']];
   let header: HTMLElement, row: HTMLElement, menu: HTMLElement;
 
   // class를 Svelte가 다시 쓰면 직접 붙인 것이 사라지므로 결과를 상태로도 둔다

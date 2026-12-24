@@ -6,6 +6,7 @@ import Dexie from 'dexie';
 import { db, ownerId } from '../storage/db';
 import { status } from '../storage/status.svelte';
 import { submitKey, type Submission } from '../sync/submit';
+import { unsentTexts } from '../talk/store';
 import { session } from './state.svelte';
 import { dbName, loginDeviceId, pendingLogout, readAccount, wiped, wiping, writeAccount, type Account, type Role } from './store';
 
@@ -218,11 +219,11 @@ export async function logOut(): Promise<void> {
 
 /**
  * 지우면 되돌릴 수 없는 것: 서버에 없는 내용. queued는 '제출 대기', other는 그 밖에 보내지 않은 것이 있는 평가 수.
- * unsaved는 휴대폰에도 저장하지 못한 입력.
+ * texts는 보내지 않은 공지·문의·답장 글의 수. unsaved는 휴대폰에도 저장하지 못한 입력.
  */
-export async function unsent(): Promise<{ queued: number; other: number; unsaved: boolean }> {
+export async function unsent(): Promise<{ queued: number; other: number; texts: number; unsaved: boolean }> {
   const unsaved = status.pending > 0 || !!status.error;
-  return db.transaction('r', db.evaluations, db.answers, db.photos, db.meta, async () => {
+  return db.transaction('r', [db.evaluations, db.answers, db.photos, db.meta, db.outbox], async () => {
     const [evaluations, answers, photos, entries] = await Promise.all([db.evaluations.toArray(), db.answers.toArray(), db.photos.toArray(), db.meta.where('key').startsWith('sync:').toArray()]);
     const meta = new Map(entries.map((e) => [e.key, e.value]));
     let queued = 0, other = 0;
@@ -236,6 +237,6 @@ export async function unsent(): Promise<{ queued: number; other: number; unsaved
         photos.some((p) => p.evaluationId === id && meta.get(`sync:photo:${p.id}`) !== (p.deleted ? 'deleted' : 'sent'))
       ) other++;
     }
-    return { queued, other, unsaved };
+    return { queued, other, texts: await unsentTexts(), unsaved };
   });
 }

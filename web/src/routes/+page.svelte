@@ -27,6 +27,7 @@
   // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   const accountBar = __SYNC__ ? import('../lib/account/AccountBar.svelte') : undefined;
+  const important = __SYNC__ ? import('../lib/talk/Important.svelte') : undefined;
   const assigned = __SYNC__ ? import('../lib/survey/assigned') : undefined;
   /** 기수에 지정된 설문. 없으면 앱에 담긴 설문을 쓴다 */
   let choices = $state.raw<{ survey: Survey; cohortName: string }[]>([]);
@@ -313,6 +314,11 @@
       <p class="m-0">서버가 없는 시험판이라 <strong>아무것도 제출되지 않습니다</strong>. 내용은 이 기기에만 저장됩니다.</p>
     {/if}
     <p class="m-0 text-muted-foreground"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
+    {#if __SYNC__}
+      {#await important then module}
+        {#if module}<module.default />{/if}
+      {/await}
+    {/if}
     {#if choices.length > 1}
       <h2 class="m-0">새 평가 시작</h2>
       {#each choices as c (`${c.survey.id}:${c.survey.version}`)}

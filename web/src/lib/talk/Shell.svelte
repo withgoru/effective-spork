@@ -1,0 +1,60 @@
+<script lang="ts">
+  // 평가자의 틀. 공지·문의는 주소의 #로 고르고, 그 밖에는 평가 화면이다.
+  import type { Snippet } from 'svelte';
+  import AccountBar from '../account/AccountBar.svelte';
+  import DisplaySettings from '../screen/DisplaySettings.svelte';
+  import SaveWarning from '../screen/SaveWarning.svelte';
+  import { save } from '../screen/writes';
+  import { announcer } from '../staff/ui.svelte';
+  import { setOpen } from '../storage/db';
+  import { startSync } from '../sync/scheduler';
+  import Inquiries from './Inquiries.svelte';
+  import Notices from './Notices.svelte';
+  import { follow, go, read, route } from './route.svelte';
+
+  let { children }: { children: Snippet } = $props();
+  const titles: Record<string, string> = { notices: '공지사항', inquiries: '문의' };
+  const parts = $derived(route.hash.split('/'));
+  const screen = $derived(parts[0] in titles ? parts[0] : '');
+
+  async function click(event: MouseEvent) {
+    const next = follow(event, (name) => name in titles || name === 'home');
+    if (next === undefined) return;
+    if (next !== 'home') return void go(next);
+    // '홈'은 열어 둔 평가도 닫는다
+    await save(() => setOpen(null));
+    void go('');
+  }
+
+  // 공지·문의 화면에 있는 동안에도 계속 보낸다. 평가 화면은 스스로 보낸다.
+  const away = $derived(!!screen);
+  $effect(() => {
+    if (away) return startSync();
+  });
+</script>
+
+<svelte:window onclickcapture={click} onhashchange={read} onpopstate={read} />
+<svelte:head>{#if screen}<title>{titles[screen]} | 열차 모니터링 시험판</title>{/if}</svelte:head>
+
+{#if screen}
+  <header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
+    <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-x-3 px-4 py-1">
+      <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
+      <DisplaySettings />
+    </div>
+  </header>
+  <AccountBar />
+  <main class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
+    <SaveWarning drafts={[]} ondiscard={() => {}} />
+    {#if screen === 'notices'}
+      <Notices />
+    {:else}
+      {#key parts[1]}<Inquiries id={parts[1]} />{/key}
+    {/if}
+  </main>
+{:else}
+  {@render children()}
+{/if}
+<div role="status" class="pointer-events-none fixed inset-x-0 bottom-0 z-[4] flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+  {#if announcer.text}<p class="m-0 rounded-lg bg-[var(--ink)] px-4 py-2 font-bold text-[var(--surface)]">{announcer.text}</p>{/if}
+</div>
