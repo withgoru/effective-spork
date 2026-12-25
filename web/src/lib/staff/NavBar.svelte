@@ -53,7 +53,7 @@
         <Button variant="outline" class="menu-button" popovertarget="staff-menu"><Icon svg={menuIcon} />메뉴</Button>
         <ul bind:this={menu} id="staff-menu" class="site-menu m-0 list-none" popover="auto" role="list">
           {#each links as [id, icon, label] (id)}
-            <li><a href="#{id}" aria-current={screen === id || (id === 'list' && screen === 'detail') || (id === 'surveys' && screen === 'survey') ? 'page' : undefined} onclick={() => menu.matches('[popover]:popover-open') && menu.hidePopover()}><Icon svg={icon} />{label}</a></li>
+            <li><a href="#{id}" aria-current={screen === id || (id === 'list' && screen === 'detail') || (id === 'surveys' && (screen === 'survey' || screen === 'general')) ? 'page' : undefined} onclick={() => menu.matches('[popover]:popover-open') && menu.hidePopover()}><Icon svg={icon} />{label}</a></li>
           {/each}
         </ul>
       </nav>

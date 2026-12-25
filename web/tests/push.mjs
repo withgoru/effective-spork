@@ -95,6 +95,19 @@ test('알림: 눌러야 묻고, 푸시에는 글이 없고, 누르면 그 화면
   await page.getByText('알림을 받고 있습니다').waitFor();
   await shot(page, 'push-on');
 
+  // 일반 설문의 푸시는 그 설문을 연다
+  const surveyId = crypto.randomUUID();
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(APP).origin, registrationId, data: JSON.stringify({ kind: 'survey', id: surveyId }) });
+  await until(async () => assert.deepEqual(await shown(), [['새 설문이 있습니다', '눌러서 확인해 주세요.', `surveys/${surveyId}`]]));
+  await worker.evaluate(async () => {
+    const [notification] = await self.registration.getNotifications();
+    self.dispatchEvent(new NotificationEvent('notificationclick', { notification }));
+  });
+  await page.getByRole('link', { name: '설문 목록' }).waitFor();
+  assert.equal(new URL(page.url()).hash, `#surveys/${surveyId}`);
+  await page.goto(`${APP}#notices`);
+  await page.getByText('알림을 받고 있습니다').waitFor();
+
   // 끄고 다시 켠다
   await page.getByRole('button', { name: '알림 끄기' }).click();
   await until(async () => assert.equal(count(a), 0));

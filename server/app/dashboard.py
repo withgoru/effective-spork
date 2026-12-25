@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .common import Principal, session, staff
 from .models import SurveyVersion
 from .review import SCALE, Filters, Row, owner_names, submitted_rows, summary
-from .validation import answerable
+from .validation import answerable, is_date
 
 router = APIRouter(prefix="/api/review")
 
@@ -177,8 +177,8 @@ def low_items(data: Data) -> dict:
 
 
 def monthly(data: Data) -> dict:
-    days = [str(r.ticket().get("inspectedAt") or "")[:7] for r in data.rows]
-    rows = [bar(f"{m[:4]}년 {int(m[5:])}월", n) for m, n in sorted(Counter(d for d in days if len(d) == 7 and d[5:].isdigit()).items())]
+    days = [str(r.ticket().get("inspectedAt") or "")[:10] for r in data.rows]
+    rows = [bar(f"{m[:4]}년 {int(m[5:])}월", n) for m, n in sorted(Counter(d[:7] for d in days if is_date(d)).items())]
     return bars("months", "월별 평가 건수", "탑승일 기준, 불인정 포함", rows, "건", "건수")
 
 

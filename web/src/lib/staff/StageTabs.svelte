@@ -3,7 +3,7 @@
   import { tick } from 'svelte';
   import type { Stage } from '../survey/schema';
 
-  let { stages, active, onselect, prefix }: { stages: Stage[]; active: string; onselect: (id: string) => void; prefix: string } = $props();
+  let { stages, active, onselect, prefix, label = '평가 단계' }: { stages: Stage[]; active: string; onselect: (id: string) => void; prefix: string; label?: string } = $props();
 
   async function key(event: KeyboardEvent, i: number) {
     const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: stages.length - 1 }[event.key];
@@ -19,7 +19,7 @@
   });
 </script>
 
-<div class="tablist" role="tablist" aria-label="평가 단계">
+<div class="tablist" role="tablist" aria-label={label}>
   {#each stages as stage, i (stage.id)}
     <button type="button" role="tab" id="{prefix}-tab-{stage.id}" aria-selected={stage.id === active} tabindex={stage.id === active ? 0 : -1}
       onclick={() => onselect(stage.id)} onkeydown={(e) => key(e, i)}>{stage.name.trim() || `탭 ${i + 1}`}</button>

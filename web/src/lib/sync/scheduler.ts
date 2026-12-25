@@ -4,6 +4,8 @@
  */
 import { liveQuery } from 'dexie';
 import { db, ownerId } from '../storage/db';
+import { readAccount } from '../account/store';
+import { fetchSurveys, flushSurveys } from '../general/store';
 import { checkSession } from '../account/session';
 import { fetchInquiries, fetchNotices, flush } from '../talk/store';
 import { pullOnce } from './pull';
@@ -50,6 +52,8 @@ export function run(manual = false): Promise<void> {
     // 열 때·돌아올 때·연결될 때는 새 공지와 답변도 받는다. 못 받아도 화면에서 다시 받는다.
     const fresh = stale;
     if (await db.outbox.count()) await talk();
+    // 일반 설문의 답. 로그인 없는 개발 서버에는 없다
+    if (ownerId) await flushSurveys(manual).catch((e) => void (failed ??= e));
     const push = (submit: boolean) => syncOnce({ submit }).catch((e) => void (failed ??= e));
     if (stale) {
       stale = false;
@@ -63,7 +67,8 @@ export function run(manual = false): Promise<void> {
     }
     await push(true);
     // 로그인 없는 개발 서버에는 공지·문의가 없다
-    if (fresh && ownerId) await Promise.all([fetchNotices(), fetchInquiries()]).catch(() => {});
+    const me = readAccount();
+    if (fresh && ownerId) await Promise.all([fetchNotices(), fetchInquiries(), me?.userId && me.role === 'evaluator' ? fetchSurveys() : undefined]).catch(() => {});
     if (takeDoubt()) stale = again = true;
     if (failed) throw failed;
   })

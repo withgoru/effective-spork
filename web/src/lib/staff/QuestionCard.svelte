@@ -15,13 +15,15 @@
   import { Label } from '../ui/label';
   import { NativeSelect } from '../ui/native-select';
   import { Textarea } from '../ui/textarea';
-  import { entry, hasOptions, lines, MAX_ENTRIES, nameOf, typeNames } from './draft';
+  import { entry, hasOptions, lines, MAX_ENTRIES, nameOf } from './draft';
 
   type Props = {
     q: Question; index: number; total: number; full: boolean;
+    /** 고를 수 있는 유형 */
+    types: [QuestionType, string][];
     onmove: (by: number) => void; oncopy: () => void; onremove: () => void; ontype: (type: QuestionType) => void;
   };
-  let { q, index, total, full, onmove, oncopy, onremove, ontype }: Props = $props();
+  let { q, types, index, total, full, onmove, oncopy, onremove, ontype }: Props = $props();
   const id = $derived(q.id);
   const name = $derived(nameOf(q));
   const kind = $derived(q.type === 'group' ? '항목' : '옵션');
@@ -66,7 +68,7 @@
     <div class="field basis-60">
       <label for="type-{id}">유형</label>
       <NativeSelect id="type-{id}" value={q.type} onchange={(e) => ontype(e.currentTarget.value as QuestionType)}>
-        {#each Object.entries(typeNames) as [value, label] (value)}<option {value}>{label}</option>{/each}
+        {#each types as [value, label] (value)}<option {value}>{label}</option>{/each}
       </NativeSelect>
     </div>
   </div>

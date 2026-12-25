@@ -9,6 +9,7 @@ import { db, ownerId } from '../storage/db';
 import { status } from '../storage/status.svelte';
 import { submitKey, type Submission } from '../sync/submit';
 import { unsentTexts } from '../talk/store';
+import { unsentSurveys } from '../general/store';
 import { session } from './state.svelte';
 import { dbName, loginDeviceId, pendingLogout, readAccount, wiped, wiping, writeAccount, type Account, type Role } from './store';
 
@@ -230,9 +231,9 @@ export async function logOut(): Promise<void> {
 
 /**
  * 지우면 되돌릴 수 없는 것: 서버에 없는 내용. queued는 '제출 대기', other는 그 밖에 보내지 않은 것이 있는 평가 수.
- * texts는 보내지 않은 공지·문의·답장 글의 수. drafts는 이 탭에서 저장하지 않은 설문 수. unsaved는 휴대폰에도 저장하지 못한 입력.
+ * texts는 보내지 않은 공지·문의·답장 글의 수. surveys는 서버에 없는 답이 있는 일반 설문 수. drafts는 이 탭에서 저장하지 않은 설문 수. unsaved는 휴대폰에도 저장하지 못한 입력.
  */
-export async function unsent(): Promise<{ queued: number; other: number; texts: number; drafts: number; unsaved: boolean }> {
+export async function unsent(): Promise<{ queued: number; other: number; texts: number; surveys: number; drafts: number; unsaved: boolean }> {
   const unsaved = status.pending > 0 || !!status.error;
   return db.transaction('r', [db.evaluations, db.answers, db.photos, db.meta, db.outbox], async () => {
     const [evaluations, answers, photos, entries] = await Promise.all([db.evaluations.toArray(), db.answers.toArray(), db.photos.toArray(), db.meta.where('key').startsWith('sync:').toArray()]);
@@ -248,6 +249,6 @@ export async function unsent(): Promise<{ queued: number; other: number; texts: 
         photos.some((p) => p.evaluationId === id && meta.get(`sync:photo:${p.id}`) !== (p.deleted ? 'deleted' : 'sent'))
       ) other++;
     }
-    return { queued, other, texts: await unsentTexts(), drafts: draftCount(ownerId), unsaved };
+    return { queued, other, texts: await unsentTexts(), surveys: await unsentSurveys(), drafts: draftCount(ownerId), unsaved };
   });
 }

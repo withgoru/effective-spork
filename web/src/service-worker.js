@@ -22,7 +22,8 @@ if (__SYNC__) {
   const kinds = {
     notice: ['새 공지가 있습니다', () => 'notices'],
     inquiry: ['문의에 새 글이 왔습니다', (id) => (/^[0-9a-f-]{36}$/.test(id) ? `inquiries/${id}` : 'inquiries')],
-    survey: ['새 설문이 있습니다', () => '']
+    // ID가 있으면 일반 설문, 없으면 지정된 평가 설문이라 처음 화면
+    survey: ['새 설문이 있습니다', (id) => (/^[0-9a-f-]{36}$/.test(id) ? `surveys/${id}` : '')]
   };
 
   self.addEventListener('push', (event) => {

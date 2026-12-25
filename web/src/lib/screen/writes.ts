@@ -46,7 +46,7 @@ export function parseKey(key: string): Target {
     const [evaluationId, stageId, questionId, fileName] = JSON.parse(key.slice(colon + 1));
     return { kind, evaluationId, stageId, questionId, fileName };
   }
-  const names: Record<string, string> = { create: '새 평가 만들기', 'remove-photo': '사진 삭제', open: '마지막으로 보던 화면 기록', loads: '앱을 새로 연 횟수', talk: '문의·공지에 쓰던 글' };
+  const names: Record<string, string> = { create: '새 평가 만들기', 'remove-photo': '사진 삭제', open: '마지막으로 보던 화면 기록', loads: '앱을 새로 연 횟수', talk: '문의·공지에 쓰던 글', general: '설문의 답' };
   return { kind: 'other', name: names[kind] ?? '저장 작업' };
 }
 

@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 from sqlalchemy.orm import Session
 
+from app.dashboard import monthly
 from app.models import SurveyVersion
 
 from test_auth import app  # noqa: F401  (fixture)
@@ -73,3 +76,8 @@ def test_dashboard_counts(app, engine):
 
 def test_dashboard_is_not_in_dev_mode(client):
     assert client.get(URL).status_code == 404
+
+
+def test_monthly_skips_dates_that_are_not_dates():
+    rows = [SimpleNamespace(ticket=lambda day=day: {"inspectedAt": day}) for day in ("2026-03-02", "2026-0²-01", None)]
+    assert [r["label"] for r in monthly(SimpleNamespace(rows=rows))["rows"]] == ["2026년 3월"]
