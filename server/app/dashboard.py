@@ -198,4 +198,4 @@ def dashboard(cohort_id: Annotated[UUID | None, Query(alias="cohortId")] = None,
     data = load(s, submitted_rows(s, Filters(cohort_id=cohort_id)))
     waiting = [r for r in data.rows if r.status == "submitted"]  # 먼저 제출한 것부터
     return {"summary": SUMMARY, "rules": RULES, "tiles": [make(data) for make in TILES], "charts": [make(data) for make in CHARTS],
-            "pending": {"count": len(waiting), "rows": [summary(r, data.names) for r in waiting[:PENDING_SHOWN]]}}
+            "pending": {"count": len(waiting), "rows": [summary(r, data.names, s.info["submit_days"]) for r in waiting[:PENDING_SHOWN]]}}

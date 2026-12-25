@@ -56,7 +56,7 @@ class Evaluation(Base):
     last_stage: Mapped[str | None]
     last_question: Mapped[str | None]
     received_at: Mapped[datetime] = received()
-    # 제출본이 처음·마지막으로 서버에 도착한 시각. 기한 판정은 뒤 단계에서 이 값으로 한다.
+    # 제출본이 처음·마지막으로 서버에 도착한 시각. 기한 표시는 이 값으로 계산한다(review.deadline_flags).
     first_submitted_at: Mapped[datetime | None]
     latest_submitted_at: Mapped[datetime | None]
     cohort_id: Mapped[UUID | None] = mapped_column(ForeignKey("cohorts.id"), index=True)  # 정하지 못하면 비움

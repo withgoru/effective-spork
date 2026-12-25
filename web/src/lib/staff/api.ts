@@ -17,7 +17,7 @@ export type Status = 'submitted' | 'confirmed' | 'rejected';
 export type Row = {
   id: string; ownerId: string; ownerName: string | null; cohortId: string | null; status: Status; submissionId: string;
   firstReceivedAt: number; latestReceivedAt: number; inspectedAt: string | null; inspector: string | null;
-  from: string | null; to: string | null; route: string | null; trainType: string | null; trainNumber: string | null;
+  late: boolean; editedLate: boolean; from: string | null; to: string | null; route: string | null; trainType: string | null; trainNumber: string | null;
 };
 /** 대시보드 집계. 지표는 서버(server/app/dashboard.py)가 정하고 화면은 모양대로 그린다. */
 export type Chart = { id: string; title: string; note: string } & (
@@ -40,6 +40,8 @@ export type { Survey };
 export const roleNames: Record<Role, string> = { evaluator: '평가자', admin: '관리자', operator: '운영자' };
 export const cohortNames: Record<CohortStatus, string> = { preparing: '준비', running: '운영', ended: '종료' };
 export const statusNames: Record<Status, string> = { submitted: '제출', confirmed: '확정', rejected: '불인정' };
+/** 상태 뒤에 붙이는 기한 표시 */
+export const deadlineFlags = (r: Pick<Row, 'late' | 'editedLate'>) => `${r.late ? ' · 기한 초과' : ''}${r.editedLate ? ' · 기한 후 수정' : ''}`;
 export const reasonNames = { no_receipt: '영수증 없음', late: '기한 초과', duplicate_ticket: '중복 승차권', missing_items: '빠진 항목', other: '기타' };
 export type ReasonCode = keyof typeof reasonNames;
 

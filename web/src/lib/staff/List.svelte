@@ -9,7 +9,7 @@
   import { onMount } from 'svelte';
   import { Button } from '../ui/button';
   import { when } from '../screen/time';
-  import { call, cohorts as loadCohorts, explain, statusNames, users as loadUsers, type Cohort, type Row, type User } from './api';
+  import { call, cohorts as loadCohorts, deadlineFlags, explain, statusNames, users as loadUsers, type Cohort, type Row, type User } from './api';
   import Filters from './Filters.svelte';
   import { query } from './filter';
   import Problem from './Problem.svelte';
@@ -79,7 +79,7 @@
 
 {#if rows}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="list-caption">
+  <div class="table-wrapper more-hint" tabindex="0" role="region" aria-labelledby="list-caption">
     <table>
       <caption id="list-caption">제출된 평가 {rows.length}건<span class="visually-hidden">. 열 제목을 누르면 정렬합니다.</span></caption>
       <thead>
@@ -96,7 +96,7 @@
             <td><Button variant="outline" href="#detail/{r.id}">열기<span class="visually-hidden">: {columns[0][2](r)} {r.ownerName}</span></Button></td>
             {#each columns as [key, , value], i (key)}
               {#if i === 0}<th scope="row">{value(r) || '-'}</th>
-              {:else}<td>{key === 'arrived' ? when(r.latestReceivedAt) : value(r)}</td>{/if}
+              {:else}<td>{key === 'arrived' ? when(r.latestReceivedAt) : value(r)}{key === 'status' ? deadlineFlags(r) : ''}</td>{/if}
             {/each}
           </tr>
         {:else}
@@ -108,3 +108,27 @@
 {:else if !error}
   <p class="m-0" role="status">불러오는 중…</p>
 {/if}
+
+<style>
+  /* scrollability-affordance-hints 지침: 옆에 더 있으면 그쪽 가장자리를 흐리게 한다.
+     스크롤 구동 애니메이션이 없는 브라우저는 스크롤 막대만 보인다 */
+  @property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @supports (animation-timeline: scroll()) {
+    .more-hint {
+      mask:
+        linear-gradient(black, black) no-clip subtract,
+        linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat no-clip,
+        linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat no-clip;
+      /* animation 줄임 속성은 빌드가 duration 0s를 채워 넣어 처음부터 끝 상태가 된다. 낱개로 적는다 */
+      animation-name: fade-start, fade-end;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll(self inline);
+      animation-range: 0 3rem, calc(100% - 3rem) 100%;
+      scroll-padding-inline: 3rem;
+    }
+  }
+  @keyframes fade-start { to { --fade-start: 3rem; } }
+  @keyframes fade-end { from { --fade-end: 3rem; } }
+</style>

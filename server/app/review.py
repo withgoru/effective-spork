@@ -123,10 +123,25 @@ def owner_names(s: Session, rows: list[Row]) -> dict[str, str]:
     return {str(u.id): u.name for u in s.scalars(select(User).where(User.id.in_(ids)))}
 
 
-def summary(row: Row, names: dict[str, str]) -> dict:
+def deadline_flags(row: Row, days: int) -> tuple[bool, bool]:
+    """(기한 초과, 기한 후 수정). 저장하지 않고 서버 도착 시각(KST 날짜)으로 계산한다.
+
+    평가일(점검일시의 날짜)에서 days일째 되는 날까지 도착하면 기한 안이다. 평가일을 읽지 못하면 표시하지 않는다.
+    """
+    try:
+        day = date.fromisoformat(str(row.ticket().get("inspectedAt", ""))[:10])
+    except ValueError:
+        return False, False
+    first, latest = row.evaluation.first_submitted_at, row.evaluation.latest_submitted_at
+    over = lambda t: (t.astimezone(KST).date() - day).days > days
+    return over(first), latest > first and over(latest)
+
+
+def summary(row: Row, names: dict[str, str], days: int) -> dict:
     e, ticket = row.evaluation, row.ticket()
+    late, edited_late = deadline_flags(row, days)
     return {"id": str(e.id), "ownerId": e.owner_id, "ownerName": names.get(e.owner_id), "cohortId": e.cohort_id and str(e.cohort_id),
-            "status": row.status, "submissionId": str(row.submission.id),
+            "status": row.status, "submissionId": str(row.submission.id), "late": late, "editedLate": edited_late,
             "firstReceivedAt": millis(e.first_submitted_at), "latestReceivedAt": millis(e.latest_submitted_at),
             **{key: ticket.get(key) for key, _ in TICKET_COLUMNS}}
 
@@ -145,7 +160,7 @@ def detail(s: Session, e: Evaluation) -> dict:
     submissions = s.scalars(select(Submission).where(Submission.evaluation_id == e.id)
                             .order_by(Submission.received_at, Submission.id))
     history = s.scalars(select(Review).where(Review.evaluation_id == e.id).order_by(Review.id))
-    return summary(row, owner_names(s, [row])) | {
+    return summary(row, owner_names(s, [row]), s.info["submit_days"]) | {
         "surveyId": e.survey_id, "surveyVersion": e.survey_version,
         "submissions": [{"id": str(x.id), "receivedAt": millis(x.received_at), "submittedAt": x.device_submitted_at,
                          "answers": x.answers, "photos": x.photos} for x in submissions],
@@ -158,7 +173,7 @@ def detail(s: Session, e: Evaluation) -> dict:
 def list_submitted(f: Filters = Depends(), _: Principal = Depends(staff), s: Session = Depends(session)) -> dict:
     rows = submitted_rows(s, f)
     names = owner_names(s, rows)
-    return {"evaluations": [summary(r, names) for r in rows]}
+    return {"evaluations": [summary(r, names, s.info["submit_days"]) for r in rows]}
 
 
 @router.get("/evaluations/{evaluation_id}")
@@ -331,7 +346,7 @@ def export(f: Filters = Depends(), include_crew: Annotated[bool, Query(alias="in
     sheet = book.active
     sheet.title = "평가"
     sheet.append([safe_cell(v) for v in (
-        "평가 ID", "평가자", "기수", "설문 버전", "상태", "불인정 사유 구분", "불인정 사유", "최초 도착(KST)", "최근 도착(KST)",
+        "평가 ID", "평가자", "기수", "설문 버전", "상태", "불인정 사유 구분", "불인정 사유", "최초 도착(KST)", "최근 도착(KST)", "기한 초과", "기한 후 수정",
         *(label for _, label in TICKET_COLUMNS), *(c[2] for c in columns))])
     for row, cells in zip(rows, values):
         e, ticket = row.evaluation, row.ticket()
@@ -342,6 +357,7 @@ def export(f: Filters = Depends(), include_crew: Annotated[bool, Query(alias="in
             str(e.id), names.get(e.owner_id), cohorts.get(e.cohort_id), f"{e.survey_id} v{e.survey_version}", STATUS_LABELS[row.status],
             review and REASON_LABELS[review.reason_code], review and review.reason,
             kst(e.first_submitted_at), kst(e.latest_submitted_at),
+            *("예" if flag else None for flag in deadline_flags(row, s.info["submit_days"])),
             *(ticket.get(key) if isinstance(ticket.get(key), str) else None for key, _ in TICKET_COLUMNS),
             *(cells.get(c) for c in columns))])
     out = io.BytesIO()
