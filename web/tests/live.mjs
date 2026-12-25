@@ -186,15 +186,23 @@ export function live(apiPort, appPort, extra = () => ({}), launch = {}) {
     await until(async () => assert.ok((await serverOpinions(page)).includes(`운영자 ${run}`)));
   }
 
+  /** 프로세스 그룹(uv가 띄운 uvicorn까지)이 끝날 때까지 기다린다. 남으면 다음 시험이 같은 포트를 못 쓴다 */
+  async function stop(child) {
+    const signal = (name) => {
+      try {
+        return process.kill(-child.pid, name);
+      } catch {
+        return false; // 이미 끝났다
+      }
+    };
+    signal('SIGTERM');
+    for (let i = 0; i < 100 && signal(0); i++) await new Promise((r) => setTimeout(r, 100));
+    signal('SIGKILL');
+  }
+
   async function teardown() {
     await browser?.close();
-    for (const child of children) {
-      try {
-        process.kill(-child.pid);
-      } catch {
-        // 이미 끝났다
-      }
-    }
+    await Promise.all(children.map(stop));
     rmSync(tmp, { recursive: true, force: true });
   }
 
