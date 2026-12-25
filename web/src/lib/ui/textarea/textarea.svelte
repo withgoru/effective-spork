@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { constrained, controlClass, validity } from "../control.ts";
+	import FieldError from "../field-error.svelte";
 	import { cn, type WithElementRef, type WithoutChildren } from "#lib/utils.ts";
 	import type { HTMLTextareaAttributes } from "svelte/elements";
 
@@ -8,14 +10,26 @@
 		"data-slot": dataSlot = "textarea",
 		...restProps
 	}: WithoutChildren<WithElementRef<HTMLTextareaAttributes>> = $props();
+	const uid = $props.id();
+	let problem = $state("");
+	const watch = validity((p) => (problem = p));
+	const checked = $derived(constrained(restProps));
+	// 쓰는 곳이 스스로 알리는 오류(aria-invalid)가 있으면 그것만 보인다
+	const own = $derived(!!restProps["aria-invalid"] && restProps["aria-invalid"] !== "false");
+	const described = $derived([restProps["aria-describedby"], !own && problem && `${uid}-error`].filter(Boolean).join(" ") || undefined);
 </script>
 
 <textarea
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"border-input bg-background min-h-12 w-full min-w-0 rounded-lg border px-3 text-base outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:border-2 field-sizing-content py-3",
+		controlClass,
+		"field-sizing-content max-h-[40dvh] py-3",
 		className
 	)}
 	{...restProps}
+	aria-invalid={own || !!problem ? true : checked ? false : undefined}
+	aria-describedby={described}
+	{@attach watch}
 ></textarea>
+{#if checked}<FieldError id="{uid}-error" problem={own ? "" : problem} />{/if}

@@ -62,6 +62,15 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await operator.getByRole('button', { name: '만들기' }).click();
   await operator.getByRole('button', { name: named('운영 시작', cohort) }).click();
   await operator.getByRole('button', { name: named('활동 종료', cohort) }).waitFor();
+  // 만들고 비운 칸은 '필수' 오류로 보이지 않고, 쓰다가 비우고 벗어나면 문장으로 알린다
+  const cohortName = operator.getByLabel('이름 (필수)');
+  assert.equal(await cohortName.evaluate((el) => el.matches(':user-invalid')), false);
+  assert.equal(await cohortName.getAttribute('aria-invalid'), 'false');
+  await cohortName.fill('가');
+  await cohortName.fill('');
+  await cohortName.blur();
+  await operator.getByText('필수 항목입니다. 적어 주세요.').waitFor();
+  assert.equal(await cohortName.getAttribute('aria-invalid'), 'true');
 
   // 계정 하나를 기수에 등록하고, 여러 명은 확인한 뒤에 등록한다
   await go(operator, '계정');
@@ -71,6 +80,8 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await one.getByLabel('기수').selectOption({ label: cohort });
   await one.getByRole('button', { name: '등록' }).click();
   await row(operator, person.email).getByText(cohort).waitFor();
+  assert.equal(await one.locator(':user-invalid').count(), 0);
+  assert.equal(await one.getByLabel('기수').locator('option:checked').textContent(), cohort);
   await operator.getByText('여러 명 한 번에 등록').click();
   await operator.getByLabel('이름과 이메일 (한 줄에 한 명)').fill(`가짜둘,two-${run}@example.com\n가짜셋,${person.email}`);
   await operator.getByRole('button', { name: '내용 확인' }).click();
