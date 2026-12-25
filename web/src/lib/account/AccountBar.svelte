@@ -31,6 +31,8 @@
 </script>
 
 {#if account}
+  <!-- 계정 줄과 그 알림도 이름 있는 구역 안에 둔다 -->
+  <section aria-label="계정">
   <div class={['border-b border-[var(--silver)]', extra]}>
     <div class={['mx-auto flex flex-wrap items-center justify-between gap-x-2 px-4', width]}>
       {#if account.role === 'evaluator'}<Menu />{/if}
@@ -50,6 +52,7 @@
       </div>
     {/if}
   </div>
+  </section>
 
   <ConfirmDialog bind:this={dialog} title="로그아웃할까요?" confirmLabel={losing ? '삭제하고 로그아웃' : '로그아웃'} variant={losing ? 'destructive' : 'outline'} stacked onconfirm={() => void logOut()}>
     {#if warn.queued}<p><strong>제출 대기 {warn.queued}건</strong>은 아직 서버에 없습니다. 삭제하면 제출되지 않습니다.</p>{/if}

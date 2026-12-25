@@ -152,7 +152,7 @@
   <p>계정은 그대로이며 다시 넣을 수 있습니다. 빼면 이 사람의 미해결 평가는 이 기수의 종료 경고에서 빠집니다.</p>
 </ConfirmDialog>
 
-<Dialog bind:this={endDialog} title={open.length ? `${target?.name}에 끝나지 않은 평가가 있습니다` : `${target?.name} 활동을 종료할까요?`}>
+<Dialog bind:this={endDialog} wide title={open.length ? `${target?.name}에 끝나지 않은 평가가 있습니다` : `${target?.name} 활동을 종료할까요?`}>
   {#if open.length}
     <ul class="pl-5">
       {#each open as u (u.userId)}

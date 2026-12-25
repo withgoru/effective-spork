@@ -263,6 +263,19 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   assert.equal(active(), 't');
   assert.equal(await row(operator, '가짜운영자').getByRole('button', { name: /활성화/ }).count(), 0);
 
+  // 확인 버튼에서 Enter를 빠르게 두 번 누르면 닫힘 알림보다 먼저 다시 열려고 한다. 그래도 확인한 것이다.
+  await off.click();
+  await ask.waitFor();
+  await off.evaluate((opener) => {
+    document.querySelector('dialog[open] button[value="ok"]').click();
+    opener.click();
+  });
+  await on.waitFor();
+  await ask.waitFor({ state: 'hidden' });
+  assert.equal(active(), 'f');
+  await on.click();
+  await off.waitFor();
+
   // 운영자만 강제 보관한다
   await go(operator, '기수');
   await operator.getByRole('button', { name: named('활동 종료', cohort) }).click();

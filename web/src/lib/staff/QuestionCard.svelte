@@ -111,9 +111,9 @@
       <div class="check-row"><Checkbox id="required-{id}" checked={q.required} onCheckedChange={(on) => (q.required = on)} /><Label for="required-{id}">필수</Label></div>
       <div class="check-row me-auto"><Checkbox id="sensitive-{id}" disabled={crew} checked={crew || !!q.sensitive} onCheckedChange={(on) => (q.sensitive = on)} /><Label for="sensitive-{id}">민감 정보 (내보내기에서 기본 제외)</Label></div>
     {/if}
-    <Button variant="ghost" class="px-3" id="up-{id}" aria-label="{name} 위로 옮기기" title="위로" disabled={index === 0} onclick={() => onmove(-1)}><Icon svg={arrowUp} /></Button>
-    <Button variant="ghost" class="px-3" id="down-{id}" aria-label="{name} 아래로 옮기기" title="아래로" disabled={index === total - 1} onclick={() => onmove(1)}><Icon svg={arrowDown} /></Button>
-    <Button variant="ghost" class="px-3" aria-label="{name} 복제" title="복제" disabled={full} onclick={oncopy}><Icon svg={copyIcon} /></Button>
-    <Button variant="ghost" class="px-3" aria-label="{name} 삭제" title="삭제" onclick={onremove}><Icon svg={trashIcon} /></Button>
+    <Button variant="ghost" class="flex-col gap-0.5 px-3 py-1 text-sm" id="up-{id}" aria-label="{name} 위로 옮기기" disabled={index === 0} onclick={() => onmove(-1)}><Icon svg={arrowUp} />위로</Button>
+    <Button variant="ghost" class="flex-col gap-0.5 px-3 py-1 text-sm" id="down-{id}" aria-label="{name} 아래로 옮기기" disabled={index === total - 1} onclick={() => onmove(1)}><Icon svg={arrowDown} />아래로</Button>
+    <Button variant="ghost" class="flex-col gap-0.5 px-3 py-1 text-sm" aria-label="{name} 복제" disabled={full} onclick={oncopy}><Icon svg={copyIcon} />복제</Button>
+    <Button variant="ghost" class="flex-col gap-0.5 px-3 py-1 text-sm" aria-label="{name} 삭제" onclick={onremove}><Icon svg={trashIcon} />삭제</Button>
   </div>
 </div>

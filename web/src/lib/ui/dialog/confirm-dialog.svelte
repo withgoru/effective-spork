@@ -27,10 +27,17 @@
   const uid = $props.id();
   let dialog: Dialog;
 
-  export const show = () => dialog.show();
+  /** 누른 버튼의 값. 닫힘 알림은 늦게 와서, 그사이의 연타가 returnValue를 비울 수 있다 */
+  let submitted: string | undefined;
+  // 누른 것을 처리하기 전에는 다시 열지 않는다(확인 버튼에서 Enter를 빠르게 두 번)
+  export const show = () => {
+    if (submitted === undefined) dialog.show();
+  };
 
   // 창이 닫혀 초점이 돌아온 뒤에 일한다. 일한 뒤에 옮긴 초점이 남는다.
-  function closed(value: string) {
+  function closed(returned: string) {
+    const value = submitted ?? returned;
+    submitted = undefined;
     if (value === 'ok') onconfirm();
     else oncancel?.();
     onclose?.();
@@ -39,7 +46,7 @@
 </script>
 
 <Dialog bind:this={dialog} {title} wide={!stacked} describedby={fields ? undefined : `${uid}-body`} onclose={closed}>
-  <form method="dialog">
+  <form method="dialog" onsubmit={(e) => (submitted = (e.submitter as HTMLButtonElement | null)?.value)}>
     <div id="{uid}-body" class={bodyClass}>{@render children?.()}</div>
     <div class={stacked ? 'mt-4 flex flex-col gap-3' : 'actions'}>
       <!-- 큰 버튼을 쌓은 위험한 일은 눈에 띄는 색도 취소에 둔다 -->

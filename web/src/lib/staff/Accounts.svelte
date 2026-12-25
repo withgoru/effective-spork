@@ -74,16 +74,19 @@
 
 {#if users}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="a-caption">
-    <table>
+  <div class="table-wrapper stacking" tabindex="0" role="region" aria-labelledby="a-caption">
+    <!-- 쌓은 모양(display: block)에서 표의 뜻이 사라지는 브라우저가 있어 role을 적는다 -->
+    <!-- svelte-ignore a11y_no_redundant_roles -->
+    <table role="table">
       <caption id="a-caption">등록된 계정 {users.length}개</caption>
-      <thead><tr><th scope="col">이름</th><th scope="col">이메일</th><th scope="col">역할</th><th scope="col">기수</th><th scope="col">상태</th>{#if operator}<th scope="col">관리</th>{/if}</tr></thead>
-      <tbody>
+      <thead role="rowgroup"><tr role="row">{#each ['이름', '이메일', '역할', '기수', '상태', ...(operator ? ['관리'] : [])] as label (label)}<th scope="col" role="columnheader">{label}</th>{/each}</tr></thead>
+      <tbody role="rowgroup">
         {#each users as u (u.id)}
-          <tr>
-            <th scope="row">{u.name}</th><td>{u.email}</td><td>{roleNames[u.role]}</td><td>{groupsOf(u.id)}</td><td>{u.active ? '사용 중' : '비활성'}</td>
+          <tr role="row">
+            <th scope="row" role="rowheader">{u.name}</th>
+            {#each [['이메일', u.email], ['역할', roleNames[u.role]], ['기수', groupsOf(u.id)], ['상태', u.active ? '사용 중' : '비활성']] as [label, value] (label)}<td role="cell" data-label={label}>{value}</td>{/each}
             {#if operator}
-              <td><div class="flex gap-2">
+              <td role="cell"><div class="flex gap-2">
                 {#if u.role !== 'operator' && u.active}<Button variant="outline" aria-disabled={busy} onclick={() => issue(u)}>접속 코드<span class="visually-hidden"> 발급: {u.name}</span></Button>{/if}
                 <Button variant="outline" onclick={() => devices?.show(u)}>기기<span class="visually-hidden">: {u.name}</span></Button>
                 <!-- 운영자 계정(본인 포함)은 서버에서만 바꾼다. 버튼 하나의 이름만 바꿔 초점이 남는다. -->
