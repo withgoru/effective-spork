@@ -380,17 +380,68 @@
 | `PUT /api/push/subscription` `{"endpoint", "keys": {"p256dh", "auth"}}` | 평가자 | `204`. 세션마다 하나. 같은 `endpoint`가 다른 세션에 있으면 옮김. `endpoint`는 알려진 푸시 서비스(Google·Mozilla·Apple·Windows)의 `https`만(`422`) |
 | `DELETE /api/push/subscription` | 로그인 | `204` |
 | `GET /api/push/missing` | 관리자·운영자 | `{"users": [{userId, name}]}` 푸시를 받을 수 없는 활성 평가자 |
-| `POST /api/push/due` | `Authorization: Bearer <KTX_PUSH_CRON_TOKEN>` | 발행 시각이 된 예약 공지를 알림. `{"notices": n}`. 여러 번 불러도 공지마다 한 번. 쓰기 요청이므로 `X-KTX-Request: 1`도 필요. 토큰을 설정하지 않으면 `404` |
+| `POST /api/push/due` | `Authorization: Bearer <KTX_PUSH_CRON_TOKEN>` | 발행 시각이 된 예약 공지를 알림. `{"notices": n, "surveys": m}`. 예약해 열린 일반 설문도 알림. 여러 번 불러도 하나마다 한 번. 쓰기 요청이므로 `X-KTX-Request: 1`도 필요. 토큰을 설정하지 않으면 `404` |
 
-푸시에 담는 것은 `{"kind": "notice|inquiry|survey", "id"?}`뿐입니다. 제목·본문·이름은 넣지 않고 문구는 앱에 있습니다.
+푸시에 담는 것은 `{"kind": "notice|inquiry|survey", "id"?}`뿐입니다. `survey`에 `id`가 있으면 일반 설문입니다. 제목·본문·이름은 넣지 않고 문구는 앱에 있습니다.
 
 | 알림 | 때 | 받는 사람 |
 |---|---|---|
 | `notice` | 공지 발행(예약은 `POST /api/push/due`가 불린 때). 수정·`reconfirm`은 알리지 않음. 발행 시각에서 하루 넘게 지난 것은 알리지 않음 | 모든 평가자 |
 | `inquiry` | 관리자·운영자가 새 글(답장, 먼저 묻기)을 씀 | 그 평가자 |
+| `survey`(`id` 있음) | 일반 설문이 열림(배포 또는 예약한 시작 시각. 시작에서 하루 넘게 지났거나 마감했으면 알리지 않음) | 대상 평가자 |
 | `survey` | 설문이 지정된 기수를 시작하거나, 운영 중 기수의 설문을 **다른 설문**으로 바꿈(같은 설문의 새 버전은 알리지 않음) | 그 기수의 평가자 |
 
 구독은 로그아웃, 원격 로그아웃, 비활성화(기수 종료 포함), 역할 변경, 같은 휴대폰의 새 로그인, 푸시 서비스의 `404`·`410`에서 지웁니다. 세션이 만료되면 보내지 않습니다.
+
+## 일반 설문
+
+관리자·운영자가 만들고 평가자가 **한 번** 답합니다. 로그인 모드에만 있습니다. 모니터링 설문(`/api/surveys`)과는 별개입니다. 시각은 서버의 ms.
+
+### 정의
+
+`{"title", "description"?, "stages": [{"id", "name", "when": "always", "questions": […]}]}`. 문항 형식과 답 `value`의 모양은 [설문 정의 형식](#설문-정의-형식)과 같되, 단계는 1~20개로 자유이고 `photo`·`ticket` 문항은 없습니다. 답은 `{questionId: value}`(평가 묶음은 항목 ID마다)입니다.
+
+### 관리 (관리자·운영자)
+
+| 요청 | 내용 |
+|---|---|
+| `PUT /api/general-surveys/{id}` `{"baseRev", "draft", "anonymous", "cohortIds"?, "opensAt"?, "closesAt"?}` | `id`는 기기가 만든 UUID. 새로 만들 때 `baseRev: 0`(`201`). 같은 내용의 재전송 `200`. `409 draft_outdated`(`rev`), `422 invalid_definition`·`unknown_cohort`. 배포 뒤에 다른 내용은 `409 survey_published`. `cohortIds`가 없으면 활성 평가자 모두 |
+| `POST …/{id}/publish` `{"rev"}` | 배포. 정의·익명 여부·대상·기간이 굳습니다(고치려면 새 설문). `422 not_publishable`(`errors`, 문항이 없으면 `no_questions`)·`invalid_period`, `409 cohort_ended`. 익명은 대상이 5명 미만이면 `422 audience_too_small` |
+| `POST …/{id}/close` | 지금 마감. **다시 열거나 마감을 늘릴 수 없습니다.** `409 survey_not_published` |
+| `GET /api/general-surveys`, `GET …/{id}` | `{id, title, anonymous, opensAt, closesAt, closed, rev, publishedAt, cohortIds, responses, invited}` (+ 하나를 읽으면 `draft`). `invited`는 지금 대상인 활성 평가자(기명은 이미 답한 사람도 더함. 익명은 누가 답했는지에 따라 달라지지 않게 더하지 않아 `responses`보다 작을 수 있음) |
+| `GET …/{id}/results` | 위 항목 + `hidden`. `null`이면 `questions: [{stageId, questionId, type, label, answered, counts, values}]`. `counts`는 선택지 ID·척도 값·평가 점수(`notApplicable`)별 건수, `values`는 글자·수·날짜와 기타 글·점검불가 사유(값 순서). 기명은 `responders: [{userId, name, submittedAt, answers}]`도. `hidden`이 `not_published`·`open`·`too_few`면 내용이 없습니다. 필터는 없습니다 |
+| `GET …/{id}/export?includeSensitive=` | `.xlsx`. 기명은 사람당 한 행(이름, 이메일 없음), 익명은 `단계·문항·답·건수`만(사람별 행 없음). `sensitive` 문항은 `includeSensitive=true`일 때만. 수식 주입 방지는 평가 내보내기와 같습니다. 열 수 없으면 `409 results_…`. 감사 기록을 남깁니다 |
+
+기명 설문의 결과는 진행 중에도 볼 수 있습니다.
+
+### 답하기 (평가자)
+
+대상이 아니거나 아직 열리지 않은 설문은 `404 unknown_survey`입니다. 대상은 요청할 때의 기수 구성원입니다.
+
+| 요청 | 내용 |
+|---|---|
+| `GET /api/general-surveys` | 열린 것(마감한 것 포함) `{id, title, anonymous, opensAt, closesAt, closed, answered}` |
+| `GET …/{id}` | 위 항목 + `definition`. 기명은 `response: {answers, submittedAt} \| null`, `draftAnswers: {answers, rev} \| null` |
+| `PUT …/{id}/draft-answers` `{"baseRev", "answers", "writtenAt"}` | **기명만**(익명은 `409 anonymous_no_draft`, 초안은 휴대폰에만 둡니다). `{"rev"}`. 검사하지 않고 관리자에게 보이지 않습니다. `409 draft_outdated`(`rev`; `GET`으로 받아 맞춘 뒤 다시) |
+| `PUT …/{id}/response` `{"answers", "writtenAt"}` | `201 {"answered": true}`. **이미 답했으면 `200`이며 아무것도 바꾸지 않습니다**(그만 보내고 '제출함'으로 표시). 기명에서 내용이 다르면 `409 response_mismatch`. 익명은 내용을 견줄 수 없습니다. `409 survey_closed`, `422 missing_required`(`items`)·`unknown_question`. 제출 뒤에는 고칠 수 없습니다 |
+
+`writtenAt`은 기기 시각이며 [비활성 계정](#기수)을 가르는 데만 쓰고 저장하지 않습니다. 원격 로그아웃한 세션의 요청은 저장되지 않습니다. 모르는 필드는 답에서 버립니다.
+
+### 익명 설문
+
+**지키는 것**
+
+- 저장하는 것은 설문마다 한 행뿐입니다: 답한 계정의 목록(두 번 답하지 않게, ID 순)과 문항별 답의 목록(값 순). 사람별 행, 응답 ID, 시각, IP, 세션 ID, 기기 ID가 없어 답과 계정을 잇거나 한 사람의 답끼리 이을 수 없습니다.
+- 관리자에게는 누가 답했는지도 보여주지 않고 건수만 줍니다. 결과는 마감 뒤, 5건 이상일 때만, 필터 없이 엽니다. 마감한 설문은 다시 열지 않아 전후를 비교할 수 없습니다.
+- 감사 기록과 앱 로그에 응답을 남기지 않습니다(DB 오류 기록에도 값이 남지 않게 함).
+
+**지키지 못하는 것** (화면 문구는 "관리자에게 이름이 표시되지 않습니다"를 넘지 마세요)
+
+- 서버를 운영·수정할 수 있는 사람: 요청 하나에 계정과 답이 함께 오므로, 코드를 바꾸거나 요청 본문을 기록하면 알 수 있습니다.
+- DB 관리자·백업: 쓰기 전후의 행(WAL, 시점 복구, 정리 전의 옛 행)을 비교하면 누가 무엇을 더했는지 알 수 있습니다. PostgreSQL에서 SQL 값을 기록하는 설정(`log_statement`, `log_min_error_statement` 등)을 켜면 기록에도 남습니다.
+- 접속 기록: 서버·Cloud Run 요청 로그에 IP와 시각, 설문 경로가 남아 **언제 냈는지**는 알 수 있습니다(답은 아님). 로그인 세션의 마지막 사용 시각도 갱신됩니다.
+- 시각 맞춰 보기: 진행 중의 응답 건수(`responses`)를 지켜보면서, 운영자가 보는 세션의 `lastUsedAt`이나 관리자도 보는 기수 미해결 목록의 `lastSeenAt`(5분 넘게 지나야 갱신)과 맞춰 보면 누가 답했는지 추측할 수 있습니다. 내용은 마감 뒤에 섞여 열리지만, 응답이 적거나 답이 한쪽이면 드러날 수 있습니다.
+- 내용: 자유 글의 말투·사실, 모두가 같은 답을 한 경우, 대상이 아주 적은 경우. 관리자·운영자가 대상 계정으로 직접 답을 채우면 남은 사람의 답이 드러납니다.
 
 ## 아직 없음
 

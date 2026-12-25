@@ -28,7 +28,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from .common import LIFETIMES, Principal, fail, lock, now, principal, session, staff
-from .models import LoginSession, Notice, PushSubscription, User
+from .models import CohortMember, GeneralSurvey, LoginSession, Notice, PushSubscription, User
 from .schemas import Strict
 
 router = APIRouter(prefix="/api/push")
@@ -219,6 +219,25 @@ def send_due(sessions: sessionmaker, sender: PushSender) -> int:
     return len(fresh)
 
 
+def send_due_surveys(sessions: sessionmaker, sender: PushSender) -> int:
+    """열린 일반 설문 중 아직 알리지 않은 것을 대상에게 알린다. 공지처럼 설문마다 한 번이다."""
+    with sessions() as s:
+        claimed = s.execute(update(GeneralSurvey)
+                            .where(GeneralSurvey.pushed_at.is_(None), GeneralSurvey.published_at.is_not(None),
+                                   GeneralSurvey.opens_at <= now())
+                            .values(pushed_at=now())
+                            .returning(GeneralSurvey.id, GeneralSurvey.opens_at, GeneralSurvey.closes_at,
+                                       GeneralSurvey.cohort_ids)).all()
+        s.commit()
+        fresh = [(id, None if cohorts is None else list(s.scalars(
+                    select(CohortMember.user_id).where(CohortMember.cohort_id.in_(cohorts)))))
+                 for id, opens, closes, cohorts in claimed
+                 if opens > now() - STALE and not (closes and closes <= now())]
+    for id, users in fresh:
+        notify(sessions, sender, "survey", id, users)
+    return len(fresh)
+
+
 # ── API ───────────────────────────────────────────────────
 
 
@@ -266,4 +285,5 @@ def due(request: Request) -> dict:
     given = request.headers.get("authorization", "")
     if not hmac.compare_digest(given.encode(), f"Bearer {token}".encode()):
         raise fail(401, "invalid_token")
-    return {"notices": send_due(request.app.state.sessions, request.app.state.push)}
+    sessions, sender = request.app.state.sessions, request.app.state.push
+    return {"notices": send_due(sessions, sender), "surveys": send_due_surveys(sessions, sender)}
