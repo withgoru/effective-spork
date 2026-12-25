@@ -400,6 +400,11 @@ test('공지 고치기·삭제·예약: 다시 확인받고, 지우면 휴대폰
   await operator.getByLabel('제목 (필수)').fill(later);
   await operator.getByLabel('내용 (필수)').fill('예약한 내용');
   await operator.getByRole('checkbox', { name: /중요 공지/ }).check();
+  // 읽을 수 없는 시각은 '즉시'로 보내지 않고 알린다
+  await operator.getByLabel('발행 예약 (한국 시간)').fill('20261-12-25T10:30');
+  await operator.getByRole('button', { name: '예약하기' }).click();
+  await operator.getByText(/날짜를 읽을 수 없습니다/).waitFor();
+  assert.equal(count('notices', 'title', later), 0);
   await operator.getByLabel('발행 예약 (한국 시간)').fill(tomorrow);
   await operator.getByRole('button', { name: '예약하기' }).click();
   await send.getByRole('button', { name: '예약' }).click();

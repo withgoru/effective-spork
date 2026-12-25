@@ -181,7 +181,7 @@
     <div class="flex flex-col gap-2">
       <label class="font-bold" for="{uid}-at">발행 예약 (한국 시간)</label>
       <p id="{uid}-at-hint" class="m-0 text-muted-foreground">비우면 보내는 즉시 보입니다.</p>
-      <Input id="{uid}-at" type="datetime-local" min={earliest} disabled={!ready} aria-describedby="{uid}-at-hint" {@attach savedText(initial.at)} oninput={(e) => (at = e.currentTarget.value)} />
+      <Input id="{uid}-at" type="datetime-local" min={earliest} max="9999-12-31T23:59" disabled={!ready} aria-describedby="{uid}-at-hint" {@attach savedText(initial.at)} oninput={(e) => (at = e.currentTarget.value)} />
     </div>
   {/if}
   <Button type="submit" size="lg" disabled={!ready || busy}><Icon svg={sendIcon} />{schedulable && at ? '예약하기' : send}</Button>

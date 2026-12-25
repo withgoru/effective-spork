@@ -59,6 +59,13 @@ async function publish(title, anonymous) {
     await shot(operator, 'staff-editor-320');
     await operator.setViewportSize({ width: 1280, height: 900 });
   }
+  // 읽을 수 없는 시작 시각은 '지금'으로 배포되지 않고 알린다
+  const opens = operator.getByLabel('시작 (선택, 한국 시간)');
+  await opens.fill('20261-12-25T10:30');
+  await operator.getByRole('button', { name: '배포', exact: true }).click();
+  await operator.getByText(/시작 시각을 읽을 수 없습니다/).waitFor();
+  assert.equal(await operator.getByRole('dialog', { name: '배포할까요?' }).count(), 0);
+  await opens.fill('');
   await operator.getByRole('button', { name: '배포', exact: true }).click();
   await operator.getByRole('dialog', { name: '배포할까요?' }).getByRole('button', { name: '배포하기' }).click();
   await heading(operator, title).waitFor();

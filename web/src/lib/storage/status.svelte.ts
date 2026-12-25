@@ -2,6 +2,7 @@
  * 저장 상태. "저장됨"은 실제 쓰기가 끝났고, 저장 못 한 입력이 하나도 없을 때만 보인다.
  * 실패는 쓰기 대상별로 남고, 같은 대상을 더 나중에 저장하는 데 성공해야 풀린다.
  */
+import { clock } from '../dates';
 import { writeKeys } from './keys';
 
 export const status = $state({
@@ -30,7 +31,7 @@ export async function track(write: Promise<unknown>, key?: string): Promise<bool
     await write;
     savedSeq.set(target, Math.max(order, savedSeq.get(target) ?? 0));
     if ((failedAt.get(target) ?? order) < order) clear(target);
-    if (!status.error) status.savedAt = new Date().toLocaleTimeString('ko-KR');
+    if (!status.error) status.savedAt = clock(Date.now());
     return true;
   } catch (e) {
     // 더 나중 값이 이미 저장됐다면 잃은 것이 없다
