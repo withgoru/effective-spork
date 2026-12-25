@@ -316,3 +316,5 @@ const KOREA = 9 * 3_600_000;
 /** 발행 시각은 휴대폰의 시간대와 상관없이 한국 시간으로 적고 읽는다. datetime-local 칸의 값 ↔ ms */
 export const toKorea = (t: number) => new Date(t + KOREA).toISOString().slice(0, 16);
 export const fromKorea = (value: string) => Date.parse(`${value}:00+09:00`);
+/** 적었지만 읽을 수 없는 값(다섯 자리 연도 등). 그대로 보내면 NaN이 null이 되어 '지금'이 된다 */
+export const badTime = (value: string) => !!value && Number.isNaN(fromKorea(value));

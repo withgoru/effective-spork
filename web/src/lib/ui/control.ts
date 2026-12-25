@@ -16,6 +16,8 @@ function message(el: Control): string {
 	if (v.valueMissing) return el instanceof HTMLSelectElement ? '골라 주세요.' : '필수 항목입니다. 적어 주세요.';
 	if (v.typeMismatch && el.type === 'email') return '이메일 형식으로 적어 주세요. 예: name@example.com';
 	if (v.patternMismatch) return el.value.trim() ? '형식에 맞게 적어 주세요.' : '빈칸만 적을 수는 없습니다.';
+	// 시각 칸의 max는 네 자리 연도까지다
+	if (v.rangeOverflow && el.type === 'datetime-local') return '날짜를 읽을 수 없습니다. 연도를 네 자리로 적어 주세요.';
 	if (v.badInput) return '끝까지 적거나 골라 주세요.';
 	return el.validationMessage;
 }

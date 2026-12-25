@@ -53,18 +53,21 @@ const look = (page) => page.evaluate(() => ({
 const white = 'rgb(255, 255, 255)';
 const black = 'rgb(18, 20, 22)';
 
+/** 앱 스크립트만 막는다. 첫 화면 전에 설정을 적용하는 display.js는 받는다 */
+const appScripts = (url) => url.pathname.endsWith('.js') && !url.pathname.endsWith('/display.js');
+
 test('기본은 시스템·크게이고, 고른 값은 새로고침 뒤 첫 화면부터 적용된다', () => inContext({ colorScheme: 'light' }, async (page, context) => {
   assert.deepEqual(await look(page), { text: 'large', scheme: 'light dark', background: white, themeColors: ['#d9dcdf', '#33383d'], stored: {} });
   await choose(page, '어둡게', '아주 크게');
   const chosen = { text: 'xlarge', scheme: 'dark', background: black, themeColors: ['#33383d', '#33383d'], stored: { 'effective-spork-display-theme': 'dark', 'effective-spork-display-text': 'xlarge' } };
   assert.deepEqual(await look(page), chosen);
   // 앱 스크립트를 막아도 인라인 스크립트만으로 적용된다(첫 그리기 전)
-  await context.route('**/*.js', (route) => route.abort());
+  await context.route(appScripts, (route) => route.abort());
   const bare = await context.newPage();
   await bare.goto(`${server.base}/`, { waitUntil: 'domcontentloaded' });
   assert.deepEqual(await bare.evaluate(() => [document.documentElement.dataset.text, document.querySelector('meta[name="color-scheme"]').content]), ['xlarge', 'dark']);
   await bare.close();
-  await context.unroute('**/*.js');
+  await context.unroute(appScripts);
   await page.reload();
   await page.locator('main h1:visible').waitFor();
   assert.deepEqual(await look(page), chosen);
@@ -160,7 +163,7 @@ for (const [width, limit] of [[375, 130], [320, 130]]) {
 test('접두사가 없던 때의 선택은 옮겨 읽고, 옛 키는 지운다', () => inContext({ colorScheme: 'light' }, async (page, context) => {
   await page.evaluate(() => { localStorage.setItem('display-theme', 'dark'); localStorage.setItem('display-text', 'xlarge'); });
   // 앱 스크립트 없이, 첫 화면 전의 인라인 스크립트가 옮긴다
-  await context.route('**/*.js', (route) => route.abort());
+  await context.route(appScripts, (route) => route.abort());
   await page.reload({ waitUntil: 'domcontentloaded' });
   const now = await look(page);
   assert.deepEqual([now.text, now.scheme, now.stored], ['xlarge', 'dark', { 'effective-spork-display-theme': 'dark', 'effective-spork-display-text': 'xlarge' }]);

@@ -6,7 +6,7 @@
   import { draftKey } from '../account/drafts';
   import { ownerId } from '../storage/db';
   import { canonical } from '../survey/canonical';
-  import { fromKorea, koreaTime, toKorea } from '../talk/store';
+  import { badTime, fromKorea, koreaTime, toKorea } from '../talk/store';
   import { Button } from '../ui/button';
   import { Checkbox } from '../ui/checkbox';
   import Icon from '../ui/icon/icon.svelte';
@@ -100,7 +100,15 @@
       busy = false;
     }
   }
+  /** 읽을 수 없는 시작·마감은 저장·배포하지 않는다. 덜 적은 칸은 값이 ''이라 칸에 물어본다 */
+  function dateProblem(): string {
+    const bad = ([['시작', 'g-opens', form.opensAt], ['마감', 'g-closes', form.closesAt]] as const)
+      .find(([, field, value]) => badTime(value) || (document.getElementById(field) as HTMLInputElement | null)?.validity.badInput);
+    return bad ? `${bad[0]} 시각을 읽을 수 없습니다. 연도는 네 자리로, 날짜와 시각을 끝까지 적거나 모두 비워 주세요.` : '';
+  }
   async function put(baseRev: number) {
+    const unread = dateProblem();
+    if (unread) throw new Error(unread);
     if (!form.all && !form.cohortIds.length) throw new Error('대상 기수를 하나 이상 골라 주세요.');
     const sent = bodyOf(form);
     const next = await putGeneral(id, { baseRev, ...sent });
@@ -111,6 +119,8 @@
   const save = () => run(async () => (await put(base), announcer.say('저장했습니다.')));
   async function askPublish() {
     problems = [];
+    error = dateProblem();
+    if (error) return;
     if (dirty && !(await save())) return;
     publishDialog?.show();
   }
@@ -225,8 +235,8 @@
 </fieldset>
 
 <div class="rule fields">
-  <div class="field"><label for="g-opens">시작 (선택, 한국 시간)</label><Input id="g-opens" type="datetime-local" value={form.opensAt} oninput={(e) => (form.opensAt = e.currentTarget.value)} /></div>
-  <div class="field"><label for="g-closes">마감 (선택, 한국 시간)</label><Input id="g-closes" type="datetime-local" value={form.closesAt} oninput={(e) => (form.closesAt = e.currentTarget.value)} /></div>
+  <div class="field"><label for="g-opens">시작 (선택, 한국 시간)</label><Input id="g-opens" type="datetime-local" max="9999-12-31T23:59" value={form.opensAt} oninput={(e) => (form.opensAt = e.currentTarget.value)} /></div>
+  <div class="field"><label for="g-closes">마감 (선택, 한국 시간)</label><Input id="g-closes" type="datetime-local" max="9999-12-31T23:59" value={form.closesAt} oninput={(e) => (form.closesAt = e.currentTarget.value)} /></div>
 </div>
 <p class="m-0 text-muted-foreground">시작을 비우면 배포할 때 열리고, 마감을 비우면 직접 마감할 때까지 열립니다.</p>
 
