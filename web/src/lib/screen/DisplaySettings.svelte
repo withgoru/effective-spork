@@ -5,6 +5,7 @@
   import sunIcon from 'iconoir/icons/regular/sun-light.svg?raw';
   import settingsIcon from 'iconoir/icons/regular/settings.svg?raw';
   import { Button } from '../ui/button';
+  import { Dialog } from '../ui/dialog';
   import Icon from '../ui/icon/icon.svelte';
   import { Label } from '../ui/label';
   import * as RadioGroup from '../ui/radio-group';
@@ -12,7 +13,8 @@
   const uid = $props.id();
   const themes = [['system', '시스템'], ['light', '밝게'], ['dark', '어둡게']];
   const sizes = [['normal', '보통'], ['large', '크게'], ['xlarge', '아주 크게']];
-  let dialog: HTMLDialogElement;
+  let dialog: Dialog;
+  let element = $state<HTMLDialogElement>();
   let theme = $state('system');
   let text = $state('large');
   const headerButton = 'min-w-12 flex-col gap-0 px-2 py-1 text-sm leading-tight max-[22rem]:px-1.5';
@@ -26,8 +28,8 @@
 
   /** 창이 열려 있는 동안에는 창의 글자 크기를 고정한다. 창이 커지면 누르던 자리에 다른 항목이 온다(#71). */
   function open() {
-    dialog.style.setProperty('--ts', getComputedStyle(document.documentElement).getPropertyValue('--ts'));
-    dialog.showModal();
+    element!.style.setProperty('--ts', getComputedStyle(document.documentElement).getPropertyValue('--ts'));
+    dialog.show();
   }
 
   /** 기본값은 저장하지 않는다. 저장이 막혀 있어도 이번에는 적용한다. */
@@ -91,17 +93,16 @@
   </div>
 {/snippet}
 
-<dialog bind:this={dialog} closedby="any" class="sheet" aria-labelledby="{uid}-title">
-  <h2 id="{uid}-title" class="mt-0">화면 설정</h2>
-  <h3 id="{uid}-theme" class="mb-1">화면 밝기</h3>
+<Dialog bind:this={dialog} bind:ref={element} closedby="any" title="화면 설정">
+  <h2 id="{uid}-theme" class="mb-1 text-lg">화면 밝기</h2>
   <RadioGroup.Root bind:value={theme} onValueChange={change} aria-labelledby="{uid}-theme">
     {#each themes as [value, label] (value)}{@render option('theme', value, label)}{/each}
   </RadioGroup.Root>
-  <h3 id="{uid}-text" class="rule mb-1">글자 크기</h3>
+  <h2 id="{uid}-text" class="rule mb-1 text-lg">글자 크기</h2>
   <RadioGroup.Root bind:value={text} onValueChange={change} aria-labelledby="{uid}-text">
     {#each sizes as [value, label] (value)}{@render option('text', value, label)}{/each}
   </RadioGroup.Root>
   <form method="dialog" class="mt-3">
     <Button type="submit" size="lg" class="w-full">닫기</Button>
   </form>
-</dialog>
+</Dialog>

@@ -11,7 +11,7 @@
   import { slot, stageFor, stageOf } from '../survey/schema';
   import { summarize } from '../survey/summary';
   import { call, cohortsWithMembers, explain, isOperator, reasonNames, statusNames, users, type Cohort, type Detail, type Member, type Survey } from './api';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog } from '../ui/dialog';
   import Problem from './Problem.svelte';
   import { announcer, startHere } from './ui.svelte';
 
@@ -24,7 +24,7 @@
   let error = $state(''), busy = $state(false);
   let chosen = $state('');
   let reasonCode = $state(''), reason = $state(''), why = $state('');
-  let confirmDialog = $state<Dialog>(), rejectDialog = $state<Dialog>(), undoDialog = $state<Dialog>();
+  let confirmDialog = $state<ConfirmDialog>(), rejectDialog = $state<ConfirmDialog>(), undoDialog = $state<ConfirmDialog>();
 
   /** 판정한 제출본, 없으면 최신 것 */
   const shown = $derived(detail?.submissions.find((s) => s.id === detail!.submissionId));
@@ -73,7 +73,6 @@
       busy = false;
     }
   }
-  const submitter = (e: SubmitEvent) => (e.submitter as HTMLButtonElement).value;
   // required는 공백만 적은 사유를 통과시킨다
   const notBlank = (e: Event & { currentTarget: HTMLTextAreaElement }) => e.currentTarget.setCustomValidity(e.currentTarget.value.trim() ? '' : '사유를 적어 주세요.');
   const actions = { confirmed: '확정', rejected: '불인정', undone: '해제' };
@@ -161,41 +160,28 @@
     </div>
   </div>
 
-  <Dialog bind:this={confirmDialog} title="이 평가를 확정할까요?">
+  <ConfirmDialog bind:this={confirmDialog} title="이 평가를 확정할까요?" confirmLabel="확정"
+    onconfirm={() => act('POST', 'confirm', { submissionId: detail!.submissionId }, '확정했습니다.')}>
     <p>확정하면 평가자는 수정하거나 삭제할 수 없습니다.</p>
-    <form method="dialog" class="actions" onsubmit={(e) => submitter(e) === 'ok' && act('POST', 'confirm', { submissionId: detail!.submissionId }, '확정했습니다.')}>
-      <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-      <Button type="submit" value="ok">확정</Button>
-    </form>
-  </Dialog>
+  </ConfirmDialog>
 
-  <Dialog bind:this={rejectDialog} title="불인정 처리">
-    <form method="dialog" class="field" onsubmit={(e) => submitter(e) === 'ok' && act('POST', 'reject', { submissionId: detail!.submissionId, reasonCode, reason: reason.trim() }, '불인정 처리했습니다.')}>
-      <label for="d-code">사유 구분 (필수)</label>
-      <NativeSelect id="d-code" required autofocus value={reasonCode} onchange={(e) => (reasonCode = e.currentTarget.value)}>
-        <option value="">골라 주세요</option>
-        {#each Object.entries(reasonNames) as [value, label] (value)}<option {value}>{label}</option>{/each}
-      </NativeSelect>
-      <label for="d-reason">사유 (필수, 평가자에게 보입니다)</label>
-      <Textarea id="d-reason" rows={3} required maxlength={2000} value={reason} oninput={(e) => ((reason = e.currentTarget.value), notBlank(e))} />
-      <div class="actions">
-        <Button type="submit" value="cancel" variant="outline" formnovalidate>취소</Button>
-        <Button type="submit" value="ok" variant="destructive">불인정</Button>
-      </div>
-    </form>
-  </Dialog>
+  <ConfirmDialog bind:this={rejectDialog} title="불인정 처리" confirmLabel="불인정" variant="destructive" fields bodyClass="field"
+    onconfirm={() => act('POST', 'reject', { submissionId: detail!.submissionId, reasonCode, reason: reason.trim() }, '불인정 처리했습니다.')}>
+    <label for="d-code">사유 구분 (필수)</label>
+    <NativeSelect id="d-code" required autofocus value={reasonCode} onchange={(e) => (reasonCode = e.currentTarget.value)}>
+      <option value="">골라 주세요</option>
+      {#each Object.entries(reasonNames) as [value, label] (value)}<option {value}>{label}</option>{/each}
+    </NativeSelect>
+    <label for="d-reason">사유 (필수, 평가자에게 보입니다)</label>
+    <Textarea id="d-reason" rows={3} required maxlength={2000} value={reason} oninput={(e) => ((reason = e.currentTarget.value), notBlank(e))} />
+  </ConfirmDialog>
 
-  <Dialog bind:this={undoDialog} title="{statusNames[detail.status]} 해제">
+  <ConfirmDialog bind:this={undoDialog} title="{statusNames[detail.status]} 해제" confirmLabel="해제" fields bodyClass="field"
+    onconfirm={() => act('POST', 'undo', { submissionId: detail!.submissionId, reason: why.trim() }, '해제했습니다. 다시 검토할 수 있습니다.')}>
     <p>다시 제출 상태가 되고 해제 기록이 남습니다.</p>
-    <form method="dialog" class="field" onsubmit={(e) => submitter(e) === 'ok' && act('POST', 'undo', { submissionId: detail!.submissionId, reason: why.trim() }, '해제했습니다. 다시 검토할 수 있습니다.')}>
-      <label for="d-why">해제 사유 (필수)</label>
-      <Textarea id="d-why" rows={3} required autofocus maxlength={2000} value={why} oninput={(e) => ((why = e.currentTarget.value), notBlank(e))} />
-      <div class="actions">
-        <Button type="submit" value="cancel" variant="outline" formnovalidate>취소</Button>
-        <Button type="submit" value="ok">해제</Button>
-      </div>
-    </form>
-  </Dialog>
+    <label for="d-why">해제 사유 (필수)</label>
+    <Textarea id="d-why" rows={3} required autofocus maxlength={2000} value={why} oninput={(e) => ((why = e.currentTarget.value), notBlank(e))} />
+  </ConfirmDialog>
 {:else if !error}
   <p class="m-0" role="status">불러오는 중…</p>
 {/if}

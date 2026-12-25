@@ -5,7 +5,7 @@
   import { NativeSelect } from '../ui/native-select';
   import { when } from '../screen/time';
   import { ApiError, call, cohortNames, cohortsWithMembers, explain, isOperator, users, type Cohort, type Member, type Unresolved, type User } from './api';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog, Dialog } from '../ui/dialog';
   import Problem from './Problem.svelte';
   import { announcer, startHere } from './ui.svelte';
 
@@ -19,7 +19,7 @@
   let target = $state.raw<Group>();
   let open = $state.raw<Unresolved[]>([]);
   let leaving = $state.raw<{ cohort: Group; member: Member }>();
-  let endDialog = $state<Dialog>(), removeDialog = $state<Dialog>();
+  let endDialog = $state<Dialog>(), removeDialog = $state<ConfirmDialog>();
 
   const load = async () => {
     const [g, u] = await Promise.all([cohortsWithMembers(), users()]);
@@ -147,13 +147,10 @@
   <p class="m-0" role="status">불러오는 중…</p>
 {/if}
 
-<Dialog bind:this={removeDialog} title="{leaving?.member.name} 님을 {leaving?.cohort.name}에서 뺄까요?">
+<ConfirmDialog bind:this={removeDialog} title="{leaving?.member.name} 님을 {leaving?.cohort.name}에서 뺄까요?" confirmLabel="빼기" variant="destructive"
+  onconfirm={() => act(() => call('DELETE', `/cohorts/${leaving!.cohort.id}/members/${leaving!.member.id}`), '구성원에서 뺐습니다.')}>
   <p>계정은 그대로이며 다시 넣을 수 있습니다. 빼면 이 사람의 미해결 평가는 이 기수의 종료 경고에서 빠집니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => value(e) === 'ok' && act(() => call('DELETE', `/cohorts/${leaving!.cohort.id}/members/${leaving!.member.id}`), '구성원에서 뺐습니다.')}>
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">빼기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>
 
 <Dialog bind:this={endDialog} title={open.length ? `${target?.name}에 끝나지 않은 평가가 있습니다` : `${target?.name} 활동을 종료할까요?`}>
   {#if open.length}

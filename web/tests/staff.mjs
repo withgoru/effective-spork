@@ -223,6 +223,8 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await shot(operator, 'operator-revoke-confirm');
   await warn.getByRole('button', { name: '삭제하고 로그아웃' }).click();
   await devices.getByText(/로그아웃 요청함|로그아웃하고 지움/).waitFor();
+  // 창이 열린 채 한 말은 창 안에서 읽힌다
+  await devices.getByRole('status').filter({ hasText: '로그아웃을 요청했습니다' }).waitFor();
   await devices.getByRole('button', { name: '닫기' }).click();
   await evaluator.reload();
   await evaluator.getByRole('heading', { name: '로그인' }).waitFor();

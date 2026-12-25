@@ -10,7 +10,7 @@
   import Icon from '../ui/icon/icon.svelte';
   import { Label } from '../ui/label';
   import { call, download, explain } from './api';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog } from '../ui/dialog';
   import { path, statusOf, type GeneralDetail, type Results, type Tally } from './general';
   import Problem from './Problem.svelte';
   import { announcer } from './ui.svelte';
@@ -19,7 +19,7 @@
   const id = untrack(() => detail.id);
   let results = $state.raw<Results>();
   let error = $state(''), busy = $state(false), sensitive = $state(false);
-  let closeDialog = $state<Dialog>();
+  let closeDialog = $state<ConfirmDialog>();
 
   const survey = $derived(results ?? detail);
   const questions = $derived(detail.draft.stages.flatMap((s) => answerable(s.questions)));
@@ -119,11 +119,6 @@
   <p class="m-0" role="status">불러오는 중…</p>
 {/if}
 
-<Dialog bind:this={closeDialog} title="지금 마감할까요?">
+<ConfirmDialog bind:this={closeDialog} title="지금 마감할까요?" confirmLabel="마감하기" variant="destructive" onconfirm={close}>
   <p>마감한 설문은 다시 열거나 기간을 늘릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && close()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">마감하기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>

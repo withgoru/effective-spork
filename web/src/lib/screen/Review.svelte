@@ -2,6 +2,7 @@
   // 검수: 빠진 필수 항목을 보여 주거나, 모두 채웠으면 답을 요약한다. 저장 방식은 모른다.
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
+  import { ConfirmDialog } from '../ui/dialog';
   import Icon from '../ui/icon/icon.svelte';
   import chevron from 'iconoir/icons/regular/nav-arrow-right.svg?raw';
   import checkIcon from 'iconoir/icons/regular/check.svg?raw';
@@ -36,15 +37,15 @@
   const stages = $derived(missing.length ? [] : summarize(survey, answers, photos));
 
   const uid = $props.id();
-  let dialog: HTMLDialogElement;
+  let dialog: ConfirmDialog;
   let status = $state<HTMLElement>();
   let done = $state(false);
 
   // 화면이 바뀌었음을 알리도록 제목에서 시작한다
   const start = (heading: HTMLElement) => heading.focus();
 
-  async function closed() {
-    if (dialog.returnValue !== 'done' || unsaved) return;
+  async function complete() {
+    if (unsaved) return;
     done = true;
     await tick();
     status?.focus(); // 누른 버튼이 사라지므로 결과 문장으로 옮긴다
@@ -96,19 +97,12 @@
     {#if done}
       <p class="rule with-icon m-0 font-bold" tabindex="-1" bind:this={status}><Icon svg={checkIcon} />검수를 마쳤습니다 (시험판). 서버로 보낸 것은 없습니다.</p>
     {:else}
-      <Button size="lg" aria-haspopup="dialog" disabled={!!unsaved} onclick={() => ((dialog.returnValue = ''), dialog.showModal())}>검수 완료(시험판)</Button>
+      <Button size="lg" aria-haspopup="dialog" disabled={!!unsaved} onclick={() => dialog.show()}>검수 완료(시험판)</Button>
     {/if}
     {/if}
   {/if}
 </section>
 
-<dialog bind:this={dialog} onclose={closed} aria-labelledby="{uid}-confirm-title" aria-describedby="{uid}-confirm-text"
-  class="sheet">
-  <h1 id="{uid}-confirm-title" class="mt-0 text-xl">검수를 마칠까요?</h1>
-  <p id="{uid}-confirm-text">시험판이라 <strong>어떤 서버로도 보내지 않습니다</strong>. 내용은 이 기기에만 남습니다.</p>
-  <form method="dialog" class="flex flex-col gap-3">
-    <Button type="submit" size="lg" value="done">검수 완료</Button>
-    <!-- svelte-ignore a11y_autofocus (dialog 지침: 안전한 쪽에 초점) -->
-    <Button type="submit" size="lg" variant="outline" value="back" autofocus>더 확인하기</Button>
-  </form>
-</dialog>
+<ConfirmDialog bind:this={dialog} title="검수를 마칠까요?" confirmLabel="검수 완료" cancelLabel="더 확인하기" stacked onconfirm={complete}>
+  <p>시험판이라 <strong>어떤 서버로도 보내지 않습니다</strong>. 내용은 이 기기에만 남습니다.</p>
+</ConfirmDialog>

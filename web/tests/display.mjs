@@ -244,3 +244,21 @@ for (const [forcedColors, colorScheme] of [['active', 'light'], ['active', 'dark
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `buttons-${forcedColors}-${colorScheme}.png`) });
   }));
 }
+
+test('closedby가 없는 브라우저에서도 화면 설정 창은 배경을 누르면 닫힌다', () => inContext({}, async (page, context) => {
+  await context.addInitScript(() => delete HTMLDialogElement.prototype.closedBy);
+  await page.reload();
+  await page.locator('main h1:visible').waitFor();
+  await page.getByRole('button', { name: '화면 설정' }).click();
+  // 이 Chromium이 스스로 닫지 않게 속성을 지우고 대체 코드만 본다
+  await settings(page).evaluate((d) => d.removeAttribute('closedby'));
+  const box = await settings(page).boundingBox();
+  await page.mouse.click(box.x + 5, box.y + 5); // 창의 여백
+  await page.mouse.move(box.x + 5, box.y + 5); // 안에서 누르고 배경에서 뗀다
+  await page.mouse.down();
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  assert.ok(await settings(page).isVisible());
+  await page.mouse.click(2, 2);
+  await settings(page).waitFor({ state: 'hidden' });
+}));

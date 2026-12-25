@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { Button } from '../ui/button';
+  import { ConfirmDialog } from '../ui/dialog';
   import Icon from '../ui/icon/icon.svelte';
   import cameraIcon from 'iconoir/icons/regular/camera.svg?raw';
   import trashIcon from 'iconoir/icons/regular/trash.svg?raw';
@@ -52,20 +53,18 @@
     if ([null, document.body, trigger].includes(document.activeElement as HTMLElement | null)) count.focus();
   }
 
-  let dialog: HTMLDialogElement;
+  let dialog: ConfirmDialog;
   let pending = $state.raw<{ id: string; no: number; size: number }>();
 
   function ask(photo: Props['photos'][number], no: number) {
     notice = '';
     pending = { id: photo.id, no, size: photo.size };
-    dialog.showModal();
+    dialog.show();
   }
 
   function remove() {
     if (!pending) return;
-    const photoId = pending.id;
-    dialog.close();
-    onremove(photoId);
+    onremove(pending.id);
     count.focus(); // 누른 버튼이 사라지므로 초점을 남길 곳으로 옮긴다
   }
 
@@ -114,26 +113,15 @@
   </ul>
 </div>
 
-  <!-- 되돌릴 수 없는 삭제라서 확인한다. 초점과 눈에 띄는 색은 취소에 둔다 -->
-  <dialog
-    bind:this={dialog}
-    class="sheet"
-    aria-labelledby="{id}-confirm-title"
-    aria-describedby="{id}-confirm-text"
-    onclose={() => (pending = undefined)}
-  >
-    <div class="flex flex-col gap-3">
-      <h1 id="{id}-confirm-title" class="m-0 text-xl">이 사진을 삭제할까요?</h1>
-      {#if pending}
-        <span class="photo self-center">
-          <img class="h-40 w-40 rounded-lg object-cover" alt="삭제할 사진 {pending.no}" {@attach preview(pending.id)} />
-          <span class="photo-failed text-sm">미리보기 없음</span>
-        </span>
-      {/if}
-      <p id="{id}-confirm-text" class="m-0">
-        {#if pending}<span class="block">사진 {pending.no} ({megabytes(pending.size)})</span>{/if}삭제하면 되돌릴 수 없습니다.
-      </p>
-      <Button size="lg" autofocus onclick={() => dialog.close()}>취소</Button>
-      <Button size="lg" variant="destructive" onclick={remove}>삭제하기</Button>
-    </div>
-  </dialog>
+<!-- 되돌릴 수 없는 삭제라서 확인한다. 초점과 눈에 띄는 색은 취소에 둔다 -->
+<ConfirmDialog bind:this={dialog} title="이 사진을 삭제할까요?" confirmLabel="삭제하기" variant="destructive" stacked bodyClass="flex flex-col gap-3" onconfirm={remove} onclose={() => (pending = undefined)}>
+  {#if pending}
+    <span class="photo self-center">
+      <img class="h-40 w-40 rounded-lg object-cover" alt="삭제할 사진 {pending.no}" {@attach preview(pending.id)} />
+      <span class="photo-failed text-sm">미리보기 없음</span>
+    </span>
+  {/if}
+  <p class="m-0">
+    {#if pending}<span class="block">사진 {pending.no} ({megabytes(pending.size)})</span>{/if}삭제하면 되돌릴 수 없습니다.
+  </p>
+</ConfirmDialog>

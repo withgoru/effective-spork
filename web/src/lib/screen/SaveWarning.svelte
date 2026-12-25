@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
+  import { ConfirmDialog } from '../ui/dialog';
   import Icon from '../ui/icon/icon.svelte';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { findQuestion, stageFor, type Survey } from '../survey/schema';
@@ -16,7 +17,7 @@
   };
   let { drafts, ondiscard }: Props = $props();
 
-  let dialog: HTMLDialogElement;
+  let dialog: ConfirmDialog;
   let section = $state<HTMLElement>();
   let asking = $state('');
   let notice = $state('');
@@ -60,11 +61,9 @@
 
   function ask(key: string) {
     asking = key;
-    dialog.returnValue = '';
-    dialog.showModal();
+    dialog.show();
   }
-  async function closed() {
-    if (dialog.returnValue !== 'discard') return;
+  async function drop() {
     const target = parseKey(asking);
     discard(asking);
     notice = '';
@@ -104,16 +103,7 @@
   </section>
 {/if}
 
-<dialog bind:this={dialog} onclose={closed} aria-labelledby="discard-title" aria-describedby="discard-body"
-  class="sheet">
-  <h2 id="discard-title" class="mt-0 text-xl">저장 못 한 내용을 버릴까요?</h2>
-  <div id="discard-body">
-    <p class="font-bold">{asking ? describe(asking) : ''}</p>
-    <p>버리면 마지막으로 저장된 상태로 돌아가며, 되돌릴 수 없습니다.</p>
-  </div>
-  <form method="dialog" class="flex flex-wrap justify-end gap-2">
-    <Button type="submit" variant="destructive" value="discard">버리기</Button>
-    <!-- svelte-ignore a11y_autofocus (dialog 지침: 안전한 쪽에 초점) -->
-    <Button type="submit" value="keep" autofocus>그대로 두기</Button>
-  </form>
-</dialog>
+<ConfirmDialog bind:this={dialog} title="저장 못 한 내용을 버릴까요?" confirmLabel="버리기" cancelLabel="그대로 두기" variant="destructive" stacked onconfirm={drop}>
+  <p class="font-bold">{asking ? describe(asking) : ''}</p>
+  <p>버리면 마지막으로 저장된 상태로 돌아가며, 되돌릴 수 없습니다.</p>
+</ConfirmDialog>
