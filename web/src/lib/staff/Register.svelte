@@ -2,6 +2,7 @@
   // 운영자의 계정 등록. 여러 명은 입력 → 확인 → 등록이며, 확인하기 전에는 아무것도 저장하지 않는다.
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
+  import { clearValidation } from '../ui/control';
   import { Input } from '../ui/input';
   import { NativeSelect } from '../ui/native-select';
   import { Textarea } from '../ui/textarea';
@@ -35,11 +36,14 @@
   async function addOne(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
+    const form = event.currentTarget as HTMLFormElement;
     busy = true;
     error = '';
     try {
       await register([{ name: one.name.trim(), email: one.email.trim() }], one.role, one.cohort);
       one.name = one.email = '';
+      await tick();
+      clearValidation(form);
     } catch (e) {
       error = taken(e);
     } finally {

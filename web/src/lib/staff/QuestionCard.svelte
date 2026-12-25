@@ -85,7 +85,7 @@
         <li class="flex items-center gap-2">
           <span aria-hidden="true">{i + 1}.</span>
           <Input id="e-{id}-{i}" aria-label="{kind} {i + 1}" maxlength={500} autocomplete="off" value={item.label} oninput={(e) => (item.label = e.currentTarget.value)} onpaste={(e: ClipboardEvent) => paste(e, i)}
-            onkeydown={(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.isComposing) (e.preventDefault(), add(i + 1)); }} />
+            onkeydown={(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) (e.preventDefault(), add(i + 1)); }} />
           {#if entries.length > 1}<Button variant="ghost" class="px-2" aria-label="{kind} {i + 1} 삭제" onclick={() => remove(i)}><Icon svg={xIcon} /></Button>{/if}
         </li>
       {/each}

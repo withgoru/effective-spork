@@ -28,7 +28,11 @@
     if (changed.includes('trainNumber')) numberError = false;
     await tick();
     // 한 번이라도 손댄 칸은 defaultValue로 바뀌지 않으므로 값을 직접 넣는다
-    for (const key of changed) root.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${key}"]`)!.value = next[key];
+    for (const key of changed) {
+      const field = root.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${key}"]`)!;
+      field.value = next[key];
+      field.dispatchEvent(new Event('recheck'));
+    }
   }
 
   const texts = [
