@@ -48,7 +48,8 @@ export function changeType(q: Question, type: QuestionType, origin: Map<string, 
 
 /** 복제본은 새 문항이므로 문항·항목·선택지에 새 ID를 준다 */
 export function duplicate(q: Question): Question {
-  const copy: Question = JSON.parse(JSON.stringify(q));
+  // q는 프록시가 아니어야 한다(부르는 쪽이 $state.snapshot을 넘긴다)
+  const copy = structuredClone(q);
   copy.id = newId('q');
   if (isSensitive(q)) copy.sensitive = true;
   copy.options &&= copy.options.map((o) => entry('o', o.label));

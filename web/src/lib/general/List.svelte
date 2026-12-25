@@ -23,7 +23,7 @@
     return (record ? '쓰는 중' : '답하지 않음') + until;
   }
   const open = (s: Brief) => !s.answered && !s.closed;
-  const sorted = $derived([...(list.value ?? [])].sort((a, b) => Number(open(b)) - Number(open(a))));
+  const sorted = $derived((list.value ?? []).toSorted((a, b) => Number(open(b)) - Number(open(a))));
 </script>
 
 <h1 class="m-0" tabindex="-1" {@attach startHere}>설문</h1>

@@ -300,8 +300,7 @@ const messages: Record<string, string> = {
 };
 export const rejection = (code: string) => messages[code] ?? `서버가 받지 않았습니다. (${code})`;
 
-/** "12월 24일 오후 3:05" */
-export const shortTime = (t: number) => new Date(t).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export { when as shortTime, when as koreaTime } from '../dates';
 
 /** 관리자가 물을 평가자. 오프라인에서도 고를 수 있게 이름만 둔다. */
 export type Person = { id: string; name: string };
@@ -317,4 +316,3 @@ const KOREA = 9 * 3_600_000;
 /** 발행 시각은 휴대폰의 시간대와 상관없이 한국 시간으로 적고 읽는다. datetime-local 칸의 값 ↔ ms */
 export const toKorea = (t: number) => new Date(t + KOREA).toISOString().slice(0, 16);
 export const fromKorea = (value: string) => Date.parse(`${value}:00+09:00`);
-export const koreaTime = (t: number) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });

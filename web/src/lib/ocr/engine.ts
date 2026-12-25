@@ -62,8 +62,7 @@ export async function readText(image: Blob, onprogress: (p: Progress) => void, s
   onprogress({ phase: 'read', ratio: 0 });
 
   // tesseract.js는 언어 파일 실패 때 createWorker의 Promise를 끝내지 않으므로, 오류·취소·시간 초과를 따로 받는다
-  let fail!: (e: unknown) => void;
-  const failed = new Promise<never>((_, reject) => (fail = reject));
+  const { promise: failed, reject: fail } = Promise.withResolvers<never>();
   const stop = () => fail(signal.reason);
   signal.addEventListener('abort', stop);
   const timer = setTimeout(() => fail(new Error('timeout')), 120_000);

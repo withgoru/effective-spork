@@ -36,7 +36,7 @@
   const sorted = $derived.by(() => {
     const value = columns.find((c) => c[0] === sort.key)![2];
     const sign = sort.dir === 'ascending' ? 1 : -1;
-    return [...(rows ?? [])].sort((a, b) => sign * collator.compare(String(value(a)), String(value(b))));
+    return (rows ?? []).toSorted((a, b) => sign * collator.compare(String(value(a)), String(value(b))));
   });
 
   function sortBy(key: string, label: string) {

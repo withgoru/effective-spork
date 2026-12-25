@@ -26,7 +26,7 @@
   /** 되돌린 글을 글 칸이 다시 읽게 한다 */
   let reload = $state(0);
   const awaitingMe = (q: Inquiry) => q.awaiting === (staff ? 'staff' : 'evaluator');
-  const sorted = $derived(staff ? [...(list.value ?? [])].sort((a, b) => Number(awaitingMe(b)) - Number(awaitingMe(a))) : (list.value ?? []));
+  const sorted = $derived(staff ? (list.value ?? []).toSorted((a, b) => Number(awaitingMe(b)) - Number(awaitingMe(a))) : (list.value ?? []));
   const status = (q: Inquiry) =>
     q.queued ? '아직 보내지 않음' : staff ? (awaitingMe(q) ? '답변 필요' : '답변 완료') : awaitingMe(q) ? '새 글이 왔습니다' : '답변을 기다립니다';
   const author = (m: Message) => (m.mine ? '나' : m.from === 'staff' ? (m.authorName ?? '관리자') : (open.value?.evaluatorName ?? '평가자'));

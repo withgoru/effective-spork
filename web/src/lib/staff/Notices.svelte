@@ -180,7 +180,7 @@
   {#if users}
     <p>{users.filter((u) => u.readAt).length}/{users.length}명 확인</p>
     <ul class="m-0 list-none p-0" role="list">
-      {#each [...users].sort((a, b) => Number(!!a.readAt) - Number(!!b.readAt)) as u (u.userId)}
+      {#each users.toSorted((a, b) => Number(!!a.readAt) - Number(!!b.readAt)) as u (u.userId)}
         <li class="border-b border-[var(--silver)] py-2">{u.name} · {#if u.readAt}확인 {koreaTime(u.readAt)}{:else}<strong>확인 전</strong>{/if}</li>
       {/each}
     </ul>
