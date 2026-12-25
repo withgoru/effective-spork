@@ -8,15 +8,16 @@
   import { shortTime } from '../talk/store';
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
-  import { fetchSurveys, locals, surveyList, type Brief } from './store';
+  import { cleared, fetchSurveys, locals, surveyList, type Brief } from './store';
 
   const list = live(() => surveyList);
   const written = live(() => locals);
+  const wiped = live(() => cleared);
   function status(s: Brief): string {
     const record = written.value?.find((l) => l.id === s.id);
     if (record?.submit) return '휴대폰에 저장됨 · 아직 제출되지 않았습니다';
     if (record?.error) return '제출하지 못했습니다';
-    if (s.answered) return '제출했습니다';
+    if (s.answered) return wiped.value?.includes(s.id) ? '다른 휴대폰에서 제출했습니다. 여기 쓰던 답은 지웠습니다' : '제출했습니다';
     if (s.closed) return '마감 · 답하지 않음';
     const until = s.closesAt ? ` · ${shortTime(s.closesAt)} 마감` : '';
     return (record ? '쓰는 중' : '답하지 않음') + until;

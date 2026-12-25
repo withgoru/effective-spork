@@ -13,7 +13,7 @@ import type { Stage } from '../survey/schema';
 
 export type Definition = { title: string; description?: string; stages: Stage[] };
 export type Answers = Record<string, unknown>;
-export type Brief = { id: string; title: string; anonymous: boolean; opensAt: number; closesAt: number | null; closed: boolean; answered: boolean };
+export type Brief = { id: string; title: string; anonymous: boolean; opensAt: number; closesAt: number | null; closed: boolean; answered: boolean; /** 대상에서 빠졌지만 쓴 답이 남아 있어 담아 둔 것 */ removed?: true };
 export type Detail = Brief & {
   definition: Definition;
   response?: { answers: Answers; submittedAt: number } | null;
@@ -41,6 +41,9 @@ const LIST = 'general:list';
 const oneKey = (id: string) => `general:one:${id}`;
 const PREFIX = 'general:answers:';
 const localKey = (id: string) => PREFIX + id;
+/** 다른 휴대폰에서 제출해 여기 쓰던 익명 답을 지웠다는 표시 */
+const CLEARED = 'general:cleared:';
+export const cleared = async () => (await db.meta.where('key').startsWith(CLEARED).toArray()).map((row) => row.key.slice(CLEARED.length));
 const get = async <T>(key: string) => (await db.meta.get(key))?.value as T | undefined;
 const put = (key: string, value: unknown) => db.meta.put({ key, value });
 
@@ -81,8 +84,31 @@ export function queueSubmit(id: string, anonymous: boolean, answers: Answers): P
   return keyed(`general:submit:${id}`, Promise.resolve(done));
 }
 
-/** 제출하지 못한 답을 이 휴대폰에서 지운다(화면에서 확인받는다) */
-export const discard = (id: string) => db.meta.delete(localKey(id));
+/** 제출하지 못한 답을 이 휴대폰에서 지운다(화면에서 확인받는다). 대상에서 빠진 설문은 설문도 지운다 */
+export const discard = (id: string) =>
+  db.transaction('rw', db.meta, async () => {
+    await db.meta.delete(localKey(id));
+    if ((await detail(id))?.removed) await forget(id);
+  });
+
+async function forget(id: string): Promise<void> {
+  await db.meta.delete(oneKey(id));
+  const list = await get<Brief[]>(LIST);
+  if (list) await put(LIST, list.filter((b) => b.id !== id));
+}
+
+/** 대상에서 빠졌거나 없어졌다(404). 쓴 답이 있으면 설문을 남겨, 보고 지울 수 있게 한다 */
+const gone = (id: string) =>
+  db.transaction('rw', db.meta, async () => {
+    const record = await local(id);
+    const known = await detail(id);
+    if (!record || !known || !Object.keys(record.answers).length) return forget(id);
+    const { submit: _, ...kept } = record;
+    await put(localKey(id), { ...kept, error: 'unknown_survey' });
+    await put(oneKey(id), { ...known, closed: true, removed: true });
+    const list = await get<Brief[]>(LIST);
+    if (list) await put(LIST, list.map((b) => (b.id === id ? { ...b, closed: true, removed: true } : b)));
+  });
 
 async function answered(reply: Reply | undefined): Promise<Reply> {
   if (!reply) throw new Transient('offline');
@@ -108,7 +134,10 @@ function accept(next: Detail): Promise<void> {
       // 보낼 것은 보내서 서버의 답을 듣는다
       if (!record || record.submit) return;
       // 다른 기기에서 제출했다. 기명에서 서버에 없는 답(보내지 못했거나 거절된 것)은 남겨 알린다
-      if (next.anonymous || (!record.dirty.length && !record.error)) await db.meta.delete(localKey(next.id));
+      if (next.anonymous || (!record.dirty.length && !record.error)) {
+        await db.meta.delete(localKey(next.id));
+        if (next.anonymous && Object.keys(record.answers).length) await put(CLEARED + next.id, true);
+      }
       else await put(localKey(next.id), { ...record, error: record.error ?? 'answered_elsewhere' });
       return;
     }
@@ -123,8 +152,7 @@ function accept(next: Detail): Promise<void> {
 
 export async function fetchSurvey(id: string): Promise<void> {
   const reply = await answered(await request('GET', path(id), undefined, 8000));
-  // 대상에서 빠졌거나 없어졌다
-  if (reply.status === 404) return void (await db.meta.delete(oneKey(id)));
+  if (reply.status === 404) return gone(id);
   if (reply.status !== 200) throw new Transient(codeOf(reply));
   await accept(reply.data as Detail);
 }
@@ -134,7 +162,11 @@ export async function fetchSurveys(): Promise<void> {
   const reply = await answered(await request('GET', '/general-surveys'));
   if (reply.status !== 200) throw new Transient(codeOf(reply));
   const { surveys } = reply.data as { surveys: Brief[] };
-  await put(LIST, surveys);
+  // 목록에서 빠졌어도 쓴 답이 있는 설문은 남긴다
+  const listed = new Set(surveys.map((s) => s.id));
+  const orphans = (await locals()).filter((l) => !listed.has(l.id));
+  await put(LIST, [...surveys, ...(await surveyList()).filter((b) => orphans.some((l) => l.id === b.id))]);
+  for (const orphan of orphans) await fetchSurvey(orphan.id);
   for (const s of surveys) {
     const known = await detail(s.id);
     if (!s.answered && !s.closed && !known) await fetchSurvey(s.id);
@@ -203,7 +235,7 @@ const messages: Record<string, string> = {
   response_mismatch: '다른 기기에서 먼저 제출해, 이 휴대폰의 답은 제출되지 않았습니다.',
   answered_elsewhere: '다른 기기에서 먼저 제출해, 이 휴대폰에서 고친 것은 제출되지 않았습니다.',
   account_inactive_new_content: '계정이 비활성화된 뒤에 쓴 답이라 받지 않았습니다. 운영자에게 알려 주세요.',
-  unknown_survey: '설문을 찾을 수 없어 보내지 못했습니다.',
+  unknown_survey: '설문 대상에서 빠졌거나 설문이 없어져 제출하지 못했습니다.',
   missing_required: '서버가 빠진 항목이 있다고 답했습니다. 확인하고 다시 제출해 주세요.'
 };
 export const rejection = (code: string) => messages[code] ?? `서버가 받지 않았습니다. (${code})`;

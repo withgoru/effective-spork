@@ -16,12 +16,13 @@
   import '../staff/staff.css';
   import { startHere } from '../staff/ui.svelte';
   import { DEBOUNCE, run } from '../sync/scheduler';
+  import { go } from '../talk/route.svelte';
   import { shortTime } from '../talk/store';
   import { answerable, slot, type Rating } from '../survey/schema';
   import { missingItems, type Missing } from '../survey/stages';
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
-  import { detail, discard, fetchSurvey, local, queueSubmit, rejection, write, type Answers, type Detail, type Local } from './store';
+  import { cleared, detail, discard, fetchSurvey, local, queueSubmit, rejection, write, type Answers, type Detail, type Local } from './store';
   import Summary from './Summary.svelte';
 
   let { id }: { id: string } = $props();
@@ -30,6 +31,7 @@
   let record = $state.raw<Local>();
   let values = $state<Answers>({});
   let loaded = $state(false);
+  let wiped = $state(false);
   let current = $state('');
   /** 서버의 임시 저장본을 합쳐 값이 바뀐 문항. 입력칸을 새로 그린다 */
   let renewed = $state<Record<string, number>>({});
@@ -66,15 +68,17 @@
       try {
         if (navigator.onLine !== false && (await checkSession()) === 'ok') await fetchSurvey(id);
       } catch {}
-      const [found, written] = await Promise.all([detail(id), local(id)]);
+      const [found, written, others] = await Promise.all([detail(id), local(id), cleared()]);
       if (gone) return;
+      wiped = others.includes(id);
       survey = found;
       record = written;
       merged = written?.merged ?? 0;
       values = { ...(written?.answers ?? found?.draftAnswers?.answers) };
       current = found?.definition.stages[0].id ?? '';
       loaded = true;
-      subscription = liveQuery(async () => [await detail(id), await local(id)] as const).subscribe(([next, mine]) => {
+      subscription = liveQuery(async () => [await detail(id), await local(id), await cleared()] as const).subscribe(([next, mine, others]) => {
+        wiped = others.includes(id);
         survey = next;
         record = mine;
         if (!mine || mine.merged === merged) return;
@@ -104,6 +108,13 @@
       clearTimeout(timer);
       timer = setTimeout(() => ((timer = undefined), void run()), DEBOUNCE);
     });
+  }
+
+  async function remove() {
+    const left = survey?.removed;
+    await discard(id);
+    // 대상에서 빠진 설문은 함께 없어지므로 목록으로 간다
+    if (left) await go('surveys');
   }
 
   async function move(next: string) {
@@ -153,7 +164,7 @@
   <h1 class="m-0" tabindex="-1" {@attach startHere}>{survey.definition.title}</h1>
   {#if survey.definition.description}<p class="m-0 whitespace-pre-line">{survey.definition.description}</p>{/if}
   <p class="m-0 font-bold">{survey.anonymous ? '익명 설문 · 관리자에게 이름이 표시되지 않습니다. 쓴 글은 그대로 관리자에게 보입니다.' : '기명 설문 · 관리자에게 이름과 답이 표시됩니다.'}</p>
-  {#if survey.closesAt && !done}<p class="m-0 text-muted-foreground">{closed ? '마감했습니다' : `${shortTime(survey.closesAt)} 마감`}</p>{/if}
+  {#if survey.closesAt && !done && !survey.removed}<p class="m-0 text-muted-foreground">{closed ? '마감했습니다' : `${shortTime(survey.closesAt)} 마감`}</p>{/if}
 
   <div id="gs-status" role="status" tabindex="-1" class="empty:sr-only">
     {#if record?.submit}
@@ -163,6 +174,7 @@
       <p class="rule-danger with-icon m-0 font-bold text-destructive"><Icon svg={warningIcon} />{rejection(failed)} 적은 답은 휴대폰에 남아 있습니다.</p>
     {:else if done}
       <p class="rule with-icon m-0 font-bold"><Icon svg={checkIcon} />제출했습니다.</p>
+      {#if wiped}<p class="m-0">다른 휴대폰에서 이미 제출해, 이 휴대폰에 쓰던 답은 지웠습니다.</p>{/if}
     {/if}
   </div>
 
@@ -252,7 +264,7 @@
 
 <Dialog bind:this={discardDialog} title="이 답을 지울까요?">
   <p class="mt-0">제출되지 않은 답이 이 휴대폰에서 지워지며 되돌릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && discard(id)}>
+  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && remove()}>
     <!-- svelte-ignore a11y_autofocus -->
     <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
     <Button type="submit" value="ok" variant="destructive">지우기</Button>

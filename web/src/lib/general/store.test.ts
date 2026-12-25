@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unsent } from '../account/session';
 import { db } from '../storage/db';
-import { fetchSurvey, flushSurveys, local, queueSubmit, write } from './store';
+import { cleared, detail as cached, discard, fetchSurvey, fetchSurveys, flushSurveys, local, queueSubmit, surveyList, write } from './store';
 
 type Call = { method: string; url: string; body: any };
 let calls: Call[] = [];
@@ -74,5 +74,34 @@ describe('general survey answers', () => {
     await flushSurveys();
     await fetchSurvey('a');
     expect(await local('a')).toMatchObject({ answers: { q1: '이 휴대폰' }, error: 'response_mismatch' });
+  });
+
+  it('keeps a survey whose audience dropped this person while they were writing', async () => {
+    const brief = { id: 'a', title: '설문', anonymous: true, opensAt: 1, closesAt: null, closed: false, answered: false };
+    let removed = false;
+    answer = (c) =>
+      c.url.endsWith('/general-surveys') ? { status: 200, data: { surveys: removed ? [] : [brief] } }
+      : removed ? { status: 404, data: { detail: { code: 'unknown_survey' } } }
+      : { status: 200, data: detail({ anonymous: true }) };
+    await fetchSurveys();
+    await write('a', true, 'q1', '쓰던 답');
+    removed = true;
+    await queueSubmit('a', true, { q1: '쓰던 답' });
+    await flushSurveys();
+    await fetchSurveys();
+    expect(await local('a')).toMatchObject({ answers: { q1: '쓰던 답' }, error: 'unknown_survey' });
+    expect(await surveyList()).toMatchObject([{ id: 'a', removed: true }]);
+    expect(await cached('a')).toMatchObject({ removed: true });
+    await discard('a');
+    expect(await surveyList()).toEqual([]);
+    expect(await cached('a')).toBeUndefined();
+  });
+
+  it('says so when an anonymous answer is cleared because another phone submitted', async () => {
+    await write('a', true, 'q1', '쓰던 답');
+    answer = () => ({ status: 200, data: detail({ anonymous: true, answered: true }) });
+    await fetchSurvey('a');
+    expect(await local('a')).toBeUndefined();
+    expect(await cleared()).toEqual(['a']);
   });
 });

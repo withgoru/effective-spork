@@ -170,3 +170,28 @@ test('익명: 답은 휴대폰에만 두고, 로그아웃에서 세고, 오프�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('쓰는 중에 대상에서 빠지면 답을 남겨 보여주고 지울 수 있다', { timeout: 120_000 }, async () => {
+  const title = `빠지는 설문 ${run}`;
+  const id = await publish(title, false);
+  const [context, page] = await phone();
+  await signIn(page, people[2]);
+  await home(page).waitFor();
+  await page.goto(`${APP}#surveys/${id}`);
+  await heading(page, title).waitFor();
+  await answer(page, '남는 답', 3);
+  await until(async () => assert.equal((await local(page, people[2].db)).length, 1));
+  assert.equal((await api(operator, 'DELETE', `/cohorts/${cohort.id}/members/${people[2].id}`)).status, 204);
+  await submit(page);
+  await page.getByText(/설문 대상에서 빠졌거나 설문이 없어져 제출하지 못했습니다/).waitFor();
+  await page.getByRole('heading', { name: '제출하지 않은 답' }).waitFor();
+  await page.getByText('남는 답').waitFor();
+  await page.goto(`${APP}#surveys`);
+  await page.getByRole('link', { name: new RegExp(title) }).click();
+  await page.getByRole('button', { name: '이 휴대폰에서 지우기' }).click();
+  await page.getByRole('dialog', { name: '이 답을 지울까요?' }).getByRole('button', { name: '지우기' }).click();
+  await heading(page, '설문').waitFor();
+  await until(async () => assert.equal(await page.getByRole('link', { name: new RegExp(title) }).count(), 0));
+  assert.deepEqual(await local(page, people[2].db), []);
+  await context.close();
+});
