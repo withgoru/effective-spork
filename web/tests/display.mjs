@@ -215,7 +215,8 @@ for (const [forcedColors, colorScheme] of [['active', 'light'], ['active', 'dark
     const contrast = async (button) => {
       const png = await button.locator('span').screenshot();
       return page.evaluate(async (data) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        // CSP(#117)는 data: 주소의 fetch를 막으므로 직접 푼다
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/png' }));
         const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
         context.drawImage(image, 0, 0);
         const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
