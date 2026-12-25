@@ -10,7 +10,7 @@
   import { when } from '../screen/time';
   import { slot, stageFor, stageOf } from '../survey/schema';
   import { summarize } from '../survey/summary';
-  import { call, cohortsWithMembers, explain, isOperator, reasonNames, statusNames, users, type Cohort, type Detail, type Member, type Survey } from './api';
+  import { call, cohortsWithMembers, explain, isOperator, reasonNames, deadlineFlags, statusNames, users, type Cohort, type Detail, type Member, type Survey } from './api';
   import { ConfirmDialog } from '../ui/dialog';
   import Problem from './Problem.svelte';
   import { announcer, startHere } from './ui.svelte';
@@ -83,13 +83,13 @@
 <Problem text={error} />
 
 {#if detail && shown}
-  <p class="m-0">{[detail.trainType, detail.trainNumber].filter(Boolean).join(' ')} · {detail.from} → {detail.to} · 최초 도착 {when(detail.firstReceivedAt)} · 상태 <strong>{statusNames[detail.status]}</strong></p>
+  <p class="m-0">{[detail.trainType, detail.trainNumber].filter(Boolean).join(' ')} · {detail.from} → {detail.to} · 최초 도착 {when(detail.firstReceivedAt)} · 상태 <strong>{statusNames[detail.status]}{deadlineFlags(detail)}</strong></p>
   <div class="grid items-start gap-8 lg:grid-cols-[3fr_2fr]">
     <section class="rule" aria-labelledby="original">
       <h2 id="original" class="mt-0">평가자 원본 <span class="text-sm font-normal">(수정할 수 없음)</span></h2>
       <p class="m-0 text-muted-foreground">{when(shown.receivedAt)}에 도착한 제출본{detail.submissions.length > 1 ? ` · 모두 ${detail.submissions.length}번 제출` : ''}</p>
       {#each stages as stage (stage.id)}
-        <h3>{stage.name}</h3>
+        <h3 class="mt-6">{stage.name}</h3>
         <dl class="m-0">
           {#each stage.rows as row (row.key)}
             <div class="flex flex-wrap justify-between gap-2 border-b border-[var(--silver)] py-1"><dt>{row.label}</dt><dd class="m-0 font-bold whitespace-pre-wrap">{row.text}</dd></div>
@@ -97,7 +97,7 @@
         </dl>
       {/each}
       {#if photos.length}
-        <h3>사진</h3>
+        <h3 class="mt-6">사진</h3>
         <ul class="m-0 grid list-none grid-cols-2 gap-3 p-0" role="list">
           {#each photos as p (p.id)}
             <li>

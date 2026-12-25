@@ -31,6 +31,7 @@ def now() -> datetime:
 
 def session(request: Request) -> Iterator[Session]:
     with request.app.state.sessions() as s:
+        s.info["submit_days"] = request.app.state.settings.submit_days  # review.deadline_flags
         yield s
 
 

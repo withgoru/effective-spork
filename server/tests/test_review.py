@@ -1,11 +1,13 @@
 import io
-from uuid import uuid4
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
 
 from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Audit
+from app.models import Audit, Evaluation, Submission
+from app.review import KST, Row, deadline_flags
 
 from test_auth import add, app, code_of, login  # noqa: F401  (app은 fixture)
 
@@ -216,3 +218,46 @@ def test_export(app, engine):
         assert admin.get(f"/api/review/evaluations?{miss}").json() == {"evaluations": []}
     with Session(engine) as s:
         assert s.scalar(select(Audit.detail).where(Audit.action == "export").limit(1))["count"] == 1
+
+
+def test_deadline_boundary_is_seoul_midnight():
+    def flags(first, latest, inspected="2026-12-01T09:00"):
+        evaluation = Evaluation(first_submitted_at=datetime.fromisoformat(first), latest_submitted_at=datetime.fromisoformat(latest))
+        return deadline_flags(Row(evaluation, Submission(answers=[{"stageId": "ticket", "questionId": "ticket", "value": {"inspectedAt": inspected}}])), 5)
+
+    last, over = "2026-12-06T14:59:59+00:00", "2026-12-06T15:00:00+00:00"  # KST 12-06 23:59:59, 12-07 00:00
+    assert flags(last, last) == (False, False)
+    assert flags(last, over) == (False, True)
+    assert flags(over, over) == (True, False)
+    assert flags(over, "2026-12-08T00:00:00+00:00") == (True, True)
+    assert flags(over, over, "모름") == (False, False)
+
+
+def test_deadline_flags_in_list_detail_export(app, engine):
+    _, a, admin, _ = setup(app, engine)
+    today = datetime.now(KST).date()
+    p = Phone(a)
+    p.create()
+    p.write(GOOD | {("ticket", "ticket"): TICKET | {"inspectedAt": f"{today - timedelta(days=8)}T09:00"}})
+    p.put_photo()
+    assert p.submit().status_code == 201
+
+    def flags():
+        [row] = admin.get("/api/review/evaluations").json()["evaluations"]
+        shown = admin.get(f"/api/review/evaluations/{p.id}").json()
+        cells = list(load_workbook(io.BytesIO(admin.get("/api/review/export").content)).active.iter_rows(values_only=True))
+        exported = dict(zip(*cells))
+        assert (shown["late"], shown["editedLate"]) == (row["late"], row["editedLate"])
+        assert (exported["기한 초과"] == "예", exported["기한 후 수정"] == "예") == (row["late"], row["editedLate"])
+        return row["late"], row["editedLate"]
+
+    assert flags() == (True, False)  # 늦게 도착해도 받는다
+    # 최초 제출이 기한 안에 도착했던 것으로 만들고 지금 다시 제출한다
+    with Session(engine) as s:
+        e = s.get(Evaluation, UUID(p.id))
+        e.first_submitted_at = e.latest_submitted_at = e.first_submitted_at - timedelta(days=4)
+        s.commit()
+    assert flags() == (False, False)
+    p.write({("end", "opinion"): "고침"})
+    assert p.submit().status_code == 201
+    assert flags() == (False, True)

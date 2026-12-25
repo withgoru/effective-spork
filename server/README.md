@@ -33,6 +33,7 @@ KTX_INSECURE_DEV_AUTH=1 uv run uvicorn app.main:create_app --factory
 | `KTX_TRUSTED_PROXY_HOPS` | 앞에 둔 신뢰하는 프록시의 수(0~5, 기본 0). 아래 참고 |
 | `KTX_STAFF_TOTP` | `off`면 관리자·운영자의 추가 인증(TOTP)을 끔 |
 | `KTX_SESSION_COOKIE` | 쿠키 이름(기본 `__Host-ktx_session`) |
+| `KTX_SUBMIT_DAYS` | 평가 등록 기한: 평가일(Asia/Seoul)로부터 며칠(0~365, **기본 5**. 일수는 운영 측 확인 전). `기한 초과`·`기한 후 수정` 표시에만 쓰고 늦은 제출도 받음(API.md '확정·불인정') |
 
 ### 푸시 알림
 

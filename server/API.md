@@ -298,7 +298,7 @@
 
 | 요청 | 권한 | 내용 |
 |---|---|---|
-| `GET /api/review/evaluations` | 관리자·운영자 | `{"evaluations": [{id, ownerId, ownerName, cohortId, status, submissionId, firstReceivedAt, latestReceivedAt, inspectedAt, inspector, from, to, route, trainType, trainNumber}]}`. 필터(모두 선택): `cohortId`, `ownerId`, `route`, `from`·`to`(탑승일 `YYYY-MM-DD`, 양끝 포함), `status`(`submitted`·`confirmed`·`rejected`) |
+| `GET /api/review/evaluations` | 관리자·운영자 | `{"evaluations": [{id, ownerId, ownerName, cohortId, status, submissionId, firstReceivedAt, latestReceivedAt, late, editedLate, inspectedAt, inspector, from, to, route, trainType, trainNumber}]}`. 필터(모두 선택): `cohortId`, `ownerId`, `route`, `from`·`to`(탑승일 `YYYY-MM-DD`, 양끝 포함), `status`(`submitted`·`confirmed`·`rejected`) |
 | `GET /api/review/evaluations/{id}` | 관리자·운영자 | 위 항목 + `surveyId`, `surveyVersion`, `submissions`, `history: [{action, submissionId, reasonCode, reason, actor, at}]` |
 | `GET /api/review/evaluations/{id}/photos/{photoId}/content` | 관리자·운영자 | 제출본에 든 사진 |
 | `POST …/{id}/confirm` `{"submissionId"}` | 관리자·운영자 | |
@@ -308,12 +308,13 @@
 
 - `submissionId`는 판정하는 제출본입니다. 그사이 새 제출본이 왔으면 `409 submission_outdated`. 이미 다른 판정이 있으면 `409 already_reviewed`. 해제할 판정이 없으면 `409 not_reviewed`. 같은 요청의 재전송은 `200`입니다. 응답은 위 상세와 같습니다.
 - 판정·해제·기수 지정은 감사 기록에 남습니다.
+- 등록 기한: 평가일(`inspectedAt`의 날짜, 보여주는 제출본 기준)에서 `KTX_SUBMIT_DAYS`일(**기본 5**, 일수는 운영 측 확인 전)째 되는 날 끝(Asia/Seoul)까지입니다. 늦게 도착해도 받습니다. `late`(기한 초과)는 **최초** 제출의 서버 도착이, `editedLate`(기한 후 수정)는 최초 제출 뒤에 도착한 **마지막** 제출이 기한을 넘긴 것입니다. 저장하지 않고 읽을 때 계산하므로 설정을 바꾸면 지난 평가의 표시도 바뀝니다. 평가일을 읽지 못하면 둘 다 `false`입니다. 사진 첨부 기한은 따로 두지 않습니다.
 - **판정한 평가는 바꿀 수 없습니다.** 새 답·사진, 사진 삭제, 새 제출, 평가 삭제는 `409 evaluation_reviewed`입니다. 이미 받은 것의 재전송은 전과 같이 성공합니다. 평가 `PUT`은 `200`이지만 바꾸지 않습니다. 휴대폰 내용은 지우지 마세요.
 - 평가자의 `GET /api/evaluations/{id}`에는 `review: null | {status, submissionId, reasonCode, reason, at}`가 있습니다.
 
 ## 내보내기 (관리자·운영자)
 
-`GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). 선택 문항은 알아볼 수 있는 선택지와 비어 있지 않은 기타 글을 적습니다. 최신 배포본에서 민감한 문항은 이전 버전의 답도 `includeCrew=true`일 때만 넣습니다(최신본에서 지운 문항은 각 버전의 표시를 따름). 열은 평가마다 자기 설문 버전의 정의에서 만들고 `설문 버전` 열이 있습니다. 그 버전에 없는 문항은 빈 칸이며, 단계 이름이나 문항 문구를 고치면 열이 나뉩니다. 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
+`GET /api/review/export` — 위 목록과 같은 필터, 평가당 한 행의 `.xlsx`(판정한 제출본, 없으면 최신 제출본). `기한 초과`·`기한 후 수정` 열은 해당하면 `예`, 아니면 빈 칸입니다. 선택 문항은 알아볼 수 있는 선택지와 비어 있지 않은 기타 글을 적습니다. 최신 배포본에서 민감한 문항은 이전 버전의 답도 `includeCrew=true`일 때만 넣습니다(최신본에서 지운 문항은 각 버전의 표시를 따름). 열은 평가마다 자기 설문 버전의 정의에서 만들고 `설문 버전` 열이 있습니다. 그 버전에 없는 문항은 빈 칸이며, 단계 이름이나 문항 문구를 고치면 열이 나뉩니다. 이메일은 넣지 않습니다. 승무원 성명·인상착의(문항 ID가 `crew-`로 시작하거나 정의에 `sensitive: true`)는 `includeCrew=true`일 때만 넣습니다. 자유 글에 적힌 이름은 거르지 못합니다. `=`, `+`, `-`, `@`로 시작하는 글자는 앞에 `'`를 붙입니다(수식 주입 방지). 한 칸은 32767자에서 잘립니다. 내보낼 때마다 필터와 건수를 감사 기록에 남깁니다.
 
 ## 대시보드 (관리자·운영자)
 

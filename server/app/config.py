@@ -31,6 +31,8 @@ class Settings:
     push_outbox: Path | None = None
     # 있어야 POST /api/push/due를 쓴다
     push_cron_token: str = ""
+    # 평가 등록 기한: 평가일로부터 며칠(Asia/Seoul). 일수는 운영 측 확인 전
+    submit_days: int = 5
 
 
 def push_settings(env, deployed: bool) -> dict:
@@ -54,7 +56,10 @@ def load_settings() -> Settings:
     dev = env.get(DEV_FLAG) == "1"
     if dev and deployed:
         raise RuntimeError(f"Running on Cloud Run: {DEV_FLAG} is not allowed in a deployment.")
-    common = {"files_dir": Path(env.get("FILES_DIR", ".data/files"))}
+    days = env.get("KTX_SUBMIT_DAYS", "5")
+    if not days.isdecimal() or int(days) > 365:
+        raise RuntimeError("KTX_SUBMIT_DAYS must be a number from 0 to 365.")
+    common = {"files_dir": Path(env.get("FILES_DIR", ".data/files")), "submit_days": int(days)}
     if dev:
         return Settings(database_url=env["DATABASE_URL"], client_id="INSECURE-DEV-CLIENT", **common)
     secret = env.get("KTX_SECRET_KEY", "")
