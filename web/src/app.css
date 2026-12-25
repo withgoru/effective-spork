@@ -107,6 +107,8 @@
 
 /* 포커스 표시는 outline 사용(accessibility 지침). */
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+/* 화면을 열 때 코드가 초점을 옮기는 화면 제목. 누를 수 있는 것이 아니므로 테두리를 그리지 않는다. */
+h1[tabindex="-1"]:focus { outline: none; }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
@@ -144,6 +146,8 @@
 .rating-slider::-moz-range-thumb { inline-size: var(--thumb); block-size: var(--thumb); border: 0; border-radius: 50%; background: var(--brand); }
 .rating-slider.unset::-webkit-slider-thumb { box-sizing: border-box; background: var(--surface); border: 2px solid var(--line); }
 .rating-slider.unset::-moz-range-thumb { box-sizing: border-box; background: var(--surface); border: 2px solid var(--line); }
+/* Firefox는 value(가운데)까지 채우므로 선택 전에는 지운다 */
+.rating-slider.unset::-moz-range-progress { background: transparent; }
 .rating-slider:disabled { opacity: 0.35; cursor: default; }
 .scale-label { min-block-size: 3rem; min-inline-size: 0; padding: 0.25rem 0; border: 0; background: transparent; color: var(--ink-soft); font-size: var(--text-sm); }
 .scale-label span { display: inline-block; padding-block-end: 0.125rem; border-block-end: 3px solid transparent; }
@@ -151,7 +155,12 @@
 .scale-label[aria-pressed="true"] span { border-block-end-color: var(--brand); }
 .scale-label:disabled { opacity: 0.5; cursor: default; }
 /* forced-colors에서는 투명 테두리도 그려지므로, 고르지 않은 밑줄은 바탕색으로 지운다 */
-@media (forced-colors: active) { .rating-slider { appearance: auto; } .scale-label span { border-block-end-color: Canvas; } .scale-label[aria-pressed="true"] span { border-block-end-color: Highlight; } }
+/* 기본 모양(appearance: auto)은 선택 전에도 가운데까지 채워 그린다. 같은 모양을 시스템 색으로 그린다. */
+@media (forced-colors: active) { .rating-slider { --brand: SelectedItem; --line: CanvasText; --surface: Canvas; forced-color-adjust: none; } .rating-slider:disabled { --brand: GrayText; --line: GrayText; } .scale-label span { border-block-end-color: Canvas; } .scale-label[aria-pressed="true"] span { border-block-end-color: Highlight; } }
+
+/* 선형 배율: 5칸 격자. 칸 전체(라디오와 숫자)가 누를 자리다 */
+.scale-cell { flex-direction: column; justify-content: center; gap: 0.375rem; min-block-size: 4rem; padding-block: 0.375rem; font-size: var(--text-base); line-height: 1.5; cursor: pointer; }
+.scale-cell:has([data-state="checked"]) { font-weight: 700; }
 
 /* 승차권 미리보기 */
 .ticket { border-block-start: 1px solid var(--silver); padding-block-start: 1rem; }
