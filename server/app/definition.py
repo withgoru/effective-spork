@@ -153,3 +153,37 @@ def publish_errors(draft: dict, published: list[dict]) -> list[dict]:
             if before.get(id, kind) != kind:
                 report("type_changed", stage["id"], id)
     return errors
+
+
+# ── 일반 설문: 단계 이름과 수를 자유롭게 하는 것 말고는 문항 형식이 같다 ──
+
+
+class GeneralPlain(Answerable):
+    # 사진·승차권은 없다. 익명 응답에 파일(위치·촬영 정보)을 붙이지 않는다.
+    type: Literal["short", "long", "number", "date", "time", "rating"]
+
+
+GeneralQuestion = Annotated[GeneralPlain | Choice | Scale | Group | Info, Field(discriminator="type")]
+
+
+class GeneralStage(Model):
+    id: Slug
+    name: Annotated[str, Field(max_length=200)]
+    when: Literal["always"]
+    questions: Annotated[list[GeneralQuestion], Field(max_length=200)]
+
+
+class GeneralDefinition(Model):
+    title: Annotated[str, Field(max_length=200)]
+    description: Annotated[str, Field(max_length=2000)] | None = None
+    stages: Annotated[list[GeneralStage], Field(min_length=1, max_length=20)]
+
+
+def general_publish_errors(draft: dict) -> list[dict]:
+    errors = publish_errors(draft, [])
+    ids = [s["id"] for s in draft["stages"]]
+    if len(set(ids)) != len(ids):
+        errors.append({"code": "duplicate_id", "stageId": None, "questionId": None})
+    if not answer_types(draft):
+        errors.append({"code": "no_questions", "stageId": None, "questionId": None})
+    return errors

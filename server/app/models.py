@@ -1,8 +1,8 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, MetaData, func, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, MetaData, Uuid, func, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -305,3 +305,52 @@ class InquiryMessage(Base):
     body: Mapped[str]
     # 순서를 정하는 값. 트랜잭션 시작이 아니라 잠금을 얻고 넣는 순간이어야 한다
     received_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class GeneralSurvey(Base):
+    """일반 설문. 배포(published_at)한 뒤에는 정의·익명 여부·대상을 바꾸지 않는다."""
+
+    __tablename__ = "general_surveys"
+    id: Mapped[UUID] = mapped_column(primary_key=True)  # 기기가 만든다
+    draft: Mapped[dict]  # 정의. 배포하면 그대로 배포본이다
+    anonymous: Mapped[bool]
+    cohort_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(Uuid))  # None이면 활성 평가자 모두
+    opens_at: Mapped[datetime | None]
+    closes_at: Mapped[datetime | None]
+    rev: Mapped[int]
+    published_at: Mapped[datetime | None]
+    pushed_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = received()
+
+
+class GeneralDraft(Base):
+    """기명 설문의 작성 중인 답. 익명 설문의 초안은 휴대폰에만 있다."""
+
+    __tablename__ = "general_drafts"
+    survey_id: Mapped[UUID] = mapped_column(ForeignKey("general_surveys.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    answers: Mapped[dict]
+    rev: Mapped[int]
+
+
+class GeneralResponse(Base):
+    """기명 설문의 응답. 고치지 않는다."""
+
+    __tablename__ = "general_responses"
+    survey_id: Mapped[UUID] = mapped_column(ForeignKey("general_surveys.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    answers: Mapped[dict]
+    submitted_at: Mapped[datetime] = received()
+
+
+class GeneralAnonymous(Base):
+    """익명 설문의 모든 것. 설문마다 한 행이며 배포할 때 만든다.
+
+    사람마다의 행, 응답 ID, 시각을 두지 않는다. 누가 답했는지(participants)와 무엇을 답했는지(tallies)는
+    각각 정렬해 두어 도착 순서가 남지 않고, 답은 문항별로 흩어 한 사람의 답끼리도 이을 수 없다.
+    """
+
+    __tablename__ = "general_anonymous"
+    survey_id: Mapped[UUID] = mapped_column(ForeignKey("general_surveys.id"), primary_key=True)
+    participants: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
+    tallies: Mapped[dict]  # {questionId: [답, …]}
