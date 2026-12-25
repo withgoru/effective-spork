@@ -2,6 +2,7 @@
   import { liveQuery } from 'dexie';
   import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
+  import { APP_TITLE, SERVICE_NAME } from '../lib/name';
   import { page } from '$app/state';
   import { Button } from '../lib/ui/button';
   import Icon from '../lib/ui/icon/icon.svelte';
@@ -10,7 +11,7 @@
   import checkIcon from 'iconoir/icons/regular/check.svg?raw';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { slot, stageFor, survey, type Survey } from '../lib/survey/schema';
-  import { countLoad, createEvaluation, db, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
+  import { countLoad, createBlank, db, getBlank, getEvaluation, getOpen, getSurvey, listDrafts, listPhotos, loadAnswers, setOpen, type Evaluation, type Photo } from '../lib/storage/db';
   import { compressPending } from '../lib/storage/compress';
   import { visibleStages } from '../lib/survey/stages';
   import type { Ticket } from '../lib/survey/ticket';
@@ -21,8 +22,9 @@
   import DisplaySettings from '../lib/screen/DisplaySettings.svelte';
   import TestInfo from '../lib/screen/TestInfo.svelte';
   import { save, unsavedAnswers } from '../lib/screen/writes';
-  import { when } from '../lib/screen/time';
+  import { evaluationName, when } from '../lib/screen/time';
   import { link, submissionOf, sync } from '../lib/sync/state.svelte';
+  import type { Review } from '../lib/sync/sync';
 
   // 서버가 없는 빌드에는 전송 기능이 아예 들어가지 않는다
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
@@ -30,6 +32,7 @@
   const important = __SYNC__ ? import('../lib/talk/Important.svelte') : undefined;
   const surveys = __SYNC__ ? import('../lib/general/Home.svelte') : undefined;
   const push = __SYNC__ ? import('../lib/push/PushSetting.svelte') : undefined;
+  const resultScreen = __SYNC__ ? import('../lib/screen/ResultScreen.svelte') : undefined;
   const assigned = __SYNC__ ? import('../lib/survey/assigned') : undefined;
   /** 기수에 지정된 설문. 없으면 앱에 담긴 설문을 쓴다 */
   let choices = $state.raw<{ survey: Survey; cohortName: string }[]>([]);
@@ -39,7 +42,7 @@
   const headerAlert = 'max-[22rem]:px-1 max-[22rem]:[&_.icon]:hidden';
   const submitIcons: Record<string, string> = { done: checkIcon, failed: warningIcon };
 
-  type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string };
+  type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string; review?: Review };
 
   let ready = $state(false);
   let slow = $state(false);
@@ -49,7 +52,17 @@
   let reopen: () => void;
   let busy = $state(false);
   let form = $state.raw<Form | null>(null);
-  let drafts = $state.raw<Evaluation[]>([]);
+  let drafts = $state.raw<(Evaluation & { ticket?: Ticket })[]>([]);
+  /** 아직 아무것도 적지 않아 목록에 없는 새 평가를 보고 있다 */
+  const blank = $derived(!!form && !drafts.some((d) => d.id === form!.evaluationId));
+  // 확정·불인정. 전송 상태를 읽기 전에는 평가를 열 때 읽은 것을 쓴다
+  const verdict = $derived(!form ? undefined : sync.value ? sync.value.reviews.get(form.evaluationId) : form.review);
+
+  async function listEvaluations() {
+    const list = await listDrafts();
+    const tickets = await db.answers.bulkGet(list.map((d): [string, string, string] => [d.id, 'ticket', 'ticket']));
+    return list.map((d, i) => ({ ...d, ticket: tickets[i]?.value as Ticket | undefined }));
+  }
   let loads = $state(0);
   let loadedAt = $state('');
   let warning: SaveWarning;
@@ -80,19 +93,25 @@
     readError = '';
     try {
       const evaluation = await getEvaluation(evaluationId);
-      if (!evaluation) return;
-      const [rows, photos, definition] = await Promise.all([loadAnswers(evaluationId), listPhotos(evaluationId), getSurvey(evaluation.surveyId, evaluation.surveyVersion)]);
+      const empty = evaluation ? undefined : await getBlank();
+      if (!evaluation && empty?.id !== evaluationId) return;
+      const [rows, photos, definition, review] = await Promise.all([
+        loadAnswers(evaluationId),
+        listPhotos(evaluationId),
+        evaluation ? getSurvey(evaluation.surveyId, evaluation.surveyVersion) : empty!.survey,
+        __SYNC__ ? db.meta.get(`sync:review:${evaluationId}`).then((e) => e?.value as Review | undefined) : undefined
+      ]);
       // 시작할 때의 문항 정의가 없으면 다른 정의로 대신 그리지 않는다
       if (!definition) throw new Error('문항 정의가 없습니다');
       const answers = { ...Object.fromEntries(rows.map((a) => [slot(a.stageId, a.questionId), a.value])), ...unsavedAnswers(evaluationId) };
       // 돌아갈 문항: 부른 곳이 정한 문항, 없으면 마지막에 고친 문항
-      const { lastQuestion, lastStage } = evaluation;
+      const { lastQuestion, lastStage } = evaluation ?? {};
       const target = asked || (resume && lastQuestion ? slot(stageFor(definition, lastQuestion, lastStage), lastQuestion) : '');
       form = null;
       await tick();
       // 검수에서 돌아오면 '검수하기'가 있는 마지막 단계로
       const end = toReview ? visibleStages(definition, answers[slot('ticket', 'ticket')] as Ticket | undefined, answers).at(-1)?.id : undefined;
-      form = { evaluationId, survey: definition, answers, photos, initialStage: end ?? target.split(':')[0] };
+      form = { evaluationId, survey: definition, answers, photos, initialStage: end ?? target.split(':')[0], review };
       save(() => setOpen(evaluationId));
       // 뒤로 가기가 처음 화면으로 오도록 history 항목을 쌓는다. 이미 평가 항목이면 쌓지 않는다.
       if (page.state.evaluationId !== evaluationId) {
@@ -130,10 +149,10 @@
       if (list && list.length > 1) return void ((choices = list), (busy = false));
       chosen = list?.[0]?.survey;
     }
-    const definition = chosen ?? survey;
-    const created = await save(() => createEvaluation(definition));
+    // 평가는 첫 입력과 함께 만든다
+    const created = await save(() => createBlank(chosen ?? survey));
     busy = false;
-    if (created.ok) await open(created.result);
+    if (created.ok) await open(created.result.id);
   }
 
   let leaving = false;
@@ -141,7 +160,8 @@
   function back() {
     if (leaving) return; // 두 번 눌러 앱 밖으로 나가지 않게
     leaving = true;
-    history.back();
+    // 검수 화면에서 결과를 받았으면 입력 화면 항목도 건너뛴다
+    history.go(verdict && page.state.review ? -2 : -1);
   }
 
   async function review() {
@@ -219,7 +239,7 @@
           cohorts = liveQuery(m.assignedSurveys).subscribe({ next: (list) => (choices = list ?? []), error: () => {} });
           void m.refreshAssigned();
         });
-        subscription = liveQuery(listDrafts).subscribe({ next: (list) => (drafts = list), error: (e) => (readError = message(e)) });
+        subscription = liveQuery(listEvaluations).subscribe({ next: (list) => (drafts = list), error: (e) => (readError = message(e)) });
         const counted = await save(countLoad);
         if (counted.ok) {
           loads = counted.result;
@@ -248,12 +268,12 @@
   });
 </script>
 
-<svelte:head><title>{form ? `${form.survey.title} | ` : ''}열차 모니터링 시험판</title></svelte:head>
+<svelte:head><title>{form ? `${form.survey.title} | ` : ''}{APP_TITLE}</title></svelte:head>
 
 <header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
   <!-- 아주 좁은 화면에서는 이름이 한 줄을 다 쓰고, 전송 상태와 버튼이 다음 줄에 놓인다 -->
   <div class="mx-auto grid min-h-16 max-w-xl grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-1">
-    <p class="m-0 font-bold max-[22rem]:col-span-2">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
+    <p class="m-0 font-bold max-[22rem]:col-span-2">{SERVICE_NAME}{#if !__SYNC__} <span class="text-sm font-normal text-muted-foreground">시험판</span>{/if}</p>
     <!-- 작성 중에는 한 줄을 비워 두어, 첫 저장 때 화면이 밀리지 않게 한다 -->
     <div class={['header-status col-start-1 row-start-2 max-w-full justify-self-start text-sm', form && 'min-h-[1lh]']}>
       {#if status.error}
@@ -263,11 +283,11 @@
       {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
         {#if sync.value.problems.length || sync.value.conflicts.length}
           <Button variant="destructive" class={headerAlert} onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
-        {:else}
+        {:else if !blank}
           {const head = $derived(headerText())}
           <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden">{#if head.icon}<Icon svg={head.icon} />{/if}{head.text}</p>
         {/if}
-      {:else if form && status.savedAt}
+      {:else if form && !blank && status.savedAt}
         <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden"><Icon svg={checkIcon} />저장됨 {status.savedAt}</p>
       {/if}
     </div>
@@ -294,6 +314,10 @@
   {:else if !ready}
     <p class="m-0" role="status">불러오는 중…</p>
     {#if slow}<p class="m-0">오래 걸리면 이 앱이 열린 다른 창을 모두 닫고 다시 열어 주세요.</p>{/if}
+  {:else if __SYNC__ && form && verdict}
+    {#await resultScreen then module}
+      {#if module}<module.default evaluationId={form.evaluationId} survey={form.survey} review={verdict} onback={back} />{/if}
+    {/await}
   {:else if form && reviewing}
     <ReviewScreen evaluationId={form.evaluationId} survey={form.survey} onfix={fix} onback={back} />
   {:else if form && form === reviewed}
@@ -309,13 +333,11 @@
       <EvaluationForm {...form} onhome={back} onreview={review} />
     {/key}
   {:else}
-    <h1 class="m-0" tabindex="-1">저장 시험</h1>
-    {#if __SYNC__}
-      <p class="m-0">개발 서버 시험판입니다. 내용은 이 기기에 저장하고 <strong>개발용 서버로 보냅니다</strong>. 정식 제출은 아닙니다.</p>
-    {:else}
+    <h1 class="m-0" tabindex="-1">{__SYNC__ ? '내 평가' : '저장 시험'}</h1>
+    {#if !__SYNC__}
       <p class="m-0">서버가 없는 시험판이라 <strong>아무것도 제출되지 않습니다</strong>. 내용은 이 기기에만 저장됩니다.</p>
+      <p class="m-0 text-muted-foreground"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
     {/if}
-    <p class="m-0 text-muted-foreground"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
     {#if __SYNC__}
       {#await important then module}
         {#if module}<module.default />{/if}
@@ -339,20 +361,20 @@
       {/await}
     {/if}
     {#if drafts.length}
-      <h2 class="m-0">{__SYNC__ ? '내 평가' : '작성 중인 평가'}</h2>
+      <h2 class="m-0">{__SYNC__ ? '평가 목록' : '작성 중인 평가'}</h2>
       <ul class="m-0 flex list-none flex-col border-t border-[var(--silver)] p-0" role="list">
         {#each drafts as draft (draft.id)}
           {const state = $derived(__SYNC__ ? submissionOf(draft.id).state : undefined)}
           <li>
             <Button variant="row" size="lg" disabled={busy} onclick={() => open(draft.id, { resume: true })}>
               <span class="flex min-w-0 flex-col">
-                <span>{when(draft.createdAt)}에 시작</span>
-                <span class="text-sm font-normal text-muted-foreground">이어서 작성 · 마지막 수정 {when(draft.updatedAt)}</span>
                 {const review = $derived(__SYNC__ ? sync.value?.reviews.get(draft.id) : undefined)}
+                <span>{evaluationName(draft.ticket, draft.createdAt)}</span>
+                <span class="text-sm font-normal text-muted-foreground">{review ? '결과 보기' : state === 'done' || state === 'queued' ? '내용 보기' : '이어서 작성'} · 마지막 수정 {when(draft.updatedAt)}</span>
                 {#if review}
                   <span class="text-sm">{review.status === 'confirmed' ? '확정' : '불인정 · 눌러서 확인'}</span>
                 {/if}
-                {#if state}
+                {#if state && !review}
                   <span class="with-icon text-sm">{#if submitIcons[state]}<Icon svg={submitIcons[state]} />{/if}{submitLabels[state]}</span>
                 {/if}
               </span>

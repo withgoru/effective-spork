@@ -4,13 +4,14 @@
   import Icon from '../ui/icon/icon.svelte';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { findQuestion, stageFor, type Survey } from '../survey/schema';
-  import { getSurvey, listPhotos, type Evaluation } from '../storage/db';
+  import { getBlank, getSurvey, listPhotos, type Evaluation } from '../storage/db';
+  import type { Ticket } from '../survey/ticket';
   import { status } from '../storage/status.svelte';
   import { discard, parseKey, retry } from './writes';
-  import { when } from './time';
+  import { evaluationName } from './time';
 
   type Props = {
-    drafts: Evaluation[];
+    drafts: (Evaluation & { ticket?: Ticket })[];
     /** 저장 못 한 입력을 버렸다. 화면을 저장된 내용으로 되돌려야 한다. */
     ondiscard: (evaluationId?: string, stageId?: string, questionId?: string) => void;
   };
@@ -25,7 +26,9 @@
   let definitions = $state.raw(new Map<string, Survey>());
   $effect(() => {
     if (!status.error) return;
-    Promise.all(drafts.map(async (d) => [d.id, await getSurvey(d.surveyId, d.surveyVersion)] as const)).then(
+    const listed = drafts.map(async (d) => [d.id, await getSurvey(d.surveyId, d.surveyVersion)] as const);
+    // 첫 입력을 저장하지 못한 새 평가는 목록에 없다
+    Promise.all([getBlank().then((b) => [b?.id ?? '', b?.survey] as const), ...listed]).then(
       (all) => (definitions = new Map(all.filter((e): e is [string, Survey] => !!e[1]))),
       () => {} // 못 읽으면 문항 ID를 보여준다
     );
@@ -36,8 +39,8 @@
     const definition = definitions.get(target.evaluationId);
     const found = definition && findQuestion(definition, target.stageId, target.questionId);
     const label = found ? `${found.stage.name} · ${found.question.label}` : target.questionId;
-    const started = drafts.find((d) => d.id === target.evaluationId)?.createdAt;
-    return `${label}${target.fileName ? ` – 사진 ${target.fileName}` : ''}${started ? ` (${when(started)}에 시작한 평가)` : ''}`;
+    const draft = drafts.find((d) => d.id === target.evaluationId);
+    return `${label}${target.fileName ? ` – 사진 ${target.fileName}` : ''}${draft ? ` (${evaluationName(draft.ticket, draft.createdAt)} 평가)` : ''}`;
   }
 
   async function again(key: string) {

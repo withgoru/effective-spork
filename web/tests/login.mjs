@@ -109,12 +109,11 @@ test('로그아웃: 보내지 않은 것을 알리고 취소가 기본, 오프�
   const [{ id, submissionId }] = (await api(operator.page, 'GET', `/review/evaluations?ownerId=${c.id}`)).data.evaluations;
   assert.equal((await api(operator.page, 'POST', `/review/evaluations/${id}/confirm`, { submissionId })).status, 200);
   await page.getByRole('button', { name: '지금 보내기' }).click();
-  await panel.getByText('확정됐습니다').waitFor();
+  // 확정되면 결과가 맨 위에 있고 내용은 고칠 수 없다
+  await page.locator('main').getByText('확정됐습니다').waitFor();
+  assert.equal(await page.locator('main').locator('input, textarea, select').count(), 0);
   await shot(page, '06-reviewed');
-  await page.getByRole('button', { name: '입력 화면으로' }).click();
-  await page.locator('#end\\:opinion').fill('확정 뒤에 고침');
-  await page.getByText('확정·불인정이 끝난 평가라').first().waitFor();
-  await resume(page);
+  await page.getByRole('button', { name: '처음으로' }).click();
 
   // 오프라인에서 하나는 제출 대기, 하나는 작성 중
   await context.setOffline(true);
@@ -128,7 +127,7 @@ test('로그아웃: 보내지 않은 것을 알리고 취소가 기본, 오프�
   await logoutButton(page).click();
   await dialog(page).waitFor();
   await dialog(page).getByText('제출 대기 1건').waitFor();
-  await dialog(page).getByText(/평가가 2건/).waitFor(); // 작성 중 1건과 확정 뒤에 고친 1건
+  await dialog(page).getByText(/평가가 1건/).waitFor(); // 작성 중 1건
   assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), '취소');
   await shot(page, '07-logout-confirm');
   await page.keyboard.press('Enter');

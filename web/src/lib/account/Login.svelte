@@ -8,6 +8,7 @@
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
   import { Input } from '../ui/input';
+  import { APP_TITLE, SERVICE_NAME } from '../name';
   import { logIn, request, restart, takeNotice } from './session';
   import { session } from './state.svelte';
   import { readAccount } from './store';
@@ -129,11 +130,11 @@
   });
 </script>
 
-<svelte:head><title>로그인 | 열차 모니터링 시험판</title></svelte:head>
+<svelte:head><title>로그인 | {APP_TITLE}</title></svelte:head>
 
 <header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
   <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-1">
-    <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
+    <p class="m-0 font-bold">{SERVICE_NAME}{#if !__SYNC__} <span class="text-sm font-normal text-muted-foreground">시험판</span>{/if}</p>
     <DisplaySettings />
   </div>
 </header>
