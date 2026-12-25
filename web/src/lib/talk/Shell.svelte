@@ -8,12 +8,14 @@
   import { announcer } from '../staff/ui.svelte';
   import { setOpen } from '../storage/db';
   import { startSync } from '../sync/scheduler';
+  import Answer from '../general/Answer.svelte';
+  import Surveys from '../general/List.svelte';
   import Inquiries from './Inquiries.svelte';
   import Notices from './Notices.svelte';
   import { follow, go, read, route } from './route.svelte';
 
   let { children }: { children: Snippet } = $props();
-  const titles: Record<string, string> = { notices: '공지사항', inquiries: '문의' };
+  const titles: Record<string, string> = { notices: '공지사항', inquiries: '문의', surveys: '설문' };
   const parts = $derived(route.hash.split('/'));
   const screen = $derived(parts[0] in titles ? parts[0] : '');
 
@@ -58,6 +60,8 @@
     <SaveWarning drafts={[]} ondiscard={() => {}} />
     {#if screen === 'notices'}
       <Notices />
+    {:else if screen === 'surveys'}
+      {#if parts[1]}{#key parts[1]}<Answer id={parts[1]} />{/key}{:else}<Surveys />{/if}
     {:else}
       {#key parts[1]}<Inquiries id={parts[1]} />{/key}
     {/if}

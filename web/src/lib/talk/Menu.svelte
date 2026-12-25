@@ -3,6 +3,8 @@
   import chatIcon from 'iconoir/icons/regular/chat-bubble.svg?raw';
   import homeIcon from 'iconoir/icons/regular/home.svg?raw';
   import megaphoneIcon from 'iconoir/icons/regular/megaphone.svg?raw';
+  import surveyIcon from 'iconoir/icons/regular/page-edit.svg?raw';
+  import { surveyList } from '../general/store';
   import menuIcon from 'iconoir/icons/regular/menu.svg?raw';
   import closeIcon from 'iconoir/icons/regular/xmark.svg?raw';
   import { Button } from '../ui/button';
@@ -17,8 +19,10 @@
   const inquiryList = live(() => inquiries);
   const unread = $derived((noticeList.value ?? []).filter((n) => !n.readAt && !n.queued).length);
   const answered = $derived((inquiryList.value ?? []).filter((q) => q.awaiting === 'evaluator' && !q.queued).length);
+  const surveys = live(() => surveyList);
+  const waiting = $derived((surveys.value ?? []).filter((s) => !s.answered && !s.closed).length);
   const screen = $derived(route.hash.split('/')[0]);
-  const links = $derived([['home', homeIcon, '홈', ''], ['notices', megaphoneIcon, '공지사항', unread ? `확인 전 ${unread}건` : ''], ['inquiries', chatIcon, '문의', answered ? `답변 ${answered}건` : '']]);
+  const links = $derived([['home', homeIcon, '홈', ''], ['notices', megaphoneIcon, '공지사항', unread ? `확인 전 ${unread}건` : ''], ['inquiries', chatIcon, '문의', answered ? `답변 ${answered}건` : ''], ['surveys', surveyIcon, '설문', waiting ? `답할 설문 ${waiting}건` : '']]);
 
   let dialog: HTMLDialogElement, scroller: HTMLElement, sheet: HTMLElement;
   let open = $state(false);

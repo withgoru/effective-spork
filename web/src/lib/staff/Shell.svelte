@@ -11,6 +11,8 @@
   import Detail from './Detail.svelte';
   import Editor from './Editor.svelte';
   import Export from './Export.svelte';
+  import General from './General.svelte';
+  import GeneralSurvey from './GeneralSurvey.svelte';
   import List from './List.svelte';
   import NavBar from './NavBar.svelte';
   import Surveys from './Surveys.svelte';
@@ -20,8 +22,8 @@
   import { announcer } from './ui.svelte';
 
   let { children }: { children: Snippet } = $props();
-  const screens = { list: List, surveys: Surveys, export: Export, inquiries: Inquiries, notices: Notices, cohorts: Cohorts, accounts: Accounts };
-  const titles = { list: '평가 목록', detail: '평가 검토', surveys: '설문', survey: '설문 편집', export: '내보내기', inquiries: '문의', notices: '공지', cohorts: '기수', accounts: '계정', write: '평가 작성' };
+  const screens = { list: List, surveys: Surveys, general: General, export: Export, inquiries: Inquiries, notices: Notices, cohorts: Cohorts, accounts: Accounts };
+  const titles = { list: '평가 목록', detail: '평가 검토', surveys: '설문', survey: '설문 편집', general: '일반 설문', export: '내보내기', inquiries: '문의', notices: '공지', cohorts: '기수', accounts: '계정', write: '평가 작성' };
   const parts = $derived(route.hash.split('/'));
   const screen = $derived((parts[0] in titles && (!['detail', 'survey'].includes(parts[0]) || parts[1]) ? parts[0] : 'list') as keyof typeof titles);
   const operator = $derived(isOperator());
@@ -55,6 +57,8 @@
       {#key parts[1]}<Inquiries id={parts[1]} />{/key}
     {:else if screen === 'survey'}
       {#key parts[1]}<Editor id={parts[1]} />{/key}
+    {:else if screen === 'general' && parts[1]}
+      {#key parts[1]}<GeneralSurvey id={parts[1]} />{/key}
     {:else}
       {const Screen = $derived(screens[screen as keyof typeof screens])}
       <Screen />

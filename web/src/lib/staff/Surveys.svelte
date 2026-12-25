@@ -37,6 +37,7 @@
 </script>
 
 <h1 class="m-0" tabindex="-1" {@attach startHere}>설문</h1>
+<p class="m-0">여기는 평가에 쓰는 설문입니다. 평가와 별개로 한 번 묻는 것은 <a href="#general">일반 설문</a></p>
 <Problem text={error} />
 <a bind:this={opener} href="#surveys" hidden>만든 설문 열기</a>
 

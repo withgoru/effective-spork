@@ -28,6 +28,7 @@
   const panel = __SYNC__ ? import('../lib/sync/SyncPanel.svelte') : undefined;
   const accountBar = __SYNC__ ? import('../lib/account/AccountBar.svelte') : undefined;
   const important = __SYNC__ ? import('../lib/talk/Important.svelte') : undefined;
+  const surveys = __SYNC__ ? import('../lib/general/Home.svelte') : undefined;
   const push = __SYNC__ ? import('../lib/push/PushSetting.svelte') : undefined;
   const assigned = __SYNC__ ? import('../lib/survey/assigned') : undefined;
   /** 기수에 지정된 설문. 없으면 앱에 담긴 설문을 쓴다 */
@@ -317,6 +318,9 @@
     <p class="m-0 text-muted-foreground"><strong>가짜 내용만</strong> 입력해 주세요. 실제 이름이나 승차권 사진은 넣지 마세요.</p>
     {#if __SYNC__}
       {#await important then module}
+        {#if module}<module.default />{/if}
+      {/await}
+      {#await surveys then module}
         {#if module}<module.default />{/if}
       {/await}
     {/if}

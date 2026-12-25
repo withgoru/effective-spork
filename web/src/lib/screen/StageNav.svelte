@@ -3,10 +3,10 @@
   import { Button } from '../ui/button';
 
   type Item = { id: string; name: string; done: number; total: number };
-  let { items, current, disabled = false, onmove }: { items: Item[]; current: string; disabled?: boolean; onmove: (id: string) => void } = $props();
+  let { items, current, disabled = false, onmove, label = '평가 단계' }: { items: Item[]; current: string; disabled?: boolean; onmove: (id: string) => void; label?: string } = $props();
 </script>
 
-<nav aria-label="평가 단계">
+<nav aria-label={label}>
   <ol class="m-0 grid list-none gap-x-1 gap-y-2 p-0 [grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5em),1fr))]" role="list">
     {#each items as item (item.id)}
       <li class="flex">
