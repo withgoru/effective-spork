@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { Button } from '../ui/button';
+  import { clearValidation } from '../ui/control';
   import { Input } from '../ui/input';
   import { NativeSelect } from '../ui/native-select';
   import { when } from '../screen/time';
@@ -45,10 +46,15 @@
   }
   async function create(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     const wanted = name.trim();
     if (!wanted) return;
     if (groups?.some((c) => c.name === wanted)) return void (error = '같은 이름의 기수가 있습니다.');
-    if (await act(() => call('POST', '/cohorts', { name: wanted }), `${wanted} 기수를 만들었습니다.`)) name = '';
+    if (await act(() => call('POST', '/cohorts', { name: wanted }), `${wanted} 기수를 만들었습니다.`)) {
+      name = '';
+      await tick();
+      clearValidation(form);
+    }
   }
   function add(event: SubmitEvent, cohort: Group) {
     event.preventDefault();

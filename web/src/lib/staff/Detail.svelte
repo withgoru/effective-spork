@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import arrowLeft from 'iconoir/icons/regular/arrow-left.svg?raw';
   import checkIcon from 'iconoir/icons/regular/check-circle.svg?raw';
   import xIcon from 'iconoir/icons/regular/xmark.svg?raw';
   import { Button } from '../ui/button';
+  import { clearValidation } from '../ui/control';
   import Icon from '../ui/icon/icon.svelte';
   import { NativeSelect } from '../ui/native-select';
   import { Textarea } from '../ui/textarea';
@@ -64,6 +65,8 @@
       apply(await call<Detail>(method, `/review/evaluations/${id}/${path}`, body));
       announcer.say(done);
       reason = why = reasonCode = '';
+      await tick();
+      for (const id of ['d-code', 'd-why']) clearValidation(document.getElementById(id)?.closest('form'));
       document.querySelector<HTMLElement>('main h1')?.focus();
     } catch (e) {
       error = explain(e);
@@ -104,7 +107,7 @@
               {#if p.type === 'image/heic' || p.type === 'image/heif'}
                 <a href={p.src} download>{p.label} 파일 받기</a>
               {:else}
-                <a href={p.src} download><img src={p.src} alt={p.label} class="h-auto w-full" loading="lazy" /><span class="visually-hidden"> 파일 받기</span></a>
+                <a href={p.src} download><img src={p.src} alt={p.label} class="aspect-[auto_4/3] h-auto w-full" loading="lazy" decoding="async" /><span class="visually-hidden"> 파일 받기</span></a>
               {/if}
             </li>
           {/each}
