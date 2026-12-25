@@ -80,7 +80,7 @@
         <li class="py-2">검토할 평가가 없습니다.</li>
       {/each}
     </ul>
-    <p class="m-0"><a href="#list">평가 목록 전체 보기</a></p>
+    <Button variant="outline" href="#list" class="mt-2">평가 목록 전체 보기</Button>
   </section>
 
   <section class="rule" aria-labelledby="d-rules">

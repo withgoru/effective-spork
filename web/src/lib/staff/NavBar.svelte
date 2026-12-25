@@ -44,7 +44,8 @@
   });
 </script>
 
-<header bind:this={header} class={['admin-bar pt-[env(safe-area-inset-top)]', { op: operator, stuck: !writing, 'is-wide': wide }]}>
+<!-- 배너는 하나다. 평가 작성 화면에는 그 화면의 머리글이 배너라, 여기는 이름 있는 구역이 된다 -->
+<svelte:element this={writing ? 'section' : 'header'} bind:this={header} aria-label={writing ? '관리' : undefined} class={['admin-bar pt-[env(safe-area-inset-top)]', { op: operator, stuck: !writing, 'is-wide': wide }]}>
   <div bind:this={row} class="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 py-2 *:shrink-0 *:whitespace-nowrap">
     <p class="brand m-0 font-bold"><span class="max-[22rem]:sr-only">열차 모니터링</span> <span class="admin-chip whitespace-nowrap">{operator ? '운영자' : '관리자'}</span></p>
     <div class="flex items-center gap-2">
@@ -59,4 +60,4 @@
       </nav>
     </div>
   </div>
-</header>
+</svelte:element>
