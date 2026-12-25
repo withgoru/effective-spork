@@ -128,6 +128,26 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await shot(operator, 'operator-detail');
   const rejected = operator.url().split('/').at(-1);
 
+  // 대시보드: 고른 기수의 건수, 표로 보기, 320px와 forced-colors
+  await go(operator, '대시보드');
+  await operator.getByLabel('기수').selectOption({ label: cohort });
+  await operator.getByRole('button', { name: '보기' }).click();
+  const tile = (label) => operator.locator('.tiles > div').filter({ hasText: label }).locator('dd');
+  await until(async () => assert.equal(await tile('제출된 평가').textContent(), '2건'));
+  assert.equal(await tile('검토 대기').textContent(), '1건');
+  assert.equal(await tile('불인정').textContent(), '1건');
+  assert.equal(await tile('참여한 평가자').textContent(), '1명');
+  await operator.getByRole('heading', { name: '세는 법' }).waitFor();
+  await operator.getByText('표로 보기: 평가자별 평가 건수').click();
+  await row(operator, person.name).getByRole('cell', { name: '2건' }).waitFor();
+  await shot(operator, 'dashboard');
+  await operator.setViewportSize({ width: 320, height: 700 });
+  await operator.emulateMedia({ forcedColors: 'active' });
+  await until(() => fits(operator, '대시보드'));
+  await shot(operator, '320-forced-dashboard');
+  await operator.emulateMedia({ forcedColors: 'none' });
+  await operator.setViewportSize(desktop.viewport);
+
   // 내보내기: 거른 조건으로 엑셀 파일
   await go(operator, '내보내기');
   await operator.getByLabel('평가자').selectOption({ label: person.name });
