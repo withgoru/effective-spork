@@ -20,7 +20,7 @@ try {
   const watch = (p) => p.on('pageerror', (e) => errors.push(e.message));
   watch(page);
   const opens = async () => {
-    await page.locator('h1').first().waitFor();
+    await page.getByRole('heading', { level: 1 }).first().waitFor(); // 닫힌 창의 제목(h1)은 빼고
     assert.deepEqual(errors, []);
   };
   const cacheNames = () => page.evaluate(() => caches.keys().then((k) => k.sort()));

@@ -8,7 +8,7 @@
   import Icon from '../ui/icon/icon.svelte';
   import { NativeSelect } from '../ui/native-select';
   import { Textarea } from '../ui/textarea';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog } from '../ui/dialog';
   import { changeType, duplicate, lines, MAX_QUESTIONS, nameOf, newQuestion, typeNames } from './draft';
   import QuestionCard from './QuestionCard.svelte';
   import QuestionView from './QuestionView.svelte';
@@ -26,7 +26,7 @@
   const full = $derived(stage.questions.length >= MAX_QUESTIONS);
   const types = $derived(Object.entries(typeNames).filter(([t]) => !except.includes(t as QuestionType)) as [QuestionType, string][]);
   let removed = $state.raw<{ stageId: string; at: number; q: Question }>();
-  let pasteDialog = $state<Dialog>();
+  let pasteDialog = $state<ConfirmDialog>();
   let pasted = $state(''), pasteType = $state<QuestionType>('rating');
   const origin = new Map<string, { id: string; type: QuestionType }>();
   /** 배포하거나 새로 불러온 뒤에는 되돌릴 삭제가 없다 */
@@ -143,17 +143,11 @@
   {#if full}<p class="m-0">한 탭에는 질문을 {MAX_QUESTIONS}개까지 넣을 수 있습니다.</p>{/if}
 {/if}
 
-<Dialog bind:this={pasteDialog} title="여러 개 붙여넣기">
-  <form method="dialog" class="flex flex-col gap-3" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && addPasted()}>
-    <div class="field"><label for="p-type">유형</label>
-      <NativeSelect id="p-type" value={pasteType} onchange={(e) => (pasteType = e.currentTarget.value as QuestionType)}>
-        {#each types.filter(([t]) => t !== 'info') as [value, label] (value)}<option {value}>{label}</option>{/each}
-      </NativeSelect></div>
-    <div class="field"><label for="p-text">{pasteType === 'group' ? '한 줄에 항목 하나' : '한 줄에 질문 하나'}</label>
-      <Textarea id="p-text" rows={6} autofocus value={pasted} oninput={(e) => (pasted = e.currentTarget.value)} /></div>
-    <div class="actions">
-      <Button type="submit" value="cancel" variant="outline">취소</Button>
-      <Button type="submit" value="ok">넣기{lines(pasted).length ? ` (${lines(pasted).length}줄)` : ''}</Button>
-    </div>
-  </form>
-</Dialog>
+<ConfirmDialog bind:this={pasteDialog} title="여러 개 붙여넣기" confirmLabel="넣기{lines(pasted).length ? ` (${lines(pasted).length}줄)` : ''}" fields bodyClass="flex flex-col gap-3" onconfirm={addPasted}>
+  <div class="field"><label for="p-type">유형</label>
+    <NativeSelect id="p-type" value={pasteType} onchange={(e) => (pasteType = e.currentTarget.value as QuestionType)}>
+      {#each types.filter(([t]) => t !== 'info') as [value, label] (value)}<option {value}>{label}</option>{/each}
+    </NativeSelect></div>
+  <div class="field"><label for="p-text">{pasteType === 'group' ? '한 줄에 항목 하나' : '한 줄에 질문 하나'}</label>
+    <Textarea id="p-text" rows={6} autofocus value={pasted} oninput={(e) => (pasted = e.currentTarget.value)} /></div>
+</ConfirmDialog>

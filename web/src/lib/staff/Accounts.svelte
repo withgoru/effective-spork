@@ -4,7 +4,7 @@
   import { when } from '../screen/time';
   import { call, cohortsWithMembers, explain, isOperator, roleNames, users as loadUsers, type Cohort, type Member, type User } from './api';
   import Devices from './Devices.svelte';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog, Dialog } from '../ui/dialog';
   import Problem from './Problem.svelte';
   import Register from './Register.svelte';
   import { announcer, startHere } from './ui.svelte';
@@ -16,7 +16,7 @@
   let issued = $state.raw<{ name: string; code: string; expiresAt: number }>();
   let codeDialog = $state<Dialog>(), devices = $state<Devices>();
   let target = $state.raw<User>();
-  let offDialog = $state<Dialog>();
+  let offDialog = $state<ConfirmDialog>();
 
   const groupsOf = (id: string) => groups.filter((c) => c.members.some((m) => m.id === id)).map((c) => c.name).join(', ') || '-';
   const load = async () => {
@@ -101,13 +101,13 @@
 
 {#if operator}
   <!-- 닫으면 코드를 화면에서 지운다 -->
-  <Dialog bind:this={codeDialog} title="{issued?.name ?? ''} 접속 코드" onclose={() => (issued = undefined)}>
+  <Dialog bind:this={codeDialog} title="{issued?.name ?? ''} 접속 코드" wide onclose={() => (issued = undefined)}>
     <p class="text-center font-mono text-3xl font-bold tracking-widest">{issued?.code}</p>
     <p>메일을 받지 못할 때만 알려 주세요. 한 번만 쓸 수 있고 {issued ? when(issued.expiresAt) : ''}에 만료됩니다.</p>
     <form method="dialog" class="actions"><Button type="submit" autofocus>닫기</Button></form>
   </Dialog>
   <Devices bind:this={devices} />
-  <Dialog bind:this={offDialog} title="{target?.name ?? ''} 계정을 비활성화할까요?">
+  <ConfirmDialog bind:this={offDialog} title="{target?.name ?? ''} 계정을 비활성화할까요?" confirmLabel="비활성화" variant="destructive" onconfirm={() => setActive(target!, false)}>
     <p>비활성화하면 새로 로그인할 수 없습니다.</p>
     {#if target?.role === 'evaluator'}
       <p>이미 로그인한 휴대폰에서는 14일 동안, 비활성화 전에 써 둔 것만 보낼 수 있습니다.</p>
@@ -115,9 +115,5 @@
       <p>로그인 중인 기기에서도 바로 쓸 수 없게 됩니다.</p>
     {/if}
     <p>휴대폰의 내용은 지워지지 않으며, 언제든 다시 활성화할 수 있습니다.</p>
-    <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && setActive(target!, false)}>
-      <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-      <Button type="submit" value="ok" variant="destructive">비활성화</Button>
-    </form>
-  </Dialog>
+  </ConfirmDialog>
 {/if}

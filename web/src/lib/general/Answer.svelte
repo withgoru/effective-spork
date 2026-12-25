@@ -12,7 +12,7 @@
   import RatingQuestion from '../questions/RatingQuestion.svelte';
   import StageNav from '../screen/StageNav.svelte';
   import { save } from '../screen/writes';
-  import Dialog from '../staff/Dialog.svelte';
+  import { ConfirmDialog } from '../ui/dialog';
   import '../staff/staff.css';
   import { startHere } from '../staff/ui.svelte';
   import { DEBOUNCE, run } from '../sync/scheduler';
@@ -40,7 +40,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** 제출을 누른 뒤에는 저장이 끝나기 전에도 고치지 않는다 */
   let sending = $state(false);
-  let confirmDialog = $state<Dialog>(), discardDialog = $state<Dialog>();
+  let confirmDialog = $state<ConfirmDialog>(), discardDialog = $state<ConfirmDialog>();
 
   const stages = $derived(survey?.definition.stages ?? []);
   const index = $derived(Math.max(0, stages.findIndex((s) => s.id === current)));
@@ -253,20 +253,10 @@
   {/if}
 {/if}
 
-<Dialog bind:this={confirmDialog} title="제출할까요?">
+<ConfirmDialog bind:this={confirmDialog} title="제출할까요?" confirmLabel="제출하기" onconfirm={submit}>
   <p class="mt-0">제출한 뒤에는 고칠 수 없습니다.{survey?.anonymous ? ' 관리자에게 이름이 표시되지 않습니다. 쓴 글은 그대로 관리자에게 보입니다.' : ''}</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && submit()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok">제출하기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>
 
-<Dialog bind:this={discardDialog} title="이 답을 지울까요?">
+<ConfirmDialog bind:this={discardDialog} title="이 답을 지울까요?" confirmLabel="지우기" variant="destructive" onconfirm={remove}>
   <p class="mt-0">제출되지 않은 답이 이 휴대폰에서 지워지며 되돌릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && remove()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">지우기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>

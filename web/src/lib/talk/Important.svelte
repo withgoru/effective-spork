@@ -11,6 +11,7 @@
   import { session } from '../account/state.svelte';
   import { run } from '../sync/scheduler';
   import { Button } from '../ui/button';
+  import { Dialog } from '../ui/dialog';
   import Icon from '../ui/icon/icon.svelte';
   import { live } from './live.svelte';
   import Fresh from './Fresh.svelte';
@@ -22,7 +23,7 @@
   let shownId = $state('');
   // 창이 열린 동안 고치면 고친 내용이 보인다
   const shown = $derived(unread.find((n) => n.id === shownId));
-  let dialog = $state<HTMLDialogElement>();
+  let dialog = $state<Dialog>();
   const seen = (n: Notice) => `${n.id}:${n.confirmRevision}`;
 
   async function show(notice: Notice) {
@@ -30,19 +31,18 @@
     await tick();
     // 다른 창이 떠 있으면 끼어들지 않는다. 화면의 항목은 남는다
     if (!dialog || document.querySelector('dialog:modal')) return;
-    dialog.returnValue = '';
-    dialog.showModal();
+    dialog.show();
   }
   $effect(() => {
     // 열어 둔 공지가 삭제됐다
-    if (dialog?.open && !shown) return dialog.close('gone');
+    if (dialog?.isOpen() && !shown) return dialog.close('gone');
     const next = unread.find((n) => !later.has(seen(n)));
-    if (next && !dialog?.open) void show(next);
+    if (next && !dialog?.isOpen()) void show(next);
   });
-  async function closed() {
+  async function closed(value: string) {
     const notice = shown;
-    if (!notice || dialog!.returnValue === 'gone') return;
-    if (dialog!.returnValue === 'ok') {
+    if (!notice || value === 'gone') return;
+    if (value === 'ok') {
       await confirmRead(notice.id, notice.revision);
       void run();
     } else later.add(seen(notice));
@@ -60,12 +60,11 @@
   </section>
 {/if}
 
-<dialog bind:this={dialog} class="sheet" aria-labelledby="popup-title" aria-describedby="popup-body" onclose={closed}>
-  <h1 id="popup-title" class="mt-0 text-xl">{shown?.title}</h1>
+<Dialog bind:this={dialog} title={shown?.title ?? ''} describedby="popup-body" onclose={closed}>
   {#if shown?.editedAt}<p class="m-0 text-sm font-bold">수정됨</p>{/if}
   <p id="popup-body" class="whitespace-pre-line">{shown?.body}</p>
-  <form method="dialog" class="mt-4 flex flex-col gap-3" onsubmit={(e) => (dialog!.returnValue = (e.submitter as HTMLButtonElement).value)}>
+  <form method="dialog" class="mt-4 flex flex-col gap-3">
     <Button type="submit" value="ok" size="lg" autofocus><Icon svg={checkIcon} />확인했습니다</Button>
     <Button type="submit" value="later" size="lg" variant="outline">나중에 보기</Button>
   </form>
-</dialog>
+</Dialog>
