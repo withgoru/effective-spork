@@ -24,6 +24,7 @@
   import Icon from '../ui/icon/icon.svelte';
   import { cleared, detail, discard, fetchSurvey, local, queueSubmit, rejection, write, type Answers, type Detail, type Local } from './store';
   import Summary from './Summary.svelte';
+  import RequiredMark from '../questions/RequiredMark.svelte';
 
   let { id }: { id: string } = $props();
 
@@ -205,7 +206,7 @@
           <div id="q-g-{q.id}" class="rule" role="group" aria-label={q.label || '안내'} tabindex="-1">
             {#if q.type === 'group'}
               <div class="flex flex-col gap-5">
-                <h3 class="m-0">{q.label}{#if !q.required}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</h3>
+                <h3 class="m-0">{q.label}<RequiredMark required={q.required} /></h3>
                 {#if q.hint}<p class="m-0 text-sm text-muted-foreground">{q.hint}</p>{/if}
                 {#each q.items ?? [] as item (item.id)}
                   <div id="q-g-{item.id}" role="group" aria-label="{q.label} - {item.label}" tabindex="-1">

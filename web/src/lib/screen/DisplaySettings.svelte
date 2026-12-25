@@ -17,7 +17,7 @@
   let element = $state<HTMLDialogElement>();
   let theme = $state('system');
   let text = $state('large');
-  const headerButton = 'min-w-12 flex-col gap-0 px-2 py-1 text-sm leading-tight max-[22rem]:px-1.5';
+  const headerButton = 'min-w-12 flex-col gap-0 px-2 py-1 text-sm leading-tight @max-[20.5em]/bar:px-1.5';
 
   /** app.html이 이미 적용한 상태를 읽는다 */
   function read() {
@@ -65,7 +65,7 @@
   });
 </script>
 
-<!-- 머리글 버튼: 아이콘 아래 짧은 글자. 아주 좁은 화면에서는 '화면 설정'의 아이콘을 빼고 두 줄로 쓴다 -->
+<!-- 머리글 버튼: 아이콘 아래 짧은 글자. 글자에 비해 좁은 머리글(20.5em 미만)에서는 '화면 설정'의 아이콘을 빼고 두 줄로 쓴다 -->
 <div class="flex items-stretch gap-2">
   <!-- 보이는 글자가 할 일이다. 두 상태를 모두 두고 CSS로 고르므로 휴대폰 설정이 바뀌어도 맞는다 -->
   <Button variant="outline" class={headerButton} onclick={toggle}>
@@ -73,7 +73,7 @@
     <span class="hidden dark:contents"><Icon svg={sunIcon} />밝게</span>
     <span class="sr-only">바꾸기</span>
   </Button>
-  <Button variant="outline" class="{headerButton} max-[22rem]:w-[3.5em] max-[22rem]:[&_.icon]:hidden" aria-haspopup="dialog" onclick={open}>
+  <Button variant="outline" class="{headerButton} @max-[20.5em]/bar:w-[3.5em] @max-[20.5em]/bar:[&_.icon]:hidden" aria-haspopup="dialog" onclick={open}>
     <Icon svg={settingsIcon} />화면 설정
   </Button>
 </div>

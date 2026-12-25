@@ -10,6 +10,7 @@
   import { NativeSelect } from '../ui/native-select';
   import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
   import { savedText } from './text';
+  import RequiredMark from './RequiredMark.svelte';
 
   let { id, q, value, onchange }: { id: string; q: Question; value?: unknown; onchange: (v: Choice) => void } = $props();
   const OTHER = '__other__'; // 선택지 ID는 밑줄로 시작할 수 없다
@@ -25,7 +26,7 @@
   const write = (text: string) => ((typed = text), onchange({ selected: q.type === 'multi' ? v.selected : [], other: text }));
 </script>
 
-{#snippet mark()}{#if q.required}<span class="visually-hidden"> (필수)</span>{:else}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}{/snippet}
+{#snippet mark()}<RequiredMark required={q.required} named />{/snippet}
 {#snippet hint()}{#if q.hint}<p class="m-0 text-sm text-muted-foreground" id="{id}-hint">{q.hint}</p>{/if}{/snippet}
 {#snippet other()}
   {#if v.other !== null}

@@ -263,3 +263,13 @@ test('closedby가 없는 브라우저에서도 화면 설정 창은 배경을 �
   await page.mouse.click(2, 2);
   await settings(page).waitFor({ state: 'hidden' });
 }));
+
+test('첫 Tab의 건너뛰기 링크는 주소를 바꾸지 않고 본문 제목으로 간다', () => inContext({}, async (page) => {
+  const url = page.url();
+  await page.keyboard.press('Tab');
+  const link = page.getByRole('link', { name: '본문으로 건너뛰기' });
+  assert.ok(await link.evaluate((e) => e === document.activeElement && e.getBoundingClientRect().width > 1));
+  await page.keyboard.press('Enter');
+  assert.ok(await page.getByRole('heading', { level: 1 }).evaluate((e) => e === document.activeElement));
+  assert.equal(page.url(), url);
+}));

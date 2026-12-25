@@ -34,7 +34,7 @@
   <!-- 계정 줄과 그 알림도 이름 있는 구역 안에 둔다 -->
   <section aria-label="계정">
   <div class={['border-b border-[var(--silver)]', extra]}>
-    <div class={['mx-auto flex flex-wrap items-center justify-between gap-x-2 px-4', width]}>
+    <div class={['safe-x mx-auto flex flex-wrap items-center justify-between gap-x-2', width, width === 'max-w-6xl' && 'safe-wide']}>
       {#if account.role === 'evaluator'}<Menu />{/if}
       <!-- 평가자는 메뉴·로그아웃 한 줄, 이름 한 줄. 좁은 화면에서도 자리가 바뀌지 않는다 -->
       <p class={['m-0 min-w-0', account.role === 'evaluator' && 'order-last w-full pb-2']}><span class="visually-hidden">로그인한 계정: </span><strong>{account.name}</strong> · {roles[account.role]}</p>
@@ -42,7 +42,7 @@
     </div>
   </div>
   <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
-  <div class={['mx-auto px-4', width]} role="status">
+  <div class={['safe-x mx-auto', width, width === 'max-w-6xl' && 'safe-wide']} role="status">
     {#if wiped}<p class="rule-danger mt-3 mb-0 font-bold">운영자의 원격 로그아웃에 따라 이 휴대폰에 있던 내용을 삭제했습니다.</p>{/if}
     {#if session.needLogin}
       <div class="rule-danger mt-3 flex flex-col gap-2">

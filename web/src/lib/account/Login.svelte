@@ -4,11 +4,11 @@
   import arrowLeft from 'iconoir/icons/regular/arrow-left.svg?raw';
   import sendIcon from 'iconoir/icons/regular/send-mail.svg?raw';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
-  import DisplaySettings from '../screen/DisplaySettings.svelte';
+  import AppHeader from '../screen/AppHeader.svelte';
   import { Button } from '../ui/button';
   import Icon from '../ui/icon/icon.svelte';
   import { Input } from '../ui/input';
-  import { APP_TITLE, SERVICE_NAME } from '../name';
+  import { APP_TITLE } from '../name';
   import { logIn, request, restart, takeNotice } from './session';
   import { session } from './state.svelte';
   import { readAccount } from './store';
@@ -132,12 +132,7 @@
 
 <svelte:head><title>로그인 | {APP_TITLE}</title></svelte:head>
 
-<header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
-  <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-1">
-    <p class="m-0 font-bold">{SERVICE_NAME}{#if !__SYNC__} <span class="text-sm font-normal text-muted-foreground">시험판</span>{/if}</p>
-    <DisplaySettings />
-  </div>
-</header>
+<AppHeader />
 
 {#snippet problem()}
   <!-- 알림 영역은 내용이 바뀌기 전부터 있어야 읽힌다 -->
@@ -152,7 +147,7 @@
   </div>
 {/snippet}
 
-<main class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
+<main id="content" class="safe-x mx-auto flex max-w-xl flex-col gap-4 pt-4 pb-24">
   <h1 class="m-0" tabindex="-1">로그인</h1>
   {#if notice === 'logout'}
     <p class="rule m-0 font-bold" role="status">로그아웃했습니다. 이 휴대폰의 내용은 삭제했습니다.</p>

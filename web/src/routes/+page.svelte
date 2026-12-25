@@ -2,7 +2,7 @@
   import { liveQuery } from 'dexie';
   import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { APP_TITLE, SERVICE_NAME } from '../lib/name';
+  import { APP_TITLE } from '../lib/name';
   import { page } from '$app/state';
   import { Button } from '../lib/ui/button';
   import Icon from '../lib/ui/icon/icon.svelte';
@@ -19,7 +19,7 @@
   import { status } from '../lib/storage/status.svelte';
   import EvaluationForm from '../lib/screen/EvaluationForm.svelte';
   import SaveWarning from '../lib/screen/SaveWarning.svelte';
-  import DisplaySettings from '../lib/screen/DisplaySettings.svelte';
+  import AppHeader from '../lib/screen/AppHeader.svelte';
   import TestInfo from '../lib/screen/TestInfo.svelte';
   import { save, unsavedAnswers } from '../lib/screen/writes';
   import { evaluationName, when } from '../lib/screen/time';
@@ -39,7 +39,7 @@
   let syncPanel = $state<{ reveal(): void }>();
   const submitLabels = { none: '제출 전', queued: '제출 대기', done: '제출 완료', changed: '제출 후 수정됨', failed: '제출하지 못함' };
   // 아주 좁은 화면에서는 아이콘을 빼서 경고 버튼이 두 줄을 넘지 않게 한다
-  const headerAlert = 'max-[22rem]:px-1 max-[22rem]:[&_.icon]:hidden';
+  const headerAlert = '@max-[16em]/bar:px-1 @max-[16em]/bar:[&_.icon]:hidden';
   const submitIcons: Record<string, string> = { done: checkIcon, failed: warningIcon };
 
   type Form = { evaluationId: string; survey: Survey; answers: Record<string, unknown>; photos: Photo[]; initialStage?: string; review?: Review };
@@ -270,39 +270,30 @@
 
 <svelte:head><title>{form ? `${form.survey.title} | ` : ''}{APP_TITLE}</title></svelte:head>
 
-<header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
-  <!-- 아주 좁은 화면에서는 이름이 한 줄을 다 쓰고, 전송 상태와 버튼이 다음 줄에 놓인다 -->
-  <div class="mx-auto grid min-h-16 max-w-xl grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-1">
-    <p class="m-0 font-bold max-[22rem]:col-span-2">{SERVICE_NAME}{#if !__SYNC__} <span class="text-sm font-normal text-muted-foreground">시험판</span>{/if}</p>
-    <!-- 작성 중에는 한 줄을 비워 두어, 첫 저장 때 화면이 밀리지 않게 한다 -->
-    <div class={['header-status col-start-1 row-start-2 max-w-full justify-self-start text-sm', form && 'min-h-[1lh]']}>
-      {#if status.error}
-        <Button variant="destructive" class={headerAlert} onclick={() => warning.reveal()}><Icon svg={warningIcon} />저장 안 됨 · 보기</Button>
-      {:else if status.pending}
-        <p class="m-0 text-sm text-muted-foreground">저장 중…</p>
-      {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
-        {#if sync.value.problems.length || sync.value.conflicts.length}
-          <Button variant="destructive" class={headerAlert} onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
-        {:else if !blank}
-          {const head = $derived(headerText())}
-          <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden">{#if head.icon}<Icon svg={head.icon} />{/if}{head.text}</p>
-        {/if}
-      {:else if form && !blank && status.savedAt}
-        <p class="with-icon m-0 text-sm text-muted-foreground max-[22rem]:[&>.icon]:hidden"><Icon svg={checkIcon} />저장됨 {status.savedAt}</p>
-      {/if}
-    </div>
-    <div class="header-actions col-start-2 row-span-2 row-start-1 max-[22rem]:row-span-1 max-[22rem]:row-start-2">
-      <DisplaySettings />
-    </div>
-  </div>
-</header>
+{#snippet sending()}
+  {#if status.error}
+    <Button variant="destructive" class={headerAlert} onclick={() => warning.reveal()}><Icon svg={warningIcon} />저장 안 됨 · 보기</Button>
+  {:else if status.pending}
+    <p class="m-0 text-sm text-muted-foreground">저장 중…</p>
+  {:else if __SYNC__ && sync.value && (sync.value.total || sync.value.pending || sync.value.problems.length || sync.value.conflicts.length)}
+    {#if sync.value.problems.length || sync.value.conflicts.length}
+      <Button variant="destructive" class={headerAlert} onclick={() => syncPanel?.reveal()}><Icon svg={warningIcon} />전송 확인 필요 · 보기</Button>
+    {:else if !blank}
+      {const head = $derived(headerText())}
+      <p class="with-icon m-0 text-sm text-muted-foreground @max-[16em]/bar:[&>.icon]:hidden">{#if head.icon}<Icon svg={head.icon} />{/if}{head.text}</p>
+    {/if}
+  {:else if form && !blank && status.savedAt}
+    <p class="with-icon m-0 text-sm text-muted-foreground @max-[16em]/bar:[&>.icon]:hidden"><Icon svg={checkIcon} />저장됨 {status.savedAt}</p>
+  {/if}
+{/snippet}
+<AppHeader reserve={!!form} status={sending} />
 {#if __SYNC__}
   {#await accountBar then module}
     {#if module}<module.default />{/if}
   {/await}
 {/if}
 
-<main class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
+<main id="content" class="safe-x mx-auto flex max-w-xl flex-col gap-4 pt-4 pb-24">
   <SaveWarning bind:this={warning} {drafts} ondiscard={discarded} />
   {#if readError}
     <p class="rule-danger m-0 font-bold text-destructive" role="alert">저장한 내용을 불러오지 못했습니다. 앱을 닫았다가 다시 열어 주세요. ({readError})</p>
