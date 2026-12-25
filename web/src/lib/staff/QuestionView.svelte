@@ -3,6 +3,7 @@
   import Field from '../questions/Field.svelte';
   import RatingQuestion from '../questions/RatingQuestion.svelte';
   import type { Question, Rating } from '../survey/schema';
+  import RequiredMark from '../questions/RequiredMark.svelte';
 
   let { q, prefix }: { q: Question; prefix: string } = $props();
   let values = $state<Record<string, unknown>>({});
@@ -19,7 +20,7 @@
     {/each}
   </div>
 {:else if q.type === 'photo'}
-  <p class="m-0 text-lg font-semibold">{named.label}{#if !q.required}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</p>
+  <p class="m-0 text-lg font-semibold">{named.label}<RequiredMark required={q.required} /></p>
   {#if q.hint}<p class="m-0 text-sm text-muted-foreground">{q.hint}</p>{/if}
   <p class="m-0 text-muted-foreground">사진 고르기 (최대 5장)</p>
 {:else if q.type === 'info' && !q.label.trim() && !q.text?.trim()}

@@ -1,8 +1,9 @@
 <script lang="ts">
   // 관리자·운영자 화면의 틀. 화면은 주소의 #로 고른다. '평가 작성'은 평가자와 같은 화면이다.
-  import type { Snippet } from 'svelte';
+  import { setContext, type Snippet } from 'svelte';
   import AccountBar from '../account/AccountBar.svelte';
   import SaveWarning from '../screen/SaveWarning.svelte';
+  import Toast from '../screen/Toast.svelte';
   import { startSync } from '../sync/scheduler';
   import { follow, go, read, route } from '../talk/route.svelte';
   import { isOperator } from './api';
@@ -20,9 +21,10 @@
   import './staff.css';
   import Inquiries from './Inquiries.svelte';
   import Notices from './Notices.svelte';
-  import { announcer } from './ui.svelte';
 
   let { children }: { children: Snippet } = $props();
+  // 건너뛰기 링크는 관리 머리글(NavBar)에 하나만 둔다
+  setContext('skip-link', true);
   const screens = { dashboard: Dashboard, list: List, surveys: Surveys, general: General, export: Export, inquiries: Inquiries, notices: Notices, cohorts: Cohorts, accounts: Accounts };
   const titles = { dashboard: '대시보드', list: '평가 목록', detail: '평가 검토', surveys: '설문', survey: '설문 편집', general: '일반 설문', export: '내보내기', inquiries: '문의', notices: '공지', cohorts: '기수', accounts: '계정', write: '평가 작성' };
   const parts = $derived(route.hash.split('/'));
@@ -49,7 +51,7 @@
   {@render children()}
 {:else}
   <AccountBar width="max-w-6xl" class={operator ? 'op-bar' : ''} />
-  <main class="staff mx-auto flex max-w-6xl flex-col gap-4 px-4 pt-4 pb-24">
+  <main id="content" class="staff safe-x safe-wide mx-auto flex max-w-6xl flex-col gap-4 pt-4 pb-24">
     <!-- 공지·문의의 글을 저장하지 못하면 여기에서 다시 저장한다 -->
     <SaveWarning drafts={[]} ondiscard={() => {}} />
     {#if screen === 'detail'}
@@ -66,6 +68,4 @@
     {/if}
   </main>
 {/if}
-<div role="status" class="pointer-events-none fixed inset-x-0 bottom-0 z-[4] flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-  {#if announcer.text}<p class="m-0 rounded-lg bg-[var(--ink)] px-4 py-2 font-bold text-[var(--surface)]">{announcer.text}</p>{/if}
-</div>
+<Toast />

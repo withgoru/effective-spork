@@ -98,13 +98,6 @@
   button, summary, label:has(input) { cursor: pointer; }
 }
 
-/* 아주 큰 글자에서는 이름과 버튼 옆의 칸이 좁아, 전송 상태가 여러 줄이 된다. 상태에 한 줄을 다 준다.
-   더 좁은 화면(22rem 이하)은 이름이 이미 한 줄을 쓰므로 그대로 둔다. */
-@media (22rem < width < 28rem) {
-  :root[data-text="xlarge"] .header-status { grid-column: 1 / -1; }
-  :root[data-text="xlarge"] .header-actions { grid-row: 1; }
-}
-
 /* 포커스 표시는 outline 사용(accessibility 지침). */
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
 /* 화면을 열 때 코드가 초점을 옮기는 화면 제목. 누를 수 있는 것이 아니므로 테두리를 그리지 않는다. */
@@ -114,7 +107,14 @@ h1[tabindex="-1"]:focus { outline: none; }
   position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
   width: 1px !important; height: 1px !important; margin: -1px !important; white-space: nowrap !important;
 }
-.skip-link:focus { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 10; background: var(--surface); padding: 0.75rem; }
+.skip-link:focus { position: fixed; top: max(0.5rem, env(safe-area-inset-top)); left: max(0.5rem, env(safe-area-inset-left)); z-index: 10; background: var(--surface); color: var(--ink); padding: 0.75rem; }
+/* form-factor-adaptation 지침: 가로로 든 휴대폰의 노치를 피한다. 가운데 정렬로 생긴 바깥 여백만큼은 더하지 않는다.
+   100%는 바깥(화면) 폭이고, --page는 이 칸의 최대 폭(max-w-xl, 관리 화면은 max-w-6xl)이다 */
+@utility safe-x {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px) - max(0px, (100% - var(--page-max, 36rem)) / 2));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px) - max(0px, (100% - var(--page-max, 36rem)) / 2));
+}
+.safe-wide { --page-max: 72rem; }
 
 .icon { inline-size: 1.4em; block-size: 1.4em; flex: none; }
 .icon svg { inline-size: 100%; block-size: 100%; }

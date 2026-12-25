@@ -2,11 +2,11 @@
   // 평가자의 틀. 공지·문의는 주소의 #로 고르고, 그 밖에는 평가 화면이다.
   import type { Snippet } from 'svelte';
   import AccountBar from '../account/AccountBar.svelte';
-  import { APP_TITLE, SERVICE_NAME } from '../name';
-  import DisplaySettings from '../screen/DisplaySettings.svelte';
+  import { APP_TITLE } from '../name';
+  import AppHeader from '../screen/AppHeader.svelte';
   import SaveWarning from '../screen/SaveWarning.svelte';
+  import Toast from '../screen/Toast.svelte';
   import { save } from '../screen/writes';
-  import { announcer } from '../staff/ui.svelte';
   import { setOpen } from '../storage/db';
   import { startSync } from '../sync/scheduler';
   import Answer from '../general/Answer.svelte';
@@ -50,14 +50,9 @@
 <svelte:head>{#if screen}<title>{titles[screen]} | {APP_TITLE}</title>{/if}</svelte:head>
 
 {#if screen}
-  <header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
-    <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-x-3 px-4 py-1">
-      <p class="m-0 font-bold">{SERVICE_NAME}{#if !__SYNC__} <span class="text-sm font-normal text-muted-foreground">시험판</span>{/if}</p>
-      <DisplaySettings />
-    </div>
-  </header>
+  <AppHeader />
   <AccountBar />
-  <main class="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-4 pb-24">
+  <main id="content" class="safe-x mx-auto flex max-w-xl flex-col gap-4 pt-4 pb-24">
     <SaveWarning drafts={[]} ondiscard={() => {}} />
     {#if screen === 'notices'}
       <Notices />
@@ -70,6 +65,4 @@
 {:else}
   {@render children()}
 {/if}
-<div role="status" class="pointer-events-none fixed inset-x-0 bottom-0 z-[4] flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-  {#if announcer.text}<p class="m-0 rounded-lg bg-[var(--ink)] px-4 py-2 font-bold text-[var(--surface)]">{announcer.text}</p>{/if}
-</div>
+<Toast />

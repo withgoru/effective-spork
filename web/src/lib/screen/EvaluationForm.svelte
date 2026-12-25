@@ -19,6 +19,7 @@
   import { compressPhoto } from '../storage/compress';
   import { canonical } from '../survey/canonical';
   import { arrived } from '../sync/state.svelte';
+  import RequiredMark from '../questions/RequiredMark.svelte';
 
   type Props = {
     evaluationId: string;
@@ -132,7 +133,7 @@
     {const key = $derived(slot(stage.id, q.id))}
     {#if q.type === 'group'}
       <div class="rule flex flex-col gap-5">
-        <h3 class="m-0">{q.label}{#if !q.required}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</h3>
+        <h3 class="m-0">{q.label}<RequiredMark required={q.required} /></h3>
         {#if q.hint}<p class="m-0 text-sm text-muted-foreground">{q.hint}</p>{/if}
         {#each q.items ?? [] as item (item.id)}
           {const itemKey = $derived(slot(stage.id, item.id))}

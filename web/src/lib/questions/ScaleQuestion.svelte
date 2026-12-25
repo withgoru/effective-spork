@@ -4,6 +4,7 @@
   import { Button } from '../ui/button';
   import { Label } from '../ui/label';
   import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
+  import RequiredMark from './RequiredMark.svelte';
 
   let { id, q, value, onchange }: { id: string; q: Question; value?: unknown; onchange: (v: number | null) => void } = $props();
   const steps = $derived(Array.from({ length: q.max! - q.min! + 1 }, (_, i) => q.min! + i));
@@ -12,7 +13,7 @@
 </script>
 
 <fieldset class="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" aria-describedby="{q.hint ? `${id}-hint ` : ''}{ends ? `${id}-ends` : ''}">
-  <legend class="mb-1 p-0 text-lg font-semibold" id="{id}-legend">{q.label}{#if q.required}<span class="visually-hidden"> (필수)</span>{:else}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</legend>
+  <legend class="mb-1 p-0 text-lg font-semibold" id="{id}-legend">{q.label}<RequiredMark required={q.required} named /></legend>
   {#if q.hint}<p class="m-0 text-sm text-muted-foreground" id="{id}-hint">{q.hint}</p>{/if}
   {#if ends}<p class="m-0 text-sm text-muted-foreground" id="{id}-ends">{ends}</p>{/if}
   <RadioGroup class="grid-cols-5 gap-1" required={q.required} aria-labelledby="{id}-legend" value={picked} onValueChange={(next) => onchange(next === '' ? null : Number(next))}>
