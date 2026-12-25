@@ -834,6 +834,9 @@ test('선택 전 슬라이더의 첫 방향키는 보통, 그다음은 한 단�
   assert.equal(await slider.getAttribute('aria-valuetext'), '보통');
   await slider.press('ArrowRight');
   assert.equal(await slider.getAttribute('aria-valuetext'), '우수');
+  // 등급 버튼은 Tab 순서에 없다: 슬라이더 다음은 점검불가
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#during\\:during-inquiry-skip:focus').count());
 }));
 
 test("사진을 고르면 저장한 뒤 초점이 '저장한 사진 N장'으로 간다", () => inContext(async (context) => {
