@@ -14,7 +14,7 @@ from .common import audit
 from .config import load_settings
 from .main import push_sender
 from .models import LoginSession, PushSubscription, User
-from .push import drop, send_due
+from .push import drop, send_due, send_due_surveys
 from .security import keyed, totp_secret, totp_uri
 
 
@@ -75,7 +75,8 @@ def push_due() -> str:
     """발행 시각이 된 공지를 알린다. 정기 작업이 1분~몇 분마다 부른다."""
     settings = load_settings()
     sessions = sessionmaker(create_engine(settings.database_url))
-    return f"Notices pushed: {send_due(sessions, push_sender(settings))}"
+    sender = push_sender(settings)
+    return f"Notices pushed: {send_due(sessions, sender)}, surveys: {send_due_surveys(sessions, sender)}"
 
 
 def main() -> None:

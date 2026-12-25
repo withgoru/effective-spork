@@ -166,7 +166,7 @@ def test_due_endpoint_needs_the_token(app, engine):
     object.__setattr__(app.state.settings, "push_cron_token", token)
     assert code_of(client.post("/api/push/due")) == "invalid_token"
     assert client.post("/api/push/due", headers={"Authorization": "Bearer wrong"}).status_code == 401
-    assert client.post("/api/push/due", headers={"Authorization": f"Bearer {token}"}).json() == {"notices": 0}
+    assert client.post("/api/push/due", headers={"Authorization": f"Bearer {token}"}).json() == {"notices": 0, "surveys": 0}
     assert browser(app, csrf=False).post("/api/push/due", headers={"Authorization": f"Bearer {token}"}).status_code == 403
 
 

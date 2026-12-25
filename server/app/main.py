@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import auth, cohorts, evaluations, inquiries, notices, photos, push, review, submissions, surveys, users
+from . import auth, cohorts, evaluations, general, inquiries, notices, photos, push, review, submissions, surveys, users
 from .config import Settings, load_settings
 from .mail import Mailer, NoMailer, OutboxMailer
 from .storage import FileStorage, LocalStorage
@@ -97,7 +97,8 @@ def create_app(settings: Settings | None = None, files: FileStorage | None = Non
     else:
         app = FastAPI(title="KTX monitoring API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
-    app.state.sessions = sessionmaker(create_engine(settings.database_url, pool_pre_ping=True))
+    # DB 오류 기록에 SQL의 값이 남지 않게 한다. 익명 응답과 보낸 사람이 한 요청에 있다.
+    app.state.sessions = sessionmaker(create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True))
     app.state.files = files or LocalStorage(settings.files_dir)
     app.state.mailer = mailer or (OutboxMailer(settings.mail_outbox) if settings.mail_outbox else NoMailer())
     app.state.push = sender or push_sender(settings)
@@ -106,7 +107,7 @@ def create_app(settings: Settings | None = None, files: FileStorage | None = Non
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"] if dev else list(settings.allowed_hosts))
     app.add_exception_handler(RequestValidationError, invalid_request)
     # 개발 모드에는 계정·로그인·기수·공지·문의 API가 없다
-    account_routes = () if dev else (auth, users, cohorts, review, notices, inquiries, push)
+    account_routes = () if dev else (auth, users, cohorts, review, notices, inquiries, push, general)
     for module in (surveys, evaluations, photos, submissions, *account_routes):
         app.include_router(module.router)
     if not dev:
