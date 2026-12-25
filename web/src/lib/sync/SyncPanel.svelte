@@ -5,9 +5,10 @@
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { findQuestion, slot, type Survey } from '../survey/schema';
   import { summarize } from '../survey/summary';
-  import { when } from '../screen/time';
+  import { evaluationName } from '../screen/time';
   import { run, startSync } from './scheduler';
   import { link, sync } from './state.svelte';
+  import type { Ticket } from '../survey/ticket';
   import { markSeen, type Problem } from './sync';
   import { db, getSurvey, type Evaluation } from '../storage/db';
   import { status } from '../storage/status.svelte';
@@ -33,13 +34,14 @@
   const announced = $derived(link.sending || (snapshot?.pending && !link.error) ? '' : text);
 
   // 알림에 붙일 평가·문항 이름
-  let names = $state.raw(new Map<string, { evaluation: Evaluation; survey?: Survey }>());
+  let names = $state.raw(new Map<string, { evaluation: Evaluation; survey?: Survey; ticket?: Ticket }>());
   $effect(() => {
     const ids = [...new Set([...(snapshot?.problems ?? []), ...(snapshot?.conflicts ?? [])].map((p) => p.evaluationId))];
     if (!ids.length) return;
     Promise.all(ids.map(async (id) => {
       const evaluation = await db.evaluations.get(id);
-      return evaluation && ([id, { evaluation, survey: await getSurvey(evaluation.surveyId, evaluation.surveyVersion) }] as const);
+      const ticket = (await db.answers.get([id, 'ticket', 'ticket']))?.value as Ticket | undefined;
+      return evaluation && ([id, { evaluation, ticket, survey: await getSurvey(evaluation.surveyId, evaluation.surveyVersion) }] as const);
     })).then((all) => (names = new Map(all.filter((e) => !!e))), () => {});
   });
 
@@ -47,7 +49,7 @@
     const found = names.get(item.evaluationId);
     const at = found?.survey && item.stageId && item.questionId ? findQuestion(found.survey, item.stageId, item.questionId) : undefined;
     const what = at ? `${at.stage.name} · ${at.question.label}${photo ? ' 사진' : ''}` : photo ? '사진' : item.questionId;
-    const started = found ? `${when(found.evaluation.createdAt)}에 시작한 평가` : '평가';
+    const started = found ? `${evaluationName(found.ticket, found.evaluation.createdAt)} 평가` : '평가';
     return what ? `${what} (${started})` : started;
   }
 

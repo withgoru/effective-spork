@@ -128,6 +128,16 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await shot(operator, 'operator-detail');
   const rejected = operator.url().split('/').at(-1);
 
+  // 평가자: 목록에서 어느 열차인지 알 수 있고, 불인정된 평가는 사유가 먼저 나오며 고칠 수 없다
+  await evaluator.reload();
+  await evaluator.getByRole('button', { name: /KTX 1 · 대전 → 동대구.*결과 보기.*불인정/ }).click();
+  await evaluator.getByText('사유: 기타 – 가짜 사유').waitFor();
+  await evaluator.locator('main dd', { hasText: '동대구' }).waitFor();
+  assert.equal(await evaluator.locator('main').locator('input, textarea, select').count(), 0);
+  await shot(evaluator, 'evaluator-rejected');
+  await evaluator.getByRole('button', { name: '처음으로' }).click();
+  await evaluator.getByRole('heading', { level: 1, name: '내 평가' }).waitFor();
+
   // 대시보드: 고른 기수의 건수, 표로 보기, 320px와 forced-colors
   await go(operator, '대시보드');
   await operator.getByLabel('기수').selectOption({ label: cohort });
