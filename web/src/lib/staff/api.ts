@@ -19,6 +19,15 @@ export type Row = {
   firstReceivedAt: number; latestReceivedAt: number; inspectedAt: string | null; inspector: string | null;
   from: string | null; to: string | null; route: string | null; trainType: string | null; trainNumber: string | null;
 };
+/** 대시보드 집계. 지표는 서버(server/app/dashboard.py)가 정하고 화면은 모양대로 그린다. */
+export type Chart = { id: string; title: string; note: string } & (
+  | { type: 'bars'; rows: { label: string; value: number; text: string }[]; unit: string; valueLabel: string; max: number | null }
+  | { type: 'distribution'; scale: string[]; rows: { label: string; counts: number[]; na: number }[] }
+);
+export type Dashboard = {
+  summary: string; rules: string[]; tiles: { id: string; label: string; value: string }[]; charts: Chart[];
+  pending: { count: number; rows: Row[] };
+};
 export type Submission = {
   id: string; receivedAt: number; submittedAt: number;
   answers: { stageId: string; questionId: string; value: unknown }[];

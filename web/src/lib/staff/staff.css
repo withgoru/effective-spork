@@ -37,6 +37,8 @@
 .site-menu a { display: flex; align-items: center; gap: 0.375rem; min-block-size: 3rem; min-inline-size: 3rem; padding-inline: 0.625rem; color: var(--ink-soft); text-decoration: none; white-space: nowrap; border-block-end: 3px solid transparent; }
 .site-menu a[aria-current="page"] { font-weight: 700; color: var(--brand); border-block-end-color: var(--brand); }
 .is-wide .menu-button { display: none; }
+/* 펼친 메뉴는 옆의 밝기·화면 설정 버튼처럼 아이콘을 위에 둔다. 항목이 늘어도 한 줄에 든다 */
+.is-wide .site-menu a { flex-direction: column; justify-content: center; gap: 0; padding-inline: 0.375rem; font-size: var(--text-sm); line-height: 1.25; }
 .is-wide .site-menu { position: static; display: flex; gap: 0.125rem; inline-size: auto; max-block-size: none; overflow: visible; border: 0; padding: 0; background: transparent; }
 
 .field { display: flex; min-inline-size: 0; flex-direction: column; gap: 0.25rem; }
@@ -65,3 +67,28 @@
 .cards[data-drop]::after { content: ''; position: fixed; z-index: 6; pointer-events: none; inset-block-start: var(--drop-y); inset-inline-start: var(--drop-x); inline-size: var(--drop-w); block-size: 4px; margin-block-start: -2px; border-radius: 2px; background: var(--brand); }
 .sheet.preview { inline-size: min(390px, calc(100% - 1rem)); max-block-size: 90dvh; overflow-y: auto; }
 @media (forced-colors: active) { .cards[data-drop]::after { background: Highlight; } .tablist [aria-selected="true"] { border-block-end-color: Highlight; } }
+
+/* 대시보드(#112). 값은 모두 글자로도 적고 표로도 본다. 막대는 장식이 아니라 같은 값의 그림이다.
+   등급 색은 방향이 있는 값이라 diverging(빨강-회색-파랑) */
+:root { --r1: light-dark(#b3342c, #f08a7f); --r2: light-dark(#de7a70, #b04a42); --r3: light-dark(#c9cbce, #9a9fa5); --r4: light-dark(#5598d8, #2f74b8); --r5: light-dark(#005bac, #7cbcf5); }
+.r1 { background: var(--r1); } .r2 { background: var(--r2); } .r3 { background: var(--r3); } .r4 { background: var(--r4); } .r5 { background: var(--r5); }
+.tiles { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); margin: 0; }
+.tiles dd { margin: 0; font-size: var(--text-2xl); font-weight: 700; }
+.charts { display: grid; gap: 1.5rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); align-items: start; }
+.charts > * { min-inline-size: 0; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.125rem 0.75rem; }
+.bar-value { text-align: end; font-variant-numeric: tabular-nums; }
+.bar-track { display: block; grid-column: 1 / -1; border-inline-start: 1px solid var(--silver); }
+.bar { display: block; block-size: 0.75rem; border-radius: 0 4px 4px 0; background: var(--brand); }
+.stack { display: flex; gap: 2px; block-size: 1.25rem; margin-block: 0.25rem; }
+.stack > span { flex-basis: 0; min-inline-size: 2px; }
+.stack > :first-child { border-radius: 4px 0 0 4px; }
+.stack > :last-child { border-radius: 0 4px 4px 0; }
+.swatch { display: inline-block; inline-size: 1em; block-size: 1em; border-radius: 0.2em; }
+.grades { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.grades li { display: flex; align-items: center; gap: 0.25rem; font-variant-numeric: tabular-nums; }
+/* 좁은 화면에서 항목·값 두 열 표는 밀지 않고 줄바꿈한다 */
+.staff table.plain { min-inline-size: 0; }
+.staff table.plain :is(th, td) { white-space: normal; }
+/* 등급 색은 forced-colors에서 구별되지 않으므로 그림을 빼고 아래의 글자로 읽는다 */
+@media (forced-colors: active) { .bar { background: CanvasText; } .stack, .swatch { display: none; } }
