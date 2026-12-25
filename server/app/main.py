@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import auth, cohorts, evaluations, general, inquiries, notices, photos, push, review, submissions, surveys, users
+from . import auth, cohorts, dashboard, evaluations, general, inquiries, notices, photos, push, review, submissions, surveys, users
 from .config import Settings, load_settings
 from .mail import Mailer, NoMailer, OutboxMailer
 from .storage import FileStorage, LocalStorage
@@ -107,7 +107,7 @@ def create_app(settings: Settings | None = None, files: FileStorage | None = Non
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"] if dev else list(settings.allowed_hosts))
     app.add_exception_handler(RequestValidationError, invalid_request)
     # 개발 모드에는 계정·로그인·기수·공지·문의 API가 없다
-    account_routes = () if dev else (auth, users, cohorts, review, notices, inquiries, push, general)
+    account_routes = () if dev else (auth, users, cohorts, review, dashboard, notices, inquiries, push, general)
     for module in (surveys, evaluations, photos, submissions, *account_routes):
         app.include_router(module.router)
     if not dev:

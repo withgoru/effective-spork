@@ -8,6 +8,7 @@
   import { isOperator } from './api';
   import Accounts from './Accounts.svelte';
   import Cohorts from './Cohorts.svelte';
+  import Dashboard from './Dashboard.svelte';
   import Detail from './Detail.svelte';
   import Editor from './Editor.svelte';
   import Export from './Export.svelte';
@@ -20,8 +21,8 @@
   import { announcer } from './ui.svelte';
 
   let { children }: { children: Snippet } = $props();
-  const screens = { list: List, surveys: Surveys, export: Export, inquiries: Inquiries, notices: Notices, cohorts: Cohorts, accounts: Accounts };
-  const titles = { list: '평가 목록', detail: '평가 검토', surveys: '설문', survey: '설문 편집', export: '내보내기', inquiries: '문의', notices: '공지', cohorts: '기수', accounts: '계정', write: '평가 작성' };
+  const screens = { dashboard: Dashboard, list: List, surveys: Surveys, export: Export, inquiries: Inquiries, notices: Notices, cohorts: Cohorts, accounts: Accounts };
+  const titles = { dashboard: '대시보드', list: '평가 목록', detail: '평가 검토', surveys: '설문', survey: '설문 편집', export: '내보내기', inquiries: '문의', notices: '공지', cohorts: '기수', accounts: '계정', write: '평가 작성' };
   const parts = $derived(route.hash.split('/'));
   const screen = $derived((parts[0] in titles && (!['detail', 'survey'].includes(parts[0]) || parts[1]) ? parts[0] : 'list') as keyof typeof titles);
   const operator = $derived(isOperator());
