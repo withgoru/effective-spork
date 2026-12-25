@@ -183,6 +183,25 @@ def test_small_anonymous_group_stays_hidden(app, engine):
     assert code_of(admin.get(f"{url}/export")) == "results_too_few"
 
 
+def test_invited_does_not_reveal_who_answered(app, engine):
+    admin, ids, phones = world(app, engine)
+    cohort = admin.post("/api/cohorts", json={"name": "8기"}).json()["id"]
+    assert admin.post(f"/api/cohorts/{cohort}/members", json={"userIds": ids}).status_code == 204
+    url = create(admin, True, cohortIds=[cohort])
+    assert phones[0].put(f"{url}/response", json=body()).status_code == 201
+
+    def counts():
+        found = admin.get(url).json()
+        return found["responses"], found["invited"]
+
+    assert counts() == (1, 6)
+    # 답한 사람을 빼도, 답하지 않은 사람을 빼도 똑같이 하나 준다
+    assert admin.delete(f"/api/cohorts/{cohort}/members/{ids[0]}").status_code == 204
+    assert counts() == (1, 5)
+    assert admin.delete(f"/api/cohorts/{cohort}/members/{ids[1]}").status_code == 204
+    assert counts() == (1, 4)
+
+
 def test_concurrent_answers_count_once(app, engine):
     admin, ids, phones = world(app, engine)
     url = create(admin, True)

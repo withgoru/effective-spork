@@ -135,9 +135,11 @@ def brief(x: GeneralSurvey) -> dict:
 
 def staff_view(s: Session, x: GeneralSurvey) -> dict:
     done = participants(s, x)
+    # 익명은 응답자를 합치지 않는다. 합치면 한 사람을 기수에서 뺐을 때 invited가 줄지 않는 것으로 답했는지 드러난다.
+    invited = audience(s, x.cohort_ids) | (set() if x.anonymous else done)
     return brief(x) | {"rev": x.rev, "publishedAt": ms(x.published_at),
                        "cohortIds": None if x.cohort_ids is None else [str(c) for c in x.cohort_ids],
-                       "responses": len(done), "invited": len(audience(s, x.cohort_ids) | done)}
+                       "responses": len(done), "invited": len(invited)}
 
 
 def parse_definition(value: dict) -> dict:

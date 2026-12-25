@@ -384,7 +384,7 @@
 | `PUT /api/general-surveys/{id}` `{"baseRev", "draft", "anonymous", "cohortIds"?, "opensAt"?, "closesAt"?}` | `id`는 기기가 만든 UUID. 새로 만들 때 `baseRev: 0`(`201`). 같은 내용의 재전송 `200`. `409 draft_outdated`(`rev`), `422 invalid_definition`·`unknown_cohort`. 배포 뒤에 다른 내용은 `409 survey_published`. `cohortIds`가 없으면 활성 평가자 모두 |
 | `POST …/{id}/publish` `{"rev"}` | 배포. 정의·익명 여부·대상·기간이 굳습니다(고치려면 새 설문). `422 not_publishable`(`errors`, 문항이 없으면 `no_questions`)·`invalid_period`, `409 cohort_ended`. 익명은 대상이 5명 미만이면 `422 audience_too_small` |
 | `POST …/{id}/close` | 지금 마감. **다시 열거나 마감을 늘릴 수 없습니다.** `409 survey_not_published` |
-| `GET /api/general-surveys`, `GET …/{id}` | `{id, title, anonymous, opensAt, closesAt, closed, rev, publishedAt, cohortIds, responses, invited}` (+ 하나를 읽으면 `draft`). `invited`는 지금 대상인 활성 평가자와 이미 답한 사람 |
+| `GET /api/general-surveys`, `GET …/{id}` | `{id, title, anonymous, opensAt, closesAt, closed, rev, publishedAt, cohortIds, responses, invited}` (+ 하나를 읽으면 `draft`). `invited`는 지금 대상인 활성 평가자(기명은 이미 답한 사람도 더함. 익명은 누가 답했는지에 따라 달라지지 않게 더하지 않아 `responses`보다 작을 수 있음) |
 | `GET …/{id}/results` | 위 항목 + `hidden`. `null`이면 `questions: [{stageId, questionId, type, label, answered, counts, values}]`. `counts`는 선택지 ID·척도 값·평가 점수(`notApplicable`)별 건수, `values`는 글자·수·날짜와 기타 글·점검불가 사유(값 순서). 기명은 `responders: [{userId, name, submittedAt, answers}]`도. `hidden`이 `not_published`·`open`·`too_few`면 내용이 없습니다. 필터는 없습니다 |
 | `GET …/{id}/export?includeSensitive=` | `.xlsx`. 기명은 사람당 한 행(이름, 이메일 없음), 익명은 `단계·문항·답·건수`만(사람별 행 없음). `sensitive` 문항은 `includeSensitive=true`일 때만. 수식 주입 방지는 평가 내보내기와 같습니다. 열 수 없으면 `409 results_…`. 감사 기록을 남깁니다 |
 
@@ -416,6 +416,7 @@
 - 서버를 운영·수정할 수 있는 사람: 요청 하나에 계정과 답이 함께 오므로, 코드를 바꾸거나 요청 본문을 기록하면 알 수 있습니다.
 - DB 관리자·백업: 쓰기 전후의 행(WAL, 시점 복구, 정리 전의 옛 행)을 비교하면 누가 무엇을 더했는지 알 수 있습니다. PostgreSQL에서 SQL 값을 기록하는 설정(`log_statement`, `log_min_error_statement` 등)을 켜면 기록에도 남습니다.
 - 접속 기록: 서버·Cloud Run 요청 로그에 IP와 시각, 설문 경로가 남아 **언제 냈는지**는 알 수 있습니다(답은 아님). 로그인 세션의 마지막 사용 시각도 갱신됩니다.
+- 시각 맞춰 보기: 진행 중의 응답 건수(`responses`)를 지켜보면서, 운영자가 보는 세션의 `lastUsedAt`이나 관리자도 보는 기수 미해결 목록의 `lastSeenAt`(5분 넘게 지나야 갱신)과 맞춰 보면 누가 답했는지 추측할 수 있습니다. 내용은 마감 뒤에 섞여 열리지만, 응답이 적거나 답이 한쪽이면 드러날 수 있습니다.
 - 내용: 자유 글의 말투·사실, 모두가 같은 답을 한 경우, 대상이 아주 적은 경우. 관리자·운영자가 대상 계정으로 직접 답을 채우면 남은 사람의 답이 드러납니다.
 
 ## 아직 없음
