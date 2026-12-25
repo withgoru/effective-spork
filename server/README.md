@@ -1,6 +1,6 @@
 # 서버 (FastAPI + PostgreSQL)
 
-> **아직 배포하지 마세요. 가짜 데이터만 넣으세요.** 메일 발송기가 없고 배포 설정을 확인하지 않았습니다.
+> **아직 배포하지 마세요. 가짜 데이터만 넣으세요.** 메일 발송기 등 [배포 전 할 일](#배포-전-할-일)이 남아 있습니다.
 > `KTX_INSECURE_DEV_AUTH=1`은 로그인 없는 시험용 모드입니다. 이 컴퓨터(loopback)의 요청만 받고 Cloud Run에서는 시작하지 않습니다.
 > 프록시나 터널 뒤에 두면 loopback 제한이 무력해지니 그렇게 하지 마세요.
 
@@ -73,6 +73,24 @@ IP별 제한은 기본으로 접속한 주소를 씁니다. 프록시 뒤에서�
 - `uvicorn --forwarded-allow-ips='*'`는 쓰지 마세요.
 
 앱과 함께 손으로 써 보려면 `KTX_ALLOWED_HOSTS=localhost,127.0.0.1`과 `KTX_MAIL_OUTBOX`를 두고 실행한 뒤 `web/`에서 `KTX_SYNC=1 npm run dev`를 실행합니다(Chrome의 `http://localhost`). `npm run test:sync`는 로그인 없는 모드와 로그인 모드를 모두 시험합니다.
+
+## 배포 전 할 일
+
+배포 구성(컨테이너, 배포 스크립트)은 아직 없습니다.
+
+- [ ] 접속 코드 메일 발송기(Resend) 연결
+- [ ] 사진 저장을 로컬 디스크에서 Cloud Storage로
+- [ ] 컨테이너 이미지와 배포 때의 `alembic upgrade head`
+- [ ] 앱(`KTX_SYNC=1 npm run build`)과 `/api`를 같은 도메인에서 내주기, 도메인 확정
+- [ ] 앱 경로 `/effective-spork`를 바꿀지 결정(`web/vite.config.js`)
+- [ ] `Content-Security-Policy: frame-ancestors` 응답 헤더(앱의 meta CSP로는 안 됨)
+- [ ] 비밀 값(`KTX_SECRET_KEY`, VAPID 키, cron 토큰, DB 주소)을 비밀 설정에 두기
+- [ ] `KTX_TRUSTED_PROXY_HOPS`를 실제 헤더로 확인(위 '로그인 모드')
+- [ ] 예약 공지·설문 알림을 1~5분마다 부르기(위 '푸시 알림')
+- [ ] 첫 운영자 만들기(`app.cli create-operator`)
+- [ ] 앱에 담긴 설문(`trial` version 4)을 직원이 서버에 먼저 등록. 안 하면 평가자의 전송이 `422 unknown_survey`로 거절됨
+- [ ] DB와 파일의 백업, 복구 연습
+- [ ] 실제 휴대폰에서 알림, 영수증 읽기, 홈 화면 설치 확인
 
 ## 시험
 
