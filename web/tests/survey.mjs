@@ -66,7 +66,7 @@ test('편집하고 배포해 지정한 설문을 평가자가 쓰고 제출한�
   await signIn(evaluator, person);
   await evaluator.getByText(`${person.name} · 평가자`).waitFor();
   await home(evaluator).click();
-  await evaluator.getByRole('heading', { level: 1, name: '저장 시험용 평가' }).waitFor();
+  await evaluator.getByRole('heading', { level: 1, name: '열차 서비스 모니터링 평가' }).waitFor();
   await stage(evaluator, '마무리');
   await evaluator.locator('#end\\:opinion').fill('앱에 담긴 설문의 답');
   await evaluator.getByRole('button', { name: '처음으로' }).click();

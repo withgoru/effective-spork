@@ -102,5 +102,4 @@
       {mismatch ? '이 휴대폰의 답으로 다시 제출' : current.state === 'none' ? '제출' : '다시 제출'}
     </Button>
   {/if}
-  <p class="m-0 text-sm">시험판입니다. 개발용 서버에 제출하며 <strong>정식 제출은 아닙니다</strong>.</p>
 </section>

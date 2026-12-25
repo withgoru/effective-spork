@@ -55,10 +55,11 @@
     onpointerdown={(e) => (touching = e.pointerType === 'touch')}
     oninput={(e) => (touching ? (draft = +e.currentTarget.value) : pick(+e.currentTarget.value))}
     onpointerup={release} onpointercancel={cancel} />
-  <!-- 좁은 화면에서도 한 줄. 네 글자 단계명은 두 끝이 똑같이 '매우' 뒤에서 줄바꿈된다 -->
+  <!-- 좁은 화면에서도 한 줄. 네 글자 단계명은 두 끝이 똑같이 '매우' 뒤에서 줄바꿈된다.
+       키보드는 슬라이더로 같은 값을 고르므로 Tab 순서에서 뺀다. 화면 낭독기의 탐색에는 남는다. -->
   <div class="grid grid-cols-5">
     {#each scale as name, i (name)}
-      <button type="button" class="scale-label" disabled={v.notApplicable} aria-pressed={level === i + 1} onclick={() => pick(i + 1)}><span>{#if name.startsWith('매우')}매우<wbr />{name.slice(2)}{:else}{name}{/if}</span></button>
+      <button type="button" class="scale-label" tabindex="-1" disabled={v.notApplicable} aria-pressed={level === i + 1} onclick={() => pick(i + 1)}><span>{#if name.startsWith('매우')}매우<wbr />{name.slice(2)}{:else}{name}{/if}</span></button>
     {/each}
   </div>
   <div class="check-row">

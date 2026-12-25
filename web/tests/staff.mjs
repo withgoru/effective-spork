@@ -128,6 +128,16 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await shot(operator, 'operator-detail');
   const rejected = operator.url().split('/').at(-1);
 
+  // 평가자: 목록에서 어느 열차인지 알 수 있고, 불인정된 평가는 사유가 먼저 나오며 고칠 수 없다
+  await evaluator.reload();
+  await evaluator.getByRole('button', { name: /KTX 1 · 대전 → 동대구.*결과 보기.*불인정/ }).click();
+  await evaluator.getByText('사유: 기타 – 가짜 사유').waitFor();
+  await evaluator.locator('main dd', { hasText: '동대구' }).waitFor();
+  assert.equal(await evaluator.locator('main').locator('input, textarea, select').count(), 0);
+  await shot(evaluator, 'evaluator-rejected');
+  await evaluator.getByRole('button', { name: '처음으로' }).click();
+  await evaluator.getByRole('heading', { level: 1, name: '내 평가' }).waitFor();
+
   // 대시보드: 고른 기수의 건수, 표로 보기, 320px와 forced-colors
   await go(operator, '대시보드');
   await operator.getByLabel('기수').selectOption({ label: cohort });
@@ -223,6 +233,8 @@ test('운영자: 기수·계정·검토·내보내기·원격 로그아웃·강�
   await shot(operator, 'operator-revoke-confirm');
   await warn.getByRole('button', { name: '삭제하고 로그아웃' }).click();
   await devices.getByText(/로그아웃 요청함|로그아웃하고 지움/).waitFor();
+  // 창이 열린 채 한 말은 창 안에서 읽힌다
+  await devices.getByRole('status').filter({ hasText: '로그아웃을 요청했습니다' }).waitFor();
   await devices.getByRole('button', { name: '닫기' }).click();
   await evaluator.reload();
   await evaluator.getByRole('heading', { name: '로그인' }).waitFor();

@@ -12,7 +12,7 @@
   import { Input } from '../ui/input';
   import { Textarea } from '../ui/textarea';
   import { ApiError, call, createSurvey, explain, type SurveyDetail } from './api';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog } from '../ui/dialog';
   import { clean, describe, type Draft, type PublishError } from './draft';
   import Problem from './Problem.svelte';
   import QuestionList from './QuestionList.svelte';
@@ -34,7 +34,7 @@
   let active = $state('ticket'), openId = $state('');
   let questions = $state<QuestionList>();
   let previewStage = $state('ticket'), previewing = $state(false);
-  let publishDialog = $state<Dialog>(), discardDialog = $state<Dialog>(), overwriteDialog = $state<Dialog>(), reloadDialog = $state<Dialog>();
+  let publishDialog = $state<ConfirmDialog>(), discardDialog = $state<ConfirmDialog>(), overwriteDialog = $state<ConfirmDialog>(), reloadDialog = $state<ConfirmDialog>();
   let preview: HTMLDialogElement;
 
   const dirty = $derived(!!draft && canonical(clean(draft)) !== saved);
@@ -214,35 +214,19 @@
   {/if}
 </div>
 
-<Dialog bind:this={publishDialog} title="배포할까요?">
+<ConfirmDialog bind:this={publishDialog} title="배포할까요?" confirmLabel="배포하기" onconfirm={publish}>
   <p>지금 저장된 내용을 새 버전으로 배포합니다. 배포한 버전은 고치거나 지울 수 없습니다. 기수에 지정한 버전은 따로 바꿔야 합니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && publish()}>
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok">배포하기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>
 
-<Dialog bind:this={discardDialog} title="저장하지 않은 수정을 버릴까요?">
+<ConfirmDialog bind:this={discardDialog} title="저장하지 않은 수정을 버릴까요?" confirmLabel="버리기" variant="destructive" onconfirm={reload}>
   <p>서버에 저장된 내용으로 돌아갑니다. 되돌릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && reload()}>
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">버리기</Button>
-  </form>
-</Dialog>
-<Dialog bind:this={reloadDialog} title="서버 내용을 불러올까요?">
+</ConfirmDialog>
+<ConfirmDialog bind:this={reloadDialog} title="서버 내용을 불러올까요?" confirmLabel="불러오기" variant="destructive" onconfirm={reload}>
   <p>내 수정은 버려집니다. 되돌릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && reload()}>
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">불러오기</Button>
-  </form>
-</Dialog>
-<Dialog bind:this={overwriteDialog} title="내 수정으로 덮어쓸까요?">
+</ConfirmDialog>
+<ConfirmDialog bind:this={overwriteDialog} title="내 수정으로 덮어쓸까요?" confirmLabel="덮어쓰기" variant="destructive" onconfirm={overwrite}>
   <p>다른 곳에서 저장한 임시 저장본이 내 내용으로 바뀝니다. 되돌릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && overwrite()}>
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">덮어쓰기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>
 
 <dialog bind:this={preview} class="sheet preview" aria-labelledby="pv-title" onclose={() => (previewing = false)}>
   {#if previewing && draft}

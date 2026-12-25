@@ -4,7 +4,7 @@
   import { Button } from '../ui/button';
   import { NativeSelect } from '../ui/native-select';
   import { call, cohortNames, cohorts, explain, surveys, type Cohort, type SurveySummary } from './api';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog } from '../ui/dialog';
   import Problem from './Problem.svelte';
   import { announcer } from './ui.svelte';
 
@@ -13,7 +13,7 @@
   let names = $state.raw(new Map<string, string>());
   let error = $state(''), busy = $state(false);
   let cohortId = $state(''), picked = $state(0);
-  let dialog = $state<Dialog>();
+  let dialog = $state<ConfirmDialog>();
   const version = $derived(picked || (versions.at(-1)?.version ?? 0));
   const cohort = $derived(groups.find((c) => c.id === cohortId));
   const open = $derived(groups.filter((c) => c.status !== 'ended'));
@@ -66,10 +66,6 @@
   {/if}
 </section>
 
-<Dialog bind:this={dialog} title="{cohort?.name}에 지정할까요?">
+<ConfirmDialog bind:this={dialog} title="{cohort?.name}에 지정할까요?" confirmLabel="지정하기" onconfirm={assign}>
   <p>지정하면 {cohort?.name}의 평가자가 새로 만드는 평가에 '{title}' 버전 {version}을 씁니다. 이미 만든 평가는 처음 버전 그대로입니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && assign()}>
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok">지정하기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>

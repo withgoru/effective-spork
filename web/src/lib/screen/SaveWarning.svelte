@@ -1,22 +1,24 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { Button } from '../ui/button';
+  import { ConfirmDialog } from '../ui/dialog';
   import Icon from '../ui/icon/icon.svelte';
   import warningIcon from 'iconoir/icons/regular/warning-triangle.svg?raw';
   import { findQuestion, stageFor, type Survey } from '../survey/schema';
-  import { getSurvey, listPhotos, type Evaluation } from '../storage/db';
+  import { getBlank, getSurvey, listPhotos, type Evaluation } from '../storage/db';
+  import type { Ticket } from '../survey/ticket';
   import { status } from '../storage/status.svelte';
   import { discard, parseKey, retry } from './writes';
-  import { when } from './time';
+  import { evaluationName } from './time';
 
   type Props = {
-    drafts: Evaluation[];
+    drafts: (Evaluation & { ticket?: Ticket })[];
     /** 저장 못 한 입력을 버렸다. 화면을 저장된 내용으로 되돌려야 한다. */
     ondiscard: (evaluationId?: string, stageId?: string, questionId?: string) => void;
   };
   let { drafts, ondiscard }: Props = $props();
 
-  let dialog: HTMLDialogElement;
+  let dialog: ConfirmDialog;
   let section = $state<HTMLElement>();
   let asking = $state('');
   let notice = $state('');
@@ -25,7 +27,9 @@
   let definitions = $state.raw(new Map<string, Survey>());
   $effect(() => {
     if (!status.error) return;
-    Promise.all(drafts.map(async (d) => [d.id, await getSurvey(d.surveyId, d.surveyVersion)] as const)).then(
+    const listed = drafts.map(async (d) => [d.id, await getSurvey(d.surveyId, d.surveyVersion)] as const);
+    // 첫 입력을 저장하지 못한 새 평가는 목록에 없다
+    Promise.all([getBlank().then((b) => [b?.id ?? '', b?.survey] as const), ...listed]).then(
       (all) => (definitions = new Map(all.filter((e): e is [string, Survey] => !!e[1]))),
       () => {} // 못 읽으면 문항 ID를 보여준다
     );
@@ -36,8 +40,8 @@
     const definition = definitions.get(target.evaluationId);
     const found = definition && findQuestion(definition, target.stageId, target.questionId);
     const label = found ? `${found.stage.name} · ${found.question.label}` : target.questionId;
-    const started = drafts.find((d) => d.id === target.evaluationId)?.createdAt;
-    return `${label}${target.fileName ? ` – 사진 ${target.fileName}` : ''}${started ? ` (${when(started)}에 시작한 평가)` : ''}`;
+    const draft = drafts.find((d) => d.id === target.evaluationId);
+    return `${label}${target.fileName ? ` – 사진 ${target.fileName}` : ''}${draft ? ` (${evaluationName(draft.ticket, draft.createdAt)} 평가)` : ''}`;
   }
 
   async function again(key: string) {
@@ -60,11 +64,9 @@
 
   function ask(key: string) {
     asking = key;
-    dialog.returnValue = '';
-    dialog.showModal();
+    dialog.show();
   }
-  async function closed() {
-    if (dialog.returnValue !== 'discard') return;
+  async function drop() {
     const target = parseKey(asking);
     discard(asking);
     notice = '';
@@ -104,16 +106,7 @@
   </section>
 {/if}
 
-<dialog bind:this={dialog} onclose={closed} aria-labelledby="discard-title" aria-describedby="discard-body"
-  class="sheet">
-  <h2 id="discard-title" class="mt-0 text-xl">저장 못 한 내용을 버릴까요?</h2>
-  <div id="discard-body">
-    <p class="font-bold">{asking ? describe(asking) : ''}</p>
-    <p>버리면 마지막으로 저장된 상태로 돌아가며, 되돌릴 수 없습니다.</p>
-  </div>
-  <form method="dialog" class="flex flex-wrap justify-end gap-2">
-    <Button type="submit" variant="destructive" value="discard">버리기</Button>
-    <!-- svelte-ignore a11y_autofocus (dialog 지침: 안전한 쪽에 초점) -->
-    <Button type="submit" value="keep" autofocus>그대로 두기</Button>
-  </form>
-</dialog>
+<ConfirmDialog bind:this={dialog} title="저장 못 한 내용을 버릴까요?" confirmLabel="버리기" cancelLabel="그대로 두기" variant="destructive" stacked onconfirm={drop}>
+  <p class="font-bold">{asking ? describe(asking) : ''}</p>
+  <p>버리면 마지막으로 저장된 상태로 돌아가며, 되돌릴 수 없습니다.</p>
+</ConfirmDialog>

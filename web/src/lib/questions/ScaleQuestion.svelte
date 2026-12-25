@@ -15,9 +15,9 @@
   <legend class="mb-1 p-0 text-lg font-semibold" id="{id}-legend">{q.label}{#if q.required}<span class="visually-hidden"> (필수)</span>{:else}<span class="ms-1 text-sm font-normal text-muted-foreground">(선택)</span>{/if}</legend>
   {#if q.hint}<p class="m-0 text-sm text-muted-foreground" id="{id}-hint">{q.hint}</p>{/if}
   {#if ends}<p class="m-0 text-sm text-muted-foreground" id="{id}-ends">{ends}</p>{/if}
-  <RadioGroup class="flex flex-wrap gap-x-5" required={q.required} aria-labelledby="{id}-legend" value={picked} onValueChange={(next) => onchange(next === '' ? null : Number(next))}>
+  <RadioGroup class="grid-cols-5 gap-1" required={q.required} aria-labelledby="{id}-legend" value={picked} onValueChange={(next) => onchange(next === '' ? null : Number(next))}>
     {#each steps as n (n)}
-      <div class="check-row min-w-12"><RadioGroupItem id="{id}-{n}" value={String(n)} /><Label for="{id}-{n}">{n}</Label></div>
+      <Label for="{id}-{n}" class="scale-cell"><RadioGroupItem id="{id}-{n}" value={String(n)} />{n}</Label>
     {/each}
   </RadioGroup>
   {#if !q.required && picked}<Button variant="ghost" class="self-start" onclick={() => onchange(null)}>선택 지우기<span class="visually-hidden">: {q.label}</span></Button>{/if}

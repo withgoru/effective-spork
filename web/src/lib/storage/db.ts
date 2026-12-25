@@ -84,14 +84,39 @@ export function createEvaluation(survey: Survey): Promise<string> {
   return keyed(`create:${survey.id}:${survey.version}`, Promise.resolve(write));
 }
 
+/** 아직 아무것도 적지 않은 새 평가. 평가 목록과 전송에는 없고, 다시 열 수 있게 meta에 하나만 둔다. */
+export type Blank = { id: string; survey: Survey };
+
+export function createBlank(survey: Survey): Promise<Blank> {
+  const id = crypto.randomUUID();
+  const write = db.transaction('rw', db.surveys, db.meta, async () => {
+    const blank: Blank = { id, survey: (await db.surveys.get([survey.id, survey.version])) ?? survey };
+    await db.meta.put({ key: 'blank', value: blank });
+    return blank;
+  });
+  return keyed(`create:${survey.id}:${survey.version}`, Promise.resolve(write));
+}
+
+export async function getBlank(): Promise<Blank | undefined> {
+  return (await db.meta.get('blank'))?.value as Blank | undefined;
+}
+
+/** 첫 입력이면 평가를 만든다. 입력을 쓰는 트랜잭션(surveys, evaluations 포함) 안에서 부른다. */
+async function begin(id: string, survey: Survey, now: number): Promise<void> {
+  if (await db.evaluations.get(id)) return;
+  if (!(await db.surveys.get([survey.id, survey.version]))) await db.surveys.add(survey);
+  await db.evaluations.add({ id, surveyId: survey.id, surveyVersion: survey.version, createdAt: now, updatedAt: now, deleted: 0 });
+}
+
 /** value는 JSON으로 표현할 수 있는 값이어야 한다. */
-export function saveAnswer(evaluationId: string, stageId: string, questionId: string, value: unknown): Promise<void> {
+export function saveAnswer(evaluationId: string, stageId: string, questionId: string, value: unknown, survey?: Survey): Promise<void> {
   const write = async () => {
     // 호출한 순간의 값을 복사한다. Svelte의 $state 프록시는 IndexedDB에 그대로 넣을 수 없다.
     const copy: unknown = value === undefined ? null : JSON.parse(JSON.stringify(value));
-    await db.transaction('rw', db.answers, db.evaluations, async () => {
+    await db.transaction('rw', db.answers, db.evaluations, db.surveys, async () => {
       const old = await db.answers.get([evaluationId, stageId, questionId]);
       const now = Date.now();
+      if (survey) await begin(evaluationId, survey, now);
       await db.answers.put({ evaluationId, stageId, questionId, value: copy, localRev: (old?.localRev ?? 0) + 1, ackedRev: old?.ackedRev ?? 0, baseServerRev: old?.baseServerRev ?? 0, updatedAt: now });
       await touch(evaluationId, now, stageId, questionId);
     });
@@ -100,11 +125,12 @@ export function saveAnswer(evaluationId: string, stageId: string, questionId: st
 }
 
 /** 고른 즉시 원본을 저장한다. 압축은 저장한 뒤에 compress.ts가 한다. 파일 읽기는 트랜잭션 밖에서 끝낸다. 새 사진의 ID를 돌려준다. */
-export function addPhoto(evaluationId: string, stageId: string, questionId: string, file: File): Promise<string> {
+export function addPhoto(evaluationId: string, stageId: string, questionId: string, file: File, survey?: Survey): Promise<string> {
   const write = async () => {
     const data = await file.arrayBuffer();
     const id = crypto.randomUUID(), now = Date.now();
-    await db.transaction('rw', db.photos, db.files, db.evaluations, async () => {
+    await db.transaction('rw', db.photos, db.files, db.evaluations, db.surveys, async () => {
+      if (survey) await begin(evaluationId, survey, now);
       await db.files.add({ id, data });
       await db.photos.add({ id, evaluationId, stageId, questionId, name: file.name, type: file.type, size: file.size, addedAt: now, deleted: 0, raw: 1 });
       await touch(evaluationId, now, stageId, questionId);

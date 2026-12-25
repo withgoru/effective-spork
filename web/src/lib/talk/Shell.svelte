@@ -2,6 +2,7 @@
   // 평가자의 틀. 공지·문의는 주소의 #로 고르고, 그 밖에는 평가 화면이다.
   import type { Snippet } from 'svelte';
   import AccountBar from '../account/AccountBar.svelte';
+  import { APP_TITLE, SERVICE_NAME } from '../name';
   import DisplaySettings from '../screen/DisplaySettings.svelte';
   import SaveWarning from '../screen/SaveWarning.svelte';
   import { save } from '../screen/writes';
@@ -46,12 +47,12 @@
 </script>
 
 <svelte:window onclickcapture={click} onhashchange={read} onpopstate={read} />
-<svelte:head>{#if screen}<title>{titles[screen]} | 열차 모니터링 시험판</title>{/if}</svelte:head>
+<svelte:head>{#if screen}<title>{titles[screen]} | {APP_TITLE}</title>{/if}</svelte:head>
 
 {#if screen}
   <header class="sticky top-0 z-[1] border-b border-[var(--silver)] bg-background pt-[env(safe-area-inset-top)]">
     <div class="mx-auto flex min-h-16 max-w-xl flex-wrap items-center justify-between gap-x-3 px-4 py-1">
-      <p class="m-0 font-bold">열차 모니터링 <span class="text-sm font-normal text-muted-foreground">시험판</span></p>
+      <p class="m-0 font-bold">{SERVICE_NAME}{#if !__SYNC__} <span class="text-sm font-normal text-muted-foreground">시험판</span>{/if}</p>
       <DisplaySettings />
     </div>
   </header>

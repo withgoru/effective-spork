@@ -8,36 +8,8 @@
     <meta name="theme-color" content="#d9dcdf" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#33383d" media="(prefers-color-scheme: dark)" />
     <!-- 화면 설정(#63): 첫 화면이 그려지기 전에 적용한다. 위의 meta 다음에 두고, module·defer로 바꾸지 않는다. -->
-    <script>
-      window.applyDisplay = function (theme, text) {
-        var pinned = theme === 'light' || theme === 'dark';
-        document.querySelector('meta[name="color-scheme"]').content = pinned ? theme : 'light dark';
-        document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
-          var scheme = pinned ? theme : meta.media.indexOf('dark') < 0 ? 'light' : 'dark';
-          meta.content = scheme === 'dark' ? '#33383d' : '#d9dcdf';
-        });
-        document.documentElement.dataset.text = text === 'normal' || text === 'xlarge' ? text : 'large';
-      };
-      // 저장된 [밝기, 글자 크기]. 접두사가 없던 때의 키는 옮긴다. 옮기지 못하면 그 값을 그대로 읽는다(#71).
-      window.storedDisplay = function () {
-        return ['display-theme', 'display-text'].map(function (old) {
-          var key = 'effective-spork-' + old;
-          var value = localStorage.getItem(key);
-          var before = localStorage.getItem(old);
-          if (before === null) return value;
-          try {
-            if (value === null) localStorage.setItem(key, before);
-            localStorage.removeItem(old);
-          } catch (e) {}
-          return value === null ? before : value;
-        });
-      };
-      try {
-        window.applyDisplay.apply(null, window.storedDisplay());
-      } catch (e) {}
-    </script>
+    <script src="%sveltekit.assets%/display.js"></script>
     <meta name="robots" content="noindex" />
-    <meta name="apple-mobile-web-app-title" content="열차점검 시험" />
     <link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-180.png" />
     <link rel="icon" href="%sveltekit.assets%/icon-192.png" />

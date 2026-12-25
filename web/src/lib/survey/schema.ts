@@ -1,3 +1,5 @@
+import { SERVICE_NAME } from '../name';
+
 /** 문항 ID는 바꾸지 않는다. 순서가 바뀌어도 답이 따라가야 한다. */
 /** 선택지와 평가 묶음의 항목 */
 export type Entry = { id: string; label: string };
@@ -61,8 +63,11 @@ export type Rating = { score: number | null; notApplicable: boolean; reason: str
 const rating = (id: string, label: string): Question => ({ id, type: 'rating', label, required: true });
 const note = (id: string, label: string): Question => ({ id, type: 'long', label, required: false });
 
+// 서버를 쓰는 빌드는 시험 문구가 없는 제목을 쓴다. 서버는 같은 id+version의 다른 정의를 받지 않아 version도 다르다.
+const sends = typeof __SYNC__ !== 'undefined' && __SYNC__;
+
 export const survey: Survey = {
-  id: 'trial', version: 3, title: '저장 시험용 평가',
+  id: 'trial', version: sends ? 4 : 3, title: sends ? `${SERVICE_NAME} 평가` : '저장 시험용 평가',
   stages: [
     // 점검일시·점검자·구간·노선·열차는 승차권 값 하나로 답한다(ticket.ts)
     { id: 'ticket', name: '승차권 정보', when: 'always', questions: [

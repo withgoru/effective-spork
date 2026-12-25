@@ -631,9 +631,40 @@ test('숨은 단계의 답은 남고, 고친 자리가 숨으면 첫 단계로 �
   assert.equal(await page.locator('#stop\\:stop-note').inputValue(), '내린 뒤의 의견');
 }));
 
+test('새 평가는 첫 입력 전에는 저장하지 않고, 새로고침해도 빈 화면이 남는다', () => inContext(async (context) => {
+  const page = await openApp(context);
+  const stored = () => page.evaluate(() => new Promise((resolve) => {
+    indexedDB.open('ktx-monitoring').onsuccess = (e) => {
+      const idb = e.target.result;
+      idb.transaction('evaluations').objectStore('evaluations').count().onsuccess = (got) => (idb.close(), resolve(got.target.result));
+    };
+  }));
+  await start(page);
+  await page.reload();
+  await page.getByLabel(/^점검자/).waitFor();
+  assert.equal(await stored(), 0);
+  await home(page);
+  assert.equal(await page.getByRole('button', { name: /이어서 작성/ }).count(), 0);
+  await page.goForward();
+  await page.getByLabel(/^점검자/).fill('가짜');
+  await saved(page);
+  assert.equal(await stored(), 1);
+  await page.reload();
+  assert.equal(await page.getByLabel(/^점검자/).inputValue(), '가짜');
+  await page.getByLabel(/^출발역/).fill('대전');
+  await page.getByLabel(/^도착역/).fill('동대구');
+  await page.getByLabel(/^열차번호/).fill('1');
+  await saved(page);
+  await home(page);
+  await page.getByRole('button', { name: /열차 1 · 대전 → 동대구.*이어서 작성/ }).waitFor();
+}));
+
 test('version 2로 시작한 초안의 정차역 답은 승차권 답이 없어도 그대로 보인다', () => inContext(async (context) => {
   const page = await openApp(context);
   await start(page);
+  // 평가는 첫 입력과 함께 생긴다. 만든 뒤에 그 답은 지운다.
+  await page.getByLabel(/^점검자/).fill('가짜');
+  await saved(page);
   await home(page);
   // 지금의 초안을 version 2 앱이 남긴 모양으로 바꾼다
   await page.evaluate(() => new Promise((resolve, reject) => {
@@ -647,6 +678,7 @@ test('version 2로 시작한 초안의 정차역 답은 승차권 답이 없어�
         ] },
         { id: 'end', name: '마무리', when: 'always', questions: [{ id: 'opinion', type: 'long', label: '의견', required: true }] }
       ] });
+      tx.objectStore('answers').clear();
       const evaluations = tx.objectStore('evaluations');
       evaluations.getAll().onsuccess = (got) => {
         const draft = got.target.result[0];
@@ -681,6 +713,9 @@ test('이전·다음으로 한 단계씩 옮기고, 뒤로 가기는 처음 화�
 test('version 1로 시작한 초안은 저장해 둔 문항 그대로 열린다', () => inContext(async (context) => {
   const page = await openApp(context);
   await start(page);
+  // 평가는 첫 입력과 함께 생긴다. 만든 뒤에 그 답은 지운다.
+  await page.getByLabel(/^점검자/).fill('가짜');
+  await saved(page);
   await home(page);
   // 지금의 초안을 version 1 앱이 남긴 모양으로 바꾼다
   await page.evaluate(() => new Promise((resolve, reject) => {
@@ -690,6 +725,7 @@ test('version 1로 시작한 초안은 저장해 둔 문항 그대로 열린다'
       tx.objectStore('surveys').add({ id: 'trial', version: 1, title: '저장 시험용 평가', stages: [
         { id: 'end', name: '마무리', questions: [{ id: 'opinion', type: 'long', label: '예전 의견 문항', required: true }] }
       ] });
+      tx.objectStore('answers').clear();
       const evaluations = tx.objectStore('evaluations');
       evaluations.getAll().onsuccess = (got) => {
         const draft = got.target.result[0];
@@ -798,6 +834,9 @@ test('선택 전 슬라이더의 첫 방향키는 보통, 그다음은 한 단�
   assert.equal(await slider.getAttribute('aria-valuetext'), '보통');
   await slider.press('ArrowRight');
   assert.equal(await slider.getAttribute('aria-valuetext'), '우수');
+  // 등급 버튼은 Tab 순서에 없다: 슬라이더 다음은 점검불가
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#during\\:during-inquiry-skip:focus').count());
 }));
 
 test("사진을 고르면 저장한 뒤 초점이 '저장한 사진 N장'으로 간다", () => inContext(async (context) => {

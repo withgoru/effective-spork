@@ -25,6 +25,8 @@ try {
   page.setDefaultTimeout(90_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // CSP(#117)에 걸리면 콘솔 오류로 남는다
+  page.on('console', (m) => m.text().includes('Content Security Policy') && errors.push(m.text()));
   await page.goto(`${base}/`);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   const ocrCached = () => page.evaluate(async () => (await (await caches.open('effective-spork-ocr')).keys()).length);

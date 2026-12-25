@@ -9,7 +9,7 @@
   import { live } from '../talk/live.svelte';
   import Queued from '../talk/Queued.svelte';
   import { announce, discardDraft, editingNotices, editNotice, evaluators, fetchEvaluators, fetchNotices, fromKorea, koreaTime, moveDraft, notices, orphans, readers, removeNotice, toKorea, type Notice } from '../talk/store';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog, Dialog } from '../ui/dialog';
   import Problem from './Problem.svelte';
   import { explain } from './api';
   import { request } from '../account/session';
@@ -31,7 +31,7 @@
   }
   const fetchAll = () => Promise.all([fetchNotices(), fetchEvaluators(), fetchUnpushed()]);
 
-  let sendDialog = $state<Dialog>(), readDialog = $state<Dialog>(), removeDialog = $state<Dialog>(), discardDialog = $state<Dialog>();
+  let sendDialog = $state<ConfirmDialog>(), readDialog = $state<Dialog>(), removeDialog = $state<ConfirmDialog>(), discardDialog = $state<ConfirmDialog>();
   let answer: ((ok: boolean) => void) | undefined;
   let scheduledFor = $state('');
   async function confirm({ at }: { at: string }) {
@@ -41,7 +41,7 @@
   }
 
   let target = $state.raw<Notice>();
-  async function ask(notice: Notice, dialog: Dialog) {
+  async function ask(notice: Notice, dialog: ConfirmDialog) {
     target = notice;
     await tick();
     dialog.show();
@@ -162,34 +162,19 @@
   </ul>
 </section>
 
-<Dialog bind:this={sendDialog} title={scheduledFor ? `${scheduledFor}에 발행할까요?` : `${count}에게 보낼까요?`} onclose={() => answer?.(false)}>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && answer?.(true)}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok">{scheduledFor ? '예약' : '보내기'}</Button>
-  </form>
-</Dialog>
+<ConfirmDialog bind:this={sendDialog} title={scheduledFor ? `${scheduledFor}에 발행할까요?` : `${count}에게 보낼까요?`} confirmLabel={scheduledFor ? '예약' : '보내기'}
+  onconfirm={() => answer?.(true)} oncancel={() => answer?.(false)} />
 
-<Dialog bind:this={removeDialog} title={target?.scheduled ? '예약을 취소할까요?' : '이 공지를 삭제할까요?'}>
+<ConfirmDialog bind:this={removeDialog} title={target?.scheduled ? '예약을 취소할까요?' : '이 공지를 삭제할까요?'} confirmLabel="삭제" cancelLabel="그만두기" variant="destructive" onconfirm={remove}>
   <p class="mt-0 font-bold">{target?.title}</p>
   <p>{target?.scheduled ? '발행하지 않고 삭제합니다.' : '모든 사람의 화면에서 사라집니다. 연결되지 않은 휴대폰에는 다음에 연결할 때까지 남습니다.'} 제목과 내용은 되돌릴 수 없습니다.{target && drafts.value?.has(target.id) ? ' 고치던 글도 함께 지웁니다.' : ''}</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && remove()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>그만두기</Button>
-    <Button type="submit" value="ok" variant="destructive">삭제</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>
 
-<Dialog bind:this={discardDialog} title="고치던 글을 버릴까요?">
+<ConfirmDialog bind:this={discardDialog} title="고치던 글을 버릴까요?" confirmLabel="버리기" variant="destructive" onconfirm={discard}>
   <p class="mt-0">보낸 공지는 그대로 남습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && discard()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">버리기</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>
 
-<Dialog bind:this={readDialog} title="확인한 사람">
+<Dialog bind:this={readDialog} title="확인한 사람" wide>
   <p class="mt-0 font-bold">{picked?.title}</p>
   <Problem text={error} />
   {#if users}

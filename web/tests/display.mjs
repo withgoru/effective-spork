@@ -215,7 +215,8 @@ for (const [forcedColors, colorScheme] of [['active', 'light'], ['active', 'dark
     const contrast = async (button) => {
       const png = await button.locator('span').screenshot();
       return page.evaluate(async (data) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        // CSP(#117)는 data: 주소의 fetch를 막으므로 직접 푼다
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/png' }));
         const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
         context.drawImage(image, 0, 0);
         const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
@@ -244,3 +245,21 @@ for (const [forcedColors, colorScheme] of [['active', 'light'], ['active', 'dark
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `buttons-${forcedColors}-${colorScheme}.png`) });
   }));
 }
+
+test('closedby가 없는 브라우저에서도 화면 설정 창은 배경을 누르면 닫힌다', () => inContext({}, async (page, context) => {
+  await context.addInitScript(() => delete HTMLDialogElement.prototype.closedBy);
+  await page.reload();
+  await page.locator('main h1:visible').waitFor();
+  await page.getByRole('button', { name: '화면 설정' }).click();
+  // 이 Chromium이 스스로 닫지 않게 속성을 지우고 대체 코드만 본다
+  await settings(page).evaluate((d) => d.removeAttribute('closedby'));
+  const box = await settings(page).boundingBox();
+  await page.mouse.click(box.x + 5, box.y + 5); // 창의 여백
+  await page.mouse.move(box.x + 5, box.y + 5); // 안에서 누르고 배경에서 뗀다
+  await page.mouse.down();
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  assert.ok(await settings(page).isVisible());
+  await page.mouse.click(2, 2);
+  await settings(page).waitFor({ state: 'hidden' });
+}));

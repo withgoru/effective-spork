@@ -4,7 +4,7 @@
   import { Button } from '../ui/button';
   import { when } from '../screen/time';
   import { call, explain, type Session, type User } from './api';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog, Dialog } from '../ui/dialog';
   import Problem from './Problem.svelte';
   import { announcer } from './ui.svelte';
 
@@ -14,7 +14,7 @@
   let mine = $state('');
   let target = $state.raw<Session>();
   let error = $state('');
-  let list = $state<Dialog>(), confirm = $state<Dialog>();
+  let list = $state<Dialog>(), confirm = $state<ConfirmDialog>();
 
   const states = { active: '로그인 중', expired: '만료됨', wipe_pending: '로그아웃 요청함 · 연결되면 지움', wiped: '로그아웃하고 지움' };
   /** userAgent를 알아볼 만큼만 */
@@ -57,7 +57,7 @@
   }
 </script>
 
-<Dialog bind:this={list} title="{user?.name ?? ''}의 기기">
+<Dialog bind:this={list} title="{user?.name ?? ''}의 기기" wide>
   <p><span class="op-tag">운영자 전용</span></p>
   <Problem text={error} />
   {#if sessions}
@@ -81,13 +81,9 @@
   <form method="dialog" class="actions"><Button type="submit" variant="outline">닫기</Button></form>
 </Dialog>
 
-<Dialog bind:this={confirm} title="{user?.name ?? ''}의 {device(target?.userAgent ?? null)}에서 로그아웃할까요?">
+<ConfirmDialog bind:this={confirm} title="{user?.name ?? ''}의 {device(target?.userAgent ?? null)}에서 로그아웃할까요?" confirmLabel="삭제하고 로그아웃" variant="destructive" onconfirm={revoke}>
   {#if target?.id === mine}<p class="rule-danger font-bold">지금 쓰고 있는 이 기기입니다. 이 화면도 로그아웃되고 내용이 지워집니다.</p>{/if}
   <p>휴대폰을 잃어버렸을 때 씁니다. 다시 쓰려면 새로 로그인해야 합니다.</p>
   <p>휴대폰에 저장된 내용은 <strong>보내지 않은 것까지 모두 삭제되며 되돌릴 수 없습니다.</strong></p>
   <p>휴대폰이 서버에 연결될 때 적용됩니다. 오프라인이면 그때까지 내용이 남아 있습니다. 아직 쓰지 않은 접속 코드도 무효가 됩니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && revoke()}>
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">삭제하고 로그아웃</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>

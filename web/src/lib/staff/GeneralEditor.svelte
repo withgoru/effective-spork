@@ -15,7 +15,7 @@
   import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
   import { Textarea } from '../ui/textarea';
   import { ApiError, call, cohortNames, cohorts, explain, type Cohort } from './api';
-  import Dialog from './Dialog.svelte';
+  import { ConfirmDialog } from '../ui/dialog';
   import { clean, describe, type Draft, type PublishError } from './draft';
   import { path, putGeneral, type GeneralDetail } from './general';
   import Problem from './Problem.svelte';
@@ -59,7 +59,7 @@
   let problems = $state.raw<PublishError[]>([]);
   let active = $state(untrack(() => form.draft.stages[0].id)), openId = $state('');
   let questions = $state<QuestionList>();
-  let publishDialog = $state<Dialog>(), reloadDialog = $state<Dialog>(), overwriteDialog = $state<Dialog>(), tabDialog = $state<Dialog>();
+  let publishDialog = $state<ConfirmDialog>(), reloadDialog = $state<ConfirmDialog>(), overwriteDialog = $state<ConfirmDialog>(), tabDialog = $state<ConfirmDialog>();
 
   const dirty = $derived(canonical(bodyOf(form)) !== saved);
   const restored = !!kept;
@@ -244,36 +244,16 @@
   <QuestionList bind:this={questions} bind:openId {stage} except={['photo']} />
 </div>
 
-<Dialog bind:this={publishDialog} title="배포할까요?">
+<ConfirmDialog bind:this={publishDialog} title="배포할까요?" confirmLabel="배포하기" onconfirm={publish}>
   <p>배포하면 질문, 이름 표시, 대상, 기간을 고칠 수 없습니다. 고치려면 새 설문을 만들어야 합니다.</p>
   <p class="font-bold">{form.anonymous ? '익명' : '기명'} · {form.all ? '평가자 모두' : `고른 기수 ${form.cohortIds.length}개`} · {form.opensAt ? koreaTime(fromKorea(form.opensAt)) : '지금'}부터 {form.closesAt ? `${koreaTime(fromKorea(form.closesAt))}까지` : '직접 마감할 때까지'}</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && publish()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok">배포하기</Button>
-  </form>
-</Dialog>
-<Dialog bind:this={reloadDialog} title="서버 내용을 불러올까요?">
+</ConfirmDialog>
+<ConfirmDialog bind:this={reloadDialog} title="서버 내용을 불러올까요?" confirmLabel="불러오기" variant="destructive" onconfirm={reload}>
   <p>내 수정은 버려집니다. 되돌릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && reload()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">불러오기</Button>
-  </form>
-</Dialog>
-<Dialog bind:this={overwriteDialog} title="내 수정으로 덮어쓸까요?">
+</ConfirmDialog>
+<ConfirmDialog bind:this={overwriteDialog} title="내 수정으로 덮어쓸까요?" confirmLabel="덮어쓰기" variant="destructive" onconfirm={overwrite}>
   <p>다른 곳에서 저장한 내용이 내 내용으로 바뀝니다. 되돌릴 수 없습니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && overwrite()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">덮어쓰기</Button>
-  </form>
-</Dialog>
-<Dialog bind:this={tabDialog} title="이 탭을 삭제할까요?">
+</ConfirmDialog>
+<ConfirmDialog bind:this={tabDialog} title="이 탭을 삭제할까요?" confirmLabel="삭제" variant="destructive" onconfirm={removeTab}>
   <p>탭 '{stage.name}'의 질문 {stage.questions.length}개도 함께 삭제합니다.</p>
-  <form method="dialog" class="actions" onsubmit={(e) => (e.submitter as HTMLButtonElement).value === 'ok' && removeTab()}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <Button type="submit" value="cancel" variant="outline" autofocus>취소</Button>
-    <Button type="submit" value="ok" variant="destructive">삭제</Button>
-  </form>
-</Dialog>
+</ConfirmDialog>
